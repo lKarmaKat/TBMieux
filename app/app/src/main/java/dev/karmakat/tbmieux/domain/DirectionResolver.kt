@@ -1,0 +1,85 @@
+package dev.karmakat.tbmieux.domain
+
+import java.util.concurrent.CancellationException
+import kotlinx.coroutines.TimeoutCancellationException
+import kotlinx.coroutines.withTimeout
+
+/** Source des passages (stop-monitoring) ; peut lever une exception en cas d'erreur réseau. */
+fun interface DepartureSource {
+    suspend fun fetch(stopPointRef: String, lineRef: String?): DepartureBatch
+}
+
+data class DirectionOption(val directionRef: String, val label: String)
+
+/**
+ * Directions proposées pour un (arrêt, ligne).
+ * @property confirmed vrai si elles viennent de passages observés ; faux si la direction n'a pas pu être
+ * confirmée (aucun passage, erreur réseau, délai dépassé) et que les directions sont celles de la ligne.
+ */
+data class DirectionProposal(val options: List<DirectionOption>, val confirmed: Boolean)
+
+/**
+ * Règle de libellé de direction (specs/04) :
+ * 1. `DirectionName` d'une visite stop-monitoring pour (ligne, direction) ;
+ * 2. `Destinations` de lines-discovery ;
+ * 3. libellé générique « Sens N » ([genericLabel]).
+ */
+fun resolveDirectionLabel(
+    lineRef: String,
+    directionRef: String,
+    departures: List<Departure>,
+    knownDirections: List<LineDirection>,
+    genericLabel: (String) -> String,
+): String =
+    departures.firstNotNullOfOrNull {
+        if (it.lineRef == lineRef && it.directionRef == directionRef) it.directionName?.takeIf(String::isNotBlank) else null
+    }
+        ?: knownDirections.firstOrNull { it.directionRef == directionRef && it.label.isNotBlank() }?.label
+        ?: genericLabel(directionRef)
+
+class DirectionResolver(
+    private val departureSource: DepartureSource,
+    private val catalog: StopCatalog,
+    private val genericLabel: (String) -> String,
+    private val timeoutMillis: Long = DEFAULT_TIMEOUT_MILLIS,
+) {
+    /**
+     * Appel réseau à l'étape de choix. Timeout et erreurs : repli silencieux sur les directions connues
+     * de la ligne (ou « Sens 0 » / « Sens 1 »), avec `confirmed = false`.
+     */
+    suspend fun propose(stopPointRef: String, lineRef: String): DirectionProposal {
+        val known = catalog.knownDirections(lineRef)
+        val departures = try {
+            withTimeout(timeoutMillis) { departureSource.fetch(stopPointRef, lineRef).departures }
+        } catch (e: TimeoutCancellationException) {
+            emptyList()
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            emptyList()
+        }
+        val observed = departures.filter { it.lineRef == lineRef }.map { it.directionRef }.distinct().sorted()
+        if (observed.isNotEmpty()) {
+            return DirectionProposal(
+                options = observed.map { ref ->
+                    DirectionOption(ref, resolveDirectionLabel(lineRef, ref, departures, known, genericLabel))
+                },
+                confirmed = true,
+            )
+        }
+        // 11 lignes n'ont qu'une destination et 74 aucune : on complète avec « Sens 0 » / « Sens 1 » pour ne jamais
+        // empêcher de choisir l'autre sens.
+        val knownRefs = known.map { it.directionRef }.distinct()
+        val fallbackRefs = (if (knownRefs.size >= 2) knownRefs else knownRefs + listOf("0", "1")).distinct().sorted()
+        return DirectionProposal(
+            options = fallbackRefs.map { ref ->
+                DirectionOption(ref, resolveDirectionLabel(lineRef, ref, emptyList(), known, genericLabel))
+            },
+            confirmed = false,
+        )
+    }
+
+    companion object {
+        const val DEFAULT_TIMEOUT_MILLIS = 8_000L
+    }
+}
