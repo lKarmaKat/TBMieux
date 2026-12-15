@@ -77,6 +77,14 @@ class ReferentielRepository(
             throw TbmApiException("Référentiels vides reçus de l'API (lignes=${lines.size}, arrêts=${stops.stopPoints.size})")
         }
         val entities = toEntities(lines, stops)
+        // Seuil de plausibilité : une réponse non vide mais tronquée ne doit pas écraser un cache sain (le cache n'est pas vidé).
+        val existingLines = dao.countLines()
+        val existingStops = dao.countStopPoints()
+        if (!isPlausibleUpdate(existingLines, entities.lines.size) || !isPlausibleUpdate(existingStops, entities.stopPoints.size)) {
+            throw TbmApiException(
+                "Référentiels tronqués reçus de l'API (lignes ${entities.lines.size}/$existingLines, arrêts ${entities.stopPoints.size}/$existingStops)",
+            )
+        }
         dao.replaceAll(
             lines = entities.lines,
             directions = entities.directions,
@@ -91,6 +99,16 @@ class ReferentielRepository(
     }
 
     companion object {
+        /** Une mise à jour dont le nombre d'éléments tombe sous cette part de l'existant non vide est refusée. */
+        const val MIN_PLAUSIBLE_RATIO = 0.5
+
+        /**
+         * Vrai si [incoming] éléments sont plausibles face à [existing] déjà en cache : toujours vrai quand le cache est vide ;
+         * sinon [incoming] doit atteindre au moins 50 % de [existing].
+         */
+        fun isPlausibleUpdate(existing: Int, incoming: Int): Boolean =
+            existing <= 0 || incoming >= existing * MIN_PLAUSIBLE_RATIO
+
         /** Au-delà, on force un téléchargement (repli si la tâche périodique ne s'exécute jamais). */
         val MAX_AGE: Duration = Duration.ofDays(7)
 

@@ -229,6 +229,43 @@ class RepositoriesTest {
         assertEquals(3, db.referentielDao().countStopPoints())
     }
 
+    private fun linesJson(count: Int): String {
+        val items = (1..count).joinToString(",") { n ->
+            """{"LineRef":{"value":"bordeaux:Line:$n:LOC"},"LineName":[{"value":"Ligne $n","lang":"fr"}],"Destinations":[],"LineCode":{"value":"$n","lang":"fr"}}"""
+        }
+        return """{"Siri":{"LinesDelivery":{"ResponseTimestamp":"2026-12-15T12:04:43Z","Version":"2.0","Status":true,"AnnotatedLineRef":[$items]}}}"""
+    }
+
+    @Test
+    fun `refresh tronque - moins de 50 pour cent des lignes - refuse, cache et date conserves`() = runBlocking {
+        val repo = referentielRepo()
+        server.enqueue(json(linesJson(8)))
+        server.enqueue(json(TestResources.example("stoppoints-discovery.json")))
+        repo.refresh()
+        assertEquals(8, db.referentielDao().countLines())
+
+        server.enqueue(json(linesJson(3)))
+        server.enqueue(json(TestResources.example("stoppoints-discovery.json")))
+        assertThrows(TbmApiException::class.java) { runBlocking { repo.refresh() } }
+        assertEquals("cache non vidé", 8, db.referentielDao().countLines())
+        assertEquals(3, db.referentielDao().countStopPoints())
+
+        // Exactement 50 % : accepté.
+        server.enqueue(json(linesJson(4)))
+        server.enqueue(json(TestResources.example("stoppoints-discovery.json")))
+        repo.refresh()
+        assertEquals(4, db.referentielDao().countLines())
+    }
+
+    @Test
+    fun `seuil de plausibilite`() {
+        assertTrue("cache vide : tout est accepté", ReferentielRepository.isPlausibleUpdate(0, 1))
+        assertTrue(ReferentielRepository.isPlausibleUpdate(200, 100))
+        assertFalse(ReferentielRepository.isPlausibleUpdate(200, 99))
+        assertTrue(ReferentielRepository.isPlausibleUpdate(5_200, 6_000))
+        assertFalse(ReferentielRepository.isPlausibleUpdate(5_200, 10))
+    }
+
     @Test
     fun `needsRefresh - base vide puis a jour puis trop vieux`() = runBlocking {
         assertTrue(referentielRepo().needsRefresh())            // base vide
