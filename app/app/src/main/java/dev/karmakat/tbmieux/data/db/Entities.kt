@@ -186,9 +186,11 @@ data class AlertFetchEntity(
     }
 }
 
-/** Contenu du cache des messages lu dans une même transaction (instantané cohérent). */
-data class AlertCacheSnapshot(
-    val alerts: List<AlertCacheEntity>,
-    /** `null` : aucune récupération réussie à ce jour. */
-    val fetch: AlertFetchEntity?,
+/**
+ * Ligne de la requête d'observation : la date de récupération jointe à chaque message (ou seule, sans aucun message).
+ * Une requête unique = un instantané cohérent, sans état intermédiaire entre deux écritures.
+ */
+data class AlertSnapshotRow(
+    @Embedded(prefix = "fetch_") val fetch: AlertFetchEntity,
+    @Embedded val alert: AlertCacheEntity?,
 )

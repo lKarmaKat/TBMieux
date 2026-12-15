@@ -11,13 +11,18 @@ import dev.karmakat.tbmieux.data.db.TbmDatabase
 import dev.karmakat.tbmieux.data.repository.AlertRepository
 import dev.karmakat.tbmieux.data.repository.DepartureRepository
 import dev.karmakat.tbmieux.data.repository.ReferentielRepository
+import dev.karmakat.tbmieux.data.repository.RoomAlertCache
 import dev.karmakat.tbmieux.data.repository.RoomDepartureCache
+import dev.karmakat.tbmieux.data.repository.RoomLineDirectory
 import dev.karmakat.tbmieux.data.repository.RoomFavoriteRepository
 import dev.karmakat.tbmieux.data.repository.StopCatalogRepository
+import dev.karmakat.tbmieux.domain.AlertCache
 import dev.karmakat.tbmieux.domain.DepartureCache
 import dev.karmakat.tbmieux.domain.DepartureSource
 import dev.karmakat.tbmieux.domain.DirectionResolver
 import dev.karmakat.tbmieux.domain.FavoriteRepository
+import dev.karmakat.tbmieux.domain.LineDirectory
+import dev.karmakat.tbmieux.domain.RefreshAlerts
 import dev.karmakat.tbmieux.domain.RefreshDepartures
 import dev.karmakat.tbmieux.domain.ReferentielDownloadState
 import dev.karmakat.tbmieux.domain.SuspectDirectionTracker
@@ -73,6 +78,13 @@ class AppContainer(context: Context) : ReferentielWorkerDependencies {
     val suspectDirectionTracker = SuspectDirectionTracker()
 
     val alertRepository: AlertRepository by lazy { AlertRepository(tbmApi) }
+
+    val alertCache: AlertCache by lazy { RoomAlertCache(database) }
+
+    /** Une seule instance : le plafond de 5 min et la sérialisation des appels valent pour tous les écrans (et plus tard les widgets). */
+    val refreshAlerts: RefreshAlerts by lazy { RefreshAlerts(alertRepository.asRefreshSource(), alertCache, clock) }
+
+    val lineDirectory: LineDirectory by lazy { RoomLineDirectory(database.referentielDao()) }
 
     val favoriteRepository: FavoriteRepository by lazy { RoomFavoriteRepository(database.favoriteDao()) }
 

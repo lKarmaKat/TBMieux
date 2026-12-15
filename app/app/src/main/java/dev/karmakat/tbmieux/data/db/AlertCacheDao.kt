@@ -5,6 +5,7 @@ import androidx.room.Insert
 import androidx.room.OnConflictStrategy
 import androidx.room.Query
 import androidx.room.Transaction
+import kotlinx.coroutines.flow.Flow
 
 /** Cache des messages du réseau : source de vérité de l'affichage des perturbations (voir specs/05). */
 @Dao
@@ -36,9 +37,19 @@ abstract class AlertCacheDao {
     @Query("SELECT * FROM alert_fetch WHERE id = 1")
     abstract suspend fun getFetch(): AlertFetchEntity?
 
-    /** Messages et date de récupération lus dans la même transaction. */
-    @Transaction
-    open suspend fun readSnapshot(): AlertCacheSnapshot = AlertCacheSnapshot(getAll(), getFetch())
+    /**
+     * Observation : une seule requête joint la date de récupération à chaque message (aucune ligne tant qu'aucune
+     * récupération n'a réussi). Room la ré-exécute après chaque transaction qui modifie l'une des deux tables : un
+     * observateur ne voit donc jamais un jeu vide ni un mélange de deux récupérations.
+     */
+    @Query(
+        """
+        SELECT f.id AS fetch_id, f.fetchedAt AS fetch_fetchedAt, f.responseAt AS fetch_responseAt, a.*
+        FROM alert_fetch AS f LEFT JOIN alert_cache AS a ON 1
+        ORDER BY a.messageId, a.lineRef
+        """,
+    )
+    abstract fun observeSnapshot(): Flow<List<AlertSnapshotRow>>
 
     /**
      * Supprime les messages dont la fin de validité est connue et atteinte (`validUntil <= now`, cohérent avec la
