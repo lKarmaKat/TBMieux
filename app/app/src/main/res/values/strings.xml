@@ -352,6 +352,7 @@
     <string name="trips_card_itinerary_separator">"; "</string>
     <string name="trip_list_separator">", "</string>
     <string name="trips_card_range">%1$s, de %2$s à %3$s</string>
+    <string name="trips_move_failed">Le trajet n\'a pas pu être déplacé. Réessayez.</string>
     <string name="trips_move_up_description">Monter le trajet %1$s</string>
     <string name="trips_move_down_description">Descendre le trajet %1$s</string>
 

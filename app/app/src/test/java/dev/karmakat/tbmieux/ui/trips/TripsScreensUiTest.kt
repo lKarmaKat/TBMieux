@@ -110,6 +110,12 @@ class TripsScreensUiTest {
     }
 
     @Test
+    fun `un deplacement en echec affiche un message`() {
+        show(TripsUiState(loading = false, trips = listOf(trip(7, "Aller travail")), moveFailed = true), Calls())
+        compose.onNodeWithText("Le trajet n'a pas pu être déplacé. Réessayez.").assertExists()
+    }
+
+    @Test
     fun `lecture en echec - message a la place de la liste`() {
         show(TripsUiState(loading = false, failed = true), Calls())
         compose.onNodeWithText("Impossible de lire vos trajets.").assertExists()

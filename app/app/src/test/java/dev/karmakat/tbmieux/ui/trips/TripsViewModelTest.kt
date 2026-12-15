@@ -66,7 +66,7 @@ class TripsViewModelTest {
     }
 
     @Test
-    fun `un echec de reordonnancement ne plante pas`() = runTest {
+    fun `un echec de reordonnancement est signale puis efface au deplacement suivant`() = runTest {
         repo.failReorder = true
         val vm = TripsViewModel(repo)
         val scope = CoroutineScope(main.dispatcher)
@@ -75,6 +75,25 @@ class TripsViewModelTest {
         vm.move(1, 1)
         advanceUntilIdle()
         assertEquals(listOf("A", "B", "C"), names())
+        assertTrue(vm.uiState.value.moveFailed)
+        repo.failReorder = false
+        vm.move(1, 1)
+        advanceUntilIdle()
+        assertFalse(vm.uiState.value.moveFailed)
+        assertEquals(listOf("B", "A", "C"), names())
+        scope.coroutineContext[Job]?.cancel()
+    }
+
+    @Test
+    fun `deux deplacements rapproches s'enchainent sur l'ordre a jour`() = runTest {
+        val vm = TripsViewModel(repo)
+        val scope = CoroutineScope(main.dispatcher)
+        // Aucun collecteur : l'état affiché reste périmé, seul l'ordre de la base compte.
+        vm.move(1, 1)
+        vm.move(1, 1)
+        advanceUntilIdle()
+        assertEquals(listOf("B", "C", "A"), names())
+        assertEquals(listOf(0, 1, 2), repo.trips.first().map { it.position })
         scope.coroutineContext[Job]?.cancel()
     }
 }
