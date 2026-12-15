@@ -32,6 +32,8 @@ class FakeDepartureCache : DepartureCache {
     private val state = MutableStateFlow<Map<String, StopDepartures>>(emptyMap())
     val current: Map<String, StopDepartures> get() = state.value
     var writeError: Exception? = null
+    var retainError: Exception? = null
+    var purgeError: Exception? = null
     val writes = mutableListOf<String>()
     var purgedBefore: Instant? = null
 
@@ -45,6 +47,7 @@ class FakeDepartureCache : DepartureCache {
     }
 
     override suspend fun purgeExpired(before: Instant) {
+        purgeError?.let { throw it }
         purgedBefore = before
         state.value = state.value.mapValues { (_, stop) ->
             stop.copy(departures = stop.departures.filter { (it.expectedAt ?: it.aimedAt)?.let { t -> t >= before } == true })
@@ -52,6 +55,7 @@ class FakeDepartureCache : DepartureCache {
     }
 
     override suspend fun retainStops(stopPointRefs: Collection<String>) {
+        retainError?.let { throw it }
         state.value = state.value.filterKeys { it in stopPointRefs }
     }
 

@@ -13,7 +13,7 @@ import dev.karmakat.tbmieux.testutil.FakeDepartureSource
 import dev.karmakat.tbmieux.testutil.FakeFavoriteRepository
 import dev.karmakat.tbmieux.testutil.MainDispatcherRule
 import dev.karmakat.tbmieux.testutil.TestClock
-import dev.karmakat.tbmieux.ui.favorites.RefreshProblem
+import dev.karmakat.tbmieux.domain.RefreshProblem
 import java.io.IOException
 import java.time.Duration
 import kotlinx.coroutines.ExperimentalCoroutinesApi

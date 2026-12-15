@@ -5,9 +5,15 @@ import java.time.Clock
 import java.time.Duration
 import java.time.Instant
 import java.util.concurrent.CancellationException
+import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.atomic.AtomicLong
 import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.sync.Mutex
@@ -45,22 +51,34 @@ enum class RefreshFailure {
 class DepartureFetchException(val failure: RefreshFailure, message: String, cause: Throwable? = null) : Exception(message, cause)
 
 data class RefreshResult(
-    /** Arrêts actualisés avec succès. */
+    /** Arrêts actualisés avec succès par cet appel. */
     val succeeded: Set<String>,
     /** Arrêts en échec (leur cache précédent est conservé) et la nature de l'échec. */
     val failed: Map<String, RefreshFailure>,
+    /** Arrêts non interrogés : actualisés depuis moins de 15 s, ou par un appel concurrent pendant l'attente. */
+    val skipped: Set<String> = emptySet(),
+    /** La purge (arrêts qui ne sont plus favoris, passages échus) a échoué ; les écritures réussies sont conservées. */
+    val storageFailure: Boolean = false,
 ) {
     /** Rien à actualiser (aucun favori ou arrêts demandés inconnus). */
-    val isEmpty: Boolean get() = succeeded.isEmpty() && failed.isEmpty()
-    val hasFailures: Boolean get() = failed.isNotEmpty()
+    val isEmpty: Boolean get() = succeeded.isEmpty() && failed.isEmpty() && skipped.isEmpty() && !storageFailure
+    val hasFailures: Boolean get() = failed.isNotEmpty() || storageFailure
 
-    /** Tous les arrêts ont échoué. */
-    val allFailed: Boolean get() = succeeded.isEmpty() && failed.isNotEmpty()
+    /** Tous les arrêts interrogés ont échoué. */
+    val allFailed: Boolean get() = succeeded.isEmpty() && skipped.isEmpty() && failed.isNotEmpty()
 
     /** Nature de l'échec à signaler : réseau en priorité (le plus parlant pour l'utilisateur). */
     val dominantFailure: RefreshFailure?
         get() = failed.values.let { values -> values.firstOrNull { it == RefreshFailure.Network } ?: values.firstOrNull() }
+            ?: RefreshFailure.Storage.takeIf { storageFailure }
 }
+
+/** Dernière actualisation non réussie à signaler à l'utilisateur ; les dernières données restent affichées. */
+data class RefreshProblem(
+    val failure: RefreshFailure,
+    /** Vrai si d'autres arrêts ont pu être actualisés. */
+    val partial: Boolean,
+)
 
 /**
  * Actualise les passages de tous les favoris (specs/04 « Mutualisation des requêtes ») :
@@ -70,7 +88,11 @@ data class RefreshResult(
  *   direction sert à détecter un favori « sens à vérifier » ; le filtrage par direction se fait à l'affichage ;
  * - un échec n'affecte que son arrêt (cache précédent conservé) ; les arrêts s'exécutent en parallèle, au plus
  *   [maxParallel] à la fois ; l'annulation de l'appelant annule les requêtes en cours et se propage ;
- * - chaque arrêt est écrit en une transaction ; les passages échus et les arrêts qui ne sont plus favoris sont purgés.
+ * - plafond de charge : un arrêt actualisé depuis moins de [MIN_INTERVAL] est ignoré sauf `force` (geste explicite),
+ *   et un arrêt actualisé par un appel concurrent pendant l'attente du verrou n'est jamais redemandé ;
+ *   un arrêt n'est ignoré que si ses lignes favorites actuelles ont déjà été récupérées (nouveau favori : requête) ;
+ * - chaque arrêt est écrit en une transaction ; les passages échus et les arrêts qui ne sont plus favoris sont purgés,
+ *   une panne de purge est signalée ([RefreshResult.storageFailure]) sans perdre le résultat.
  * Deux appels simultanés sont exécutés l'un après l'autre.
  */
 class RefreshDepartures(
@@ -80,31 +102,85 @@ class RefreshDepartures(
     private val clock: Clock,
     private val maxParallel: Int = DEFAULT_PARALLELISM,
 ) {
+    private class Success(val generation: Long, val at: Instant)
+
     private val lock = Mutex()
+    private val generation = AtomicLong()
+    private val lastSuccess = ConcurrentHashMap<String, Success>()
+    private val _coverage = MutableStateFlow<Map<String, Set<String>>>(emptyMap())
+
+    /**
+     * Lignes récupérées avec succès, par arrêt, depuis le lancement de l'application. Un favori dont la ligne n'est pas
+     * dans l'ensemble de son arrêt (arrêt déjà en cache pour une autre ligne) n'a encore jamais été interrogé : il ne
+     * faut pas y afficher « Aucun passage prévu ». Arrêt absent de la table : couverture inconnue, le cache fait foi.
+     */
+    val coverage: StateFlow<Map<String, Set<String>>> = _coverage.asStateFlow()
 
     init {
         require(maxParallel >= 1) { "maxParallel doit être positif" }
     }
 
-    /** @param only restreint l'actualisation à ces arrêts (écran de détail) ; `null` : tous les arrêts favoris. */
-    suspend operator fun invoke(only: Set<String>? = null): RefreshResult = lock.withLock {
-        val all = favorites.favorites.first()
-        val byStop = all.groupBy { it.stopPointRef }
-        cache.retainStops(byStop.keys)
+    /**
+     * @param only restreint l'actualisation à ces arrêts (écran de détail) ; `null` : tous les arrêts favoris.
+     * @param force ignore le plafond de 15 s (tirer pour rafraîchir explicite).
+     */
+    suspend operator fun invoke(only: Set<String>? = null, force: Boolean = false): RefreshResult {
+        val generationAtCall = generation.get()
+        return lock.withLock {
+            val all = favorites.favorites.first()
+            val byStop = all.groupBy { it.stopPointRef }
+            var storageFailure = false
+            try {
+                cache.retainStops(byStop.keys)
+                _coverage.update { it.filterKeys { stop -> stop in byStop } }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                storageFailure = true
+            }
 
-        val targets = byStop.filterKeys { only == null || it in only }
-        val semaphore = Semaphore(maxParallel)
-        val outcomes = coroutineScope {
-            targets.map { (stop, stopFavorites) ->
-                async { semaphore.withPermit { stop to refreshStop(stop, stopFavorites.map { it.lineRef }.toSet()) } }
-            }.awaitAll()
+            val now = clock.instant()
+            val semaphore = Semaphore(maxParallel)
+            val skipped = ConcurrentHashMap.newKeySet<String>()
+            val targets = byStop.filterKeys { only == null || it in only }
+            val outcomes = coroutineScope {
+                targets.map { (stop, stopFavorites) ->
+                    val lines = stopFavorites.map { it.lineRef }.toSet()
+                    async {
+                        semaphore.withPermit {
+                            if (canSkip(stop, lines, now, generationAtCall, force)) {
+                                skipped += stop
+                                stop to null
+                            } else {
+                                stop to refreshStop(stop, lines)
+                            }
+                        }
+                    }
+                }.awaitAll()
+            }
+
+            try {
+                cache.purgeExpired(clock.instant().minus(EXPIRY_GRACE))
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                storageFailure = true
+            }
+            RefreshResult(
+                succeeded = outcomes.filter { it.second == null && it.first !in skipped }.map { it.first }.toSet(),
+                failed = outcomes.mapNotNull { (stop, failure) -> failure?.let { stop to it } }.toMap(),
+                skipped = skipped.toSet(),
+                storageFailure = storageFailure,
+            )
         }
+    }
 
-        cache.purgeExpired(clock.instant().minus(EXPIRY_GRACE))
-        RefreshResult(
-            succeeded = outcomes.filter { it.second == null }.map { it.first }.toSet(),
-            failed = outcomes.mapNotNull { (stop, failure) -> failure?.let { stop to it } }.toMap(),
-        )
+    private fun canSkip(stop: String, lines: Set<String>, now: Instant, generationAtCall: Long, force: Boolean): Boolean {
+        val last = lastSuccess[stop] ?: return false
+        if (!_coverage.value[stop].orEmpty().containsAll(lines)) return false
+        // Actualisé pendant l'attente du verrou : on réutilise ce résultat plutôt que de redemander.
+        if (last.generation > generationAtCall) return true
+        return !force && Duration.between(last.at, now) < MIN_INTERVAL
     }
 
     /** `null` si l'arrêt a été actualisé, sinon la nature de l'échec. Ne capture jamais l'annulation. */
@@ -123,6 +199,8 @@ class RefreshDepartures(
                     (departure.expectedAt ?: departure.aimedAt)?.let { it >= now.minus(EXPIRY_GRACE) } == true
             }
             cache.replaceStop(stopPointRef, batch.responseAt, now, useful)
+            lastSuccess[stopPointRef] = Success(generation.incrementAndGet(), now)
+            _coverage.update { it + (stopPointRef to lineRefs) }
             null
         } catch (e: CancellationException) {
             throw e
@@ -142,5 +220,8 @@ class RefreshDepartures(
 
         /** Un passage reste en cache jusqu'à 2 min après son heure (marge d'affichage, puis purge). */
         val EXPIRY_GRACE: Duration = Duration.ofMinutes(2)
+
+        /** Plafond de charge : pas deux requêtes pour le même arrêt à moins de 15 s d'intervalle (hors `force`). */
+        val MIN_INTERVAL: Duration = Duration.ofSeconds(15)
     }
 }

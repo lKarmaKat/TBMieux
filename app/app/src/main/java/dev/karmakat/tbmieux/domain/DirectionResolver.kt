@@ -4,11 +4,6 @@ import java.util.concurrent.CancellationException
 import kotlinx.coroutines.TimeoutCancellationException
 import kotlinx.coroutines.withTimeout
 
-/** Source des passages (stop-monitoring) ; peut lever une exception en cas d'erreur réseau. */
-fun interface DepartureSource {
-    suspend fun fetch(stopPointRef: String, lineRef: String?): DepartureBatch
-}
-
 data class DirectionOption(val directionRef: String, val label: String)
 
 /**

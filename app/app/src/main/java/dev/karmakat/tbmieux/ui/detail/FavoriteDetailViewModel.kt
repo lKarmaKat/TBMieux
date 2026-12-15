@@ -9,7 +9,7 @@ import dev.karmakat.tbmieux.domain.FavoriteDepartures
 import dev.karmakat.tbmieux.domain.FavoriteRepository
 import dev.karmakat.tbmieux.domain.RefreshDepartures
 import dev.karmakat.tbmieux.domain.RefreshFailure
-import dev.karmakat.tbmieux.ui.favorites.RefreshProblem
+import dev.karmakat.tbmieux.domain.RefreshProblem
 import java.time.Clock
 import java.time.Duration
 import java.util.concurrent.CancellationException

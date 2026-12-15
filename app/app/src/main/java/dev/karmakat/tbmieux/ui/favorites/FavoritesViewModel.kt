@@ -11,6 +11,7 @@ import dev.karmakat.tbmieux.domain.FavoriteDepartures
 import dev.karmakat.tbmieux.domain.FavoriteRepository
 import dev.karmakat.tbmieux.domain.RefreshDepartures
 import dev.karmakat.tbmieux.domain.RefreshFailure
+import dev.karmakat.tbmieux.domain.RefreshProblem
 import dev.karmakat.tbmieux.domain.ReferentielInfoSource
 import java.time.Clock
 import java.time.Duration
@@ -36,13 +37,6 @@ data class ReferentielInfo(
     val stopPointCount: Int = 0,
     /** `null` : aucune mise à jour réussie à ce jour. */
     val lastUpdated: Instant? = null,
-)
-
-/** Dernière actualisation incomplète : les dernières données connues restent affichées. */
-data class RefreshProblem(
-    val failure: RefreshFailure,
-    /** Vrai si d'autres arrêts ont pu être actualisés. */
-    val partial: Boolean,
 )
 
 data class FavoritesUiState(

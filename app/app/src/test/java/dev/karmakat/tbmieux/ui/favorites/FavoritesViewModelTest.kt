@@ -9,6 +9,7 @@ import dev.karmakat.tbmieux.domain.Freshness
 import dev.karmakat.tbmieux.domain.NewFavorite
 import dev.karmakat.tbmieux.domain.RefreshDepartures
 import dev.karmakat.tbmieux.domain.RefreshFailure
+import dev.karmakat.tbmieux.domain.RefreshProblem
 import dev.karmakat.tbmieux.domain.ReferentielInfoSource
 import dev.karmakat.tbmieux.domain.StopDepartures
 import dev.karmakat.tbmieux.domain.TimeLabel

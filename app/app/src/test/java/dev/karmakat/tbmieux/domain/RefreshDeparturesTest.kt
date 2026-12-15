@@ -220,31 +220,119 @@ class RefreshDeparturesTest {
         fav("S1"); fav("S2")
         source.batches["S1"] = batch("S1", dep("L1", "0", 60))
         source.beforeAnswer = { stop -> if (stop == "S2") awaitCancellation() }
-        val job = launch { useCase()() }
+        val useCase = useCase()
+        val job = launch { useCase() }
         runCurrent()
         job.cancelAndJoin()
         assertEquals(setOf("S1"), cache.current.keys)
-        // Le verrou est libéré : un nouvel appel s'exécute.
+        // Le verrou est libéré : un nouvel appel s'exécute (S1, écrit à l'instant, est ignoré par le plafond de 15 s).
         source.beforeAnswer = {}
-        assertEquals(setOf("S1", "S2"), useCase()().succeeded)
+        val next = useCase.invoke()
+        assertEquals(setOf("S2"), next.succeeded)
+        assertEquals(setOf("S1"), next.skipped)
     }
 
     @Test
-    fun `deux appels simultanes de la meme instance s'executent l'un apres l'autre`() = runTest {
+    fun `deux appels simultanes ne demandent pas deux fois le meme arret, meme avec force`() = runTest {
         fav("S1")
         val useCase = useCase()
-        var running = 0
-        var peak = 0
-        source.beforeAnswer = {
-            running++
-            peak = maxOf(peak, running)
-            try { delay(50) } finally { running-- }
-        }
-        val a = async { useCase() }
-        val b = async { useCase() }
-        a.await(); b.await()
-        advanceTimeBy(1)
-        assertEquals(1, peak)
+        source.beforeAnswer = { delay(50) }
+        val a = async { useCase() } // par exemple l'actualisation de E1
+        val b = async { useCase(only = setOf("S1"), force = true) } // E3 : tirer pour rafraîchir pendant celle de E1
+        val first = a.await()
+        val second = b.await()
+        assertEquals(1, source.calls.size)
+        assertEquals(setOf("S1"), first.succeeded)
+        assertEquals(setOf("S1"), second.skipped)
+        assertTrue(second.succeeded.isEmpty())
+        assertFalse(second.hasFailures)
+    }
+
+    @Test
+    fun `plafond de charge 15 secondes sauf force`() = runTest {
+        fav("S1")
+        val useCase = useCase()
+        useCase()
+        assertEquals(1, source.calls.size)
+
+        clock.advance(Duration.ofSeconds(14))
+        assertEquals(setOf("S1"), useCase().skipped)
+        assertEquals(1, source.calls.size)
+
+        val forced = useCase(force = true)
+        assertEquals(setOf("S1"), forced.succeeded)
         assertEquals(2, source.calls.size)
+
+        clock.advance(Duration.ofSeconds(15)) // pile 15 s depuis la dernière réussite
+        assertEquals(setOf("S1"), useCase().succeeded)
+        assertEquals(3, source.calls.size)
+    }
+
+    @Test
+    fun `un echec n'est pas plafonne, il est retente au prochain appel`() = runTest {
+        fav("S1")
+        val useCase = useCase()
+        source.errors["S1"] = IOException("hors ligne")
+        assertEquals(RefreshFailure.Network, useCase().failed["S1"])
+        source.errors.clear()
+        assertEquals(setOf("S1"), useCase().succeeded)
+        assertEquals(2, source.calls.size)
+    }
+
+    @Test
+    fun `nouveau favori sur un arret deja actualise recupere sa ligne malgre le plafond`() = runTest {
+        fav("S1", "L1")
+        val useCase = useCase()
+        source.batches["S1"] = batch("S1", dep("L1", "0", 60))
+        useCase()
+        assertEquals(mapOf("S1" to setOf("L1")), useCase.coverage.value)
+
+        fav("S1", "L2") // autre ligne, même arrêt, quelques secondes plus tard
+        source.batches["S1"] = batch("S1", dep("L1", "0", 60), dep("L2", "0", 120))
+        val result = useCase()
+        assertEquals(setOf("S1"), result.succeeded)
+        assertEquals(2, source.calls.size)
+        assertNull(source.calls.last().lineRef) // deux lignes : requête sans LineRef
+        assertEquals(mapOf("S1" to setOf("L1", "L2")), useCase.coverage.value)
+        assertEquals(setOf("L1", "L2"), cache.current.getValue("S1").departures.map { it.lineRef }.toSet())
+    }
+
+    @Test
+    fun `la couverture oublie les arrets qui ne sont plus favoris`() = runTest {
+        fav("S1"); fav("S2")
+        val useCase = useCase()
+        useCase()
+        assertEquals(setOf("S1", "S2"), useCase.coverage.value.keys)
+        favorites.remove(favorites.current[1].id)
+        useCase(force = true)
+        assertEquals(setOf("S1"), useCase.coverage.value.keys)
+    }
+
+    @Test
+    fun `echec de la purge signale sans perdre les ecritures reussies`() = runTest {
+        fav("S1"); fav("S2")
+        cache.retainError = RuntimeException("disque")
+        cache.purgeError = RuntimeException("disque")
+        source.batches["S1"] = batch("S1", dep("L1", "0", 60))
+        source.errors["S2"] = IOException("coupé")
+
+        val result = useCase()()
+
+        assertTrue(result.storageFailure)
+        assertEquals(setOf("S1"), result.succeeded)
+        assertEquals(mapOf("S2" to RefreshFailure.Network), result.failed)
+        assertEquals(1, cache.current.getValue("S1").departures.size)
+        assertTrue(result.hasFailures)
+    }
+
+    @Test
+    fun `panne de purge seule, erreur de stockage dominante`() = runTest {
+        fav("S1")
+        cache.purgeError = IllegalStateException("verrouillée")
+        val result = useCase()()
+        assertEquals(setOf("S1"), result.succeeded)
+        assertTrue(result.storageFailure)
+        assertEquals(RefreshFailure.Storage, result.dominantFailure)
+        assertFalse(result.isEmpty)
     }
 }

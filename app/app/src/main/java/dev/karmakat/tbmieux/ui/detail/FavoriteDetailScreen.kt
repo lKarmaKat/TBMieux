@@ -57,7 +57,7 @@ import dev.karmakat.tbmieux.ui.common.DepartureTextFormatter
 import dev.karmakat.tbmieux.ui.common.LineBadge
 import dev.karmakat.tbmieux.ui.common.rememberDepartureTextFormatter
 import dev.karmakat.tbmieux.ui.favorites.DirectionSuspectLabel
-import dev.karmakat.tbmieux.ui.favorites.RefreshProblem
+import dev.karmakat.tbmieux.domain.RefreshProblem
 
 @Composable
 fun FavoriteDetailRoute(viewModel: FavoriteDetailViewModel, onClose: () -> Unit) {
