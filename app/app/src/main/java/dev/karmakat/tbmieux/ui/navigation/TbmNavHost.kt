@@ -18,7 +18,7 @@ object Routes {
     const val ADD_FAVORITE = "add-favorite"
 }
 
-/** Graphe de navigation de l'application : E1 (favoris, écran d'accueil) et E2 (ajout). */
+/** Graphe de navigation de l'application : E1 (favoris, écran d'accueil), E2 (ajout) et E3 (détail d'un favori). */
 @Composable
 fun TbmNavHost(container: AppContainer) {
     val navController = rememberNavController()
@@ -26,10 +26,22 @@ fun TbmNavHost(container: AppContainer) {
         composable(Routes.FAVORITES) {
             val viewModel: FavoritesViewModel = viewModel(
                 factory = viewModelFactory {
-                    initializer { FavoritesViewModel(container.favoriteRepository, container.referentielRepository) }
+                    initializer {
+                        FavoritesViewModel(
+                            favorites = container.favoriteRepository,
+                            referentiel = container.referentielRepository,
+                            departureCache = container.departureCache,
+                            refreshDepartures = container.refreshDepartures,
+                            clock = container.clock,
+                        )
+                    }
                 },
             )
-            FavoritesRoute(viewModel = viewModel, onAddFavorite = { navController.navigate(Routes.ADD_FAVORITE) })
+            FavoritesRoute(
+                viewModel = viewModel,
+                onAddFavorite = { navController.navigate(Routes.ADD_FAVORITE) },
+                onOpenFavorite = {},
+            )
         }
         composable(Routes.ADD_FAVORITE) {
             val viewModel: AddFavoriteViewModel = viewModel(

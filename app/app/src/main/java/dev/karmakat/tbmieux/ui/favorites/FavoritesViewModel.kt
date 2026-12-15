@@ -3,17 +3,32 @@ package dev.karmakat.tbmieux.ui.favorites
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import dev.karmakat.tbmieux.domain.AddFavoriteResult
+import dev.karmakat.tbmieux.domain.DataAge
+import dev.karmakat.tbmieux.domain.DepartureCache
+import dev.karmakat.tbmieux.domain.DeparturePresenter
 import dev.karmakat.tbmieux.domain.Favorite
+import dev.karmakat.tbmieux.domain.FavoriteDepartures
 import dev.karmakat.tbmieux.domain.FavoriteRepository
+import dev.karmakat.tbmieux.domain.RefreshDepartures
+import dev.karmakat.tbmieux.domain.RefreshFailure
 import dev.karmakat.tbmieux.domain.ReferentielInfoSource
+import java.time.Clock
+import java.time.Duration
 import java.time.Instant
+import java.util.concurrent.CancellationException
+import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.flatMapLatest
+import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 
 data class ReferentielInfo(
@@ -23,11 +38,27 @@ data class ReferentielInfo(
     val lastUpdated: Instant? = null,
 )
 
+/** Dernière actualisation incomplète : les dernières données connues restent affichées. */
+data class RefreshProblem(
+    val failure: RefreshFailure,
+    /** Vrai si d'autres arrêts ont pu être actualisés. */
+    val partial: Boolean,
+)
+
 data class FavoritesUiState(
     /** `null` tant que la première lecture de la base n'est pas terminée. */
     val favorites: List<Favorite>? = null,
     val referentiel: ReferentielInfo = ReferentielInfo(),
-)
+    /** Passages par identifiant de favori (voir [departuresOf]). */
+    val departures: Map<Long, FavoriteDepartures> = emptyMap(),
+    /** Donnée la plus ancienne parmi les favoris qui en ont : « màj il y a X min ». `null` si aucune donnée. */
+    val oldestAge: DataAge? = null,
+    val refreshing: Boolean = false,
+    /** Non bloquant : dernière actualisation en échec (même partiel), `null` après un succès complet. */
+    val problem: RefreshProblem? = null,
+) {
+    fun departuresOf(favorite: Favorite): FavoriteDepartures = departures[favorite.id] ?: FavoriteDepartures.NoData
+}
 
 /** Ce que l'écran « Mes favoris » affiche. */
 sealed interface FavoritesScreenState {
@@ -50,9 +81,23 @@ sealed interface FavoritesEvent {
     data object RestoreFailed : FavoritesEvent
 }
 
+/** Passages affichés sous chaque favori (specs/02 : 2 à 3). */
+const val FAVORITE_ROW_DEPARTURES = 3
+
+/**
+ * @param clock horloge injectable : base de tous les calculs de temps (minutes restantes, âge, limitation).
+ * @param tickInterval période de recalcul des minutes restantes tant que l'écran est visible (sans requête réseau).
+ * @param autoRefreshInterval délai minimal entre deux actualisations déclenchées par l'ouverture de l'écran.
+ */
 class FavoritesViewModel(
     private val favorites: FavoriteRepository,
     referentiel: ReferentielInfoSource,
+    departureCache: DepartureCache,
+    private val refreshDepartures: RefreshDepartures,
+    private val clock: Clock,
+    private val presenter: DeparturePresenter = DeparturePresenter(),
+    private val tickInterval: Duration = DEFAULT_TICK,
+    private val autoRefreshInterval: Duration = DEFAULT_AUTO_REFRESH_INTERVAL,
 ) : ViewModel() {
 
     private val referentielInfo: Flow<ReferentielInfo> = combine(
@@ -61,8 +106,51 @@ class FavoritesViewModel(
         referentiel.lastUpdated,
     ) { lines, stops, updated -> ReferentielInfo(lines, stops, updated) }
 
-    val uiState: StateFlow<FavoritesUiState> = combine(favorites.favorites, referentielInfo) { list, info ->
-        FavoritesUiState(favorites = list, referentiel = info)
+    private class Board(val favorites: List<Favorite>, val departures: Map<Long, FavoriteDepartures>)
+
+    private data class RefreshState(val refreshing: Boolean = false, val problem: RefreshProblem? = null)
+
+    private val refreshState = MutableStateFlow(RefreshState())
+    private var lastRefreshStartedAt: Instant? = null
+
+    /** Top émis toutes les [tickInterval] tant que le flux est collecté (écran visible) : déclenche le recalcul. */
+    private val ticker: Flow<Unit> = flow {
+        while (true) {
+            emit(Unit)
+            delay(tickInterval.toMillis())
+        }
+    }
+
+    @OptIn(ExperimentalCoroutinesApi::class)
+    private val board: Flow<Board> = favorites.favorites.flatMapLatest { list ->
+        val stops = list.map { it.stopPointRef }.distinct()
+        // Le ticker ne fait que déclencher le recalcul : « maintenant » est relu à chaque calcul (une actualisation
+        // entre deux ticks ne doit pas être affichée avec l'instant du tick précédent).
+        combine(departureCache.observe(stops), ticker) { cached, _ ->
+            val now = clock.instant()
+            val byStop = cached.associateBy { it.stopPointRef }
+            Board(
+                favorites = list,
+                departures = list.associate { favorite ->
+                    favorite.id to presenter.presentFavorite(favorite, byStop[favorite.stopPointRef], now, FAVORITE_ROW_DEPARTURES)
+                },
+            )
+        }
+    }
+
+    /**
+     * La collecte s'arrête 5 s après la sortie de l'écran (collectAsStateWithLifecycle) : le ticker et l'observation
+     * du cache ne tournent donc que lorsque l'écran est visible.
+     */
+    val uiState: StateFlow<FavoritesUiState> = combine(board, referentielInfo, refreshState) { board, info, refresh ->
+        FavoritesUiState(
+            favorites = board.favorites,
+            referentiel = info,
+            departures = board.departures,
+            oldestAge = board.departures.values.mapNotNull { it.age }.maxByOrNull { it.age },
+            refreshing = refresh.refreshing,
+            problem = refresh.problem,
+        )
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), FavoritesUiState())
 
     private val _events = Channel<FavoritesEvent>(Channel.BUFFERED)
@@ -94,5 +182,36 @@ class FavoritesViewModel(
         val to = from + delta
         if (from < 0 || to !in ids.indices) return
         reorder(ids.toMutableList().apply { add(to, removeAt(from)) })
+    }
+
+    /** Ouverture de l'écran ou retour de l'appli au premier plan : actualise au plus une fois par [autoRefreshInterval]. */
+    fun onScreenStarted() {
+        val last = lastRefreshStartedAt
+        if (last != null && Duration.between(last, clock.instant()) < autoRefreshInterval) return
+        refresh()
+    }
+
+    /** Tirer pour rafraîchir : toujours exécuté, sauf si une actualisation est déjà en cours. */
+    fun refresh() {
+        if (refreshState.value.refreshing) return
+        lastRefreshStartedAt = clock.instant()
+        refreshState.update { it.copy(refreshing = true) }
+        viewModelScope.launch {
+            val problem = try {
+                val result = refreshDepartures()
+                result.dominantFailure?.let { RefreshProblem(it, partial = result.succeeded.isNotEmpty()) }
+            } catch (e: CancellationException) {
+                refreshState.update { it.copy(refreshing = false) }
+                throw e
+            } catch (e: Exception) {
+                RefreshProblem(RefreshFailure.Storage, partial = false)
+            }
+            refreshState.value = RefreshState(refreshing = false, problem = problem)
+        }
+    }
+
+    companion object {
+        val DEFAULT_TICK: Duration = Duration.ofSeconds(30)
+        val DEFAULT_AUTO_REFRESH_INTERVAL: Duration = Duration.ofSeconds(30)
     }
 }

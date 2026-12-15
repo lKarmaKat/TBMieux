@@ -23,6 +23,86 @@
     <string name="referentiel_footer">Référentiel : %1$d lignes, %2$d arrêts — màj %3$s</string>
     <string name="referentiel_footer_never">Référentiel : %1$d lignes, %2$d arrêts — jamais mis à jour</string>
 
+    <!-- Passages (E1, E3) -->
+    <string name="departure_approaching">À l\'approche</string>
+    <string name="departure_minutes">%1$d min</string>
+    <string name="departure_clock">%1$s</string>
+    <string name="departure_theoretical">~%1$s</string>
+    <string name="departure_late">+%1$d min</string>
+    <string name="departure_early">−%1$d min</string>
+    <string name="departure_none">Aucun passage prévu</string>
+    <string name="departure_no_data">Passages non chargés</string>
+    <string name="departure_out_of_date">Données trop anciennes : tirez pour actualiser</string>
+    <string name="direction_suspect">Sens à vérifier</string>
+
+    <!-- Âge de la donnée -->
+    <string name="age_just_now">à l\'instant</string>
+    <plurals name="age_minutes_ago">
+        <item quantity="one">il y a %1$d min</item>
+        <item quantity="other">il y a %1$d min</item>
+    </plurals>
+    <plurals name="age_hours_ago">
+        <item quantity="one">il y a %1$d h</item>
+        <item quantity="other">il y a %1$d h</item>
+    </plurals>
+    <string name="data_updated">màj %1$s</string>
+    <string name="refresh_problem_network">Pas de connexion : actualisation impossible. Dernières données conservées (%1$s).</string>
+    <string name="refresh_problem_network_no_data">Pas de connexion : actualisation impossible.</string>
+    <string name="refresh_problem_server">Actualisation impossible pour le moment. Dernières données conservées (%1$s).</string>
+    <string name="refresh_problem_server_no_data">Actualisation impossible pour le moment.</string>
+    <string name="refresh_problem_partial">Certains arrêts n\'ont pas pu être actualisés ; leurs dernières données sont conservées.</string>
+
+    <!-- Accessibilité : description vocale d'un passage -->
+    <plurals name="spoken_in_minutes">
+        <item quantity="one">dans %1$d minute</item>
+        <item quantity="other">dans %1$d minutes</item>
+    </plurals>
+    <plurals name="spoken_minutes">
+        <item quantity="one">%1$d minute</item>
+        <item quantity="other">%1$d minutes</item>
+    </plurals>
+    <string name="spoken_approaching">à l\'approche</string>
+    <string name="spoken_at_time">à %1$s</string>
+    <string name="spoken_theoretical_at">à %1$s selon l\'horaire théorique, sans temps réel</string>
+    <plurals name="spoken_late">
+        <item quantity="one">%1$d minute de retard</item>
+        <item quantity="other">%1$d minutes de retard</item>
+    </plurals>
+    <plurals name="spoken_early">
+        <item quantity="one">%1$d minute d\'avance</item>
+        <item quantity="other">%1$d minutes d\'avance</item>
+    </plurals>
+    <string name="spoken_with_deviation">%1$s, %2$s</string>
+    <string name="spoken_next">prochain passage %1$s</string>
+    <string name="spoken_then">puis %1$s</string>
+    <string name="spoken_none">aucun passage prévu</string>
+    <string name="spoken_no_data">passages non chargés</string>
+    <string name="spoken_out_of_date">données trop anciennes</string>
+    <string name="spoken_data_age">données mises à jour %1$s</string>
+    <string name="spoken_direction_suspect">sens à vérifier</string>
+    <string name="favorites_item_open">Voir le détail</string>
+    <string name="favorites_refresh">Actualiser</string>
+
+    <!-- E3 : Détail d'un favori -->
+    <string name="detail_title">Détail du favori</string>
+    <string name="detail_next_departures">Prochains passages</string>
+    <string name="detail_delete">Supprimer ce favori</string>
+    <string name="detail_delete_confirm_title">Supprimer ce favori ?</string>
+    <string name="detail_delete_confirm_message">Ligne %1$s, %2$s, direction %3$s sera retiré de vos favoris.</string>
+    <string name="detail_delete_confirm">Supprimer</string>
+    <string name="detail_row_time">Passage à %1$s</string>
+    <string name="detail_row_theoretical">Horaire théorique, pas de temps réel</string>
+    <plurals name="detail_row_late">
+        <item quantity="one">%1$d min de retard</item>
+        <item quantity="other">%1$d min de retard</item>
+    </plurals>
+    <plurals name="detail_row_early">
+        <item quantity="one">%1$d min d\'avance</item>
+        <item quantity="other">%1$d min d\'avance</item>
+    </plurals>
+    <string name="detail_suspect_message">Cette ligne passe à cet arrêt, mais pas dans la direction « %1$s » : le sens enregistré est peut-être erroné. Supprimez ce favori et recréez-le en vérifiant le sens.</string>
+    <string name="detail_not_found">Ce favori n\'existe plus.</string>
+
     <!-- E2 : Ajouter un favori -->
     <string name="add_title">Ajouter un favori</string>
     <string name="add_search_label">Nom de l\'arrêt</string>

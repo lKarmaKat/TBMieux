@@ -1,6 +1,9 @@
 package dev.karmakat.tbmieux.ui.favorites
 
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -19,12 +22,14 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Menu
+import androidx.compose.material.icons.filled.Warning
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExtendedFloatingActionButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarDuration
 import androidx.compose.material3.SnackbarHost
@@ -43,6 +48,14 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.font.FontWeight
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
@@ -59,6 +72,10 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.karmakat.tbmieux.R
 import dev.karmakat.tbmieux.domain.Favorite
+import dev.karmakat.tbmieux.domain.FavoriteDepartures
+import dev.karmakat.tbmieux.domain.RefreshFailure
+import dev.karmakat.tbmieux.ui.common.DepartureTextFormatter
+import dev.karmakat.tbmieux.ui.common.rememberDepartureTextFormatter
 import dev.karmakat.tbmieux.ui.common.LineBadge
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
@@ -70,12 +87,16 @@ import sh.calvin.reorderable.rememberReorderableLazyListState
 private val ParisZone: ZoneId = ZoneId.of("Europe/Paris")
 
 @Composable
-fun FavoritesRoute(viewModel: FavoritesViewModel, onAddFavorite: () -> Unit) {
+fun FavoritesRoute(viewModel: FavoritesViewModel, onAddFavorite: () -> Unit, onOpenFavorite: (Long) -> Unit) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     val snackbarHostState = remember { SnackbarHostState() }
     val undoLabel = stringResource(R.string.favorites_undo)
     val restoreFailed = stringResource(R.string.favorites_restore_failed)
     val context = LocalContext.current
+    val formatter = rememberDepartureTextFormatter()
+
+    // Ouverture de l'écran ou retour de l'appli au premier plan : actualisation limitée à une fois par 30 s.
+    LifecycleEventEffect(Lifecycle.Event.ON_START) { viewModel.onScreenStarted() }
 
     LaunchedEffect(viewModel) {
         viewModel.events.collect { event ->
@@ -101,7 +122,10 @@ fun FavoritesRoute(viewModel: FavoritesViewModel, onAddFavorite: () -> Unit) {
     FavoritesScreen(
         state = state,
         snackbarHostState = snackbarHostState,
+        formatter = formatter,
         onAddFavorite = onAddFavorite,
+        onOpen = onOpenFavorite,
+        onRefresh = viewModel::refresh,
         onRemove = viewModel::remove,
         onReorder = viewModel::reorder,
         onMove = viewModel::move,
@@ -113,7 +137,10 @@ fun FavoritesRoute(viewModel: FavoritesViewModel, onAddFavorite: () -> Unit) {
 fun FavoritesScreen(
     state: FavoritesUiState,
     snackbarHostState: SnackbarHostState,
+    formatter: DepartureTextFormatter,
     onAddFavorite: () -> Unit,
+    onOpen: (Long) -> Unit,
+    onRefresh: () -> Unit,
     onRemove: (Long) -> Unit,
     onReorder: (List<Long>) -> Unit,
     onMove: (Long, Int) -> Unit,
@@ -142,13 +169,29 @@ fun FavoritesScreen(
                 CircularProgressIndicator(modifier = Modifier.semantics { contentDescription = loading })
             }
             FavoritesScreenState.Empty -> EmptyFavorites(onAddFavorite, Modifier.padding(innerPadding))
-            is FavoritesScreenState.Content -> FavoritesList(
-                favorites = screenState.favorites,
-                contentPadding = innerPadding,
-                onRemove = onRemove,
-                onReorder = onReorder,
-                onMove = onMove,
-            )
+            is FavoritesScreenState.Content -> Column(modifier = Modifier.fillMaxSize().padding(top = innerPadding.calculateTopPadding())) {
+                StatusHeader(state, formatter)
+                PullToRefreshBox(
+                    isRefreshing = state.refreshing,
+                    onRefresh = onRefresh,
+                    modifier = Modifier.weight(1f).fillMaxWidth(),
+                ) {
+                    FavoritesList(
+                        state = state,
+                        favorites = screenState.favorites,
+                        formatter = formatter,
+                        contentPadding = PaddingValues(
+                            start = innerPadding.calculateStartPadding(LocalLayoutDirection.current),
+                            end = innerPadding.calculateEndPadding(LocalLayoutDirection.current),
+                            bottom = innerPadding.calculateBottomPadding(),
+                        ),
+                        onOpen = onOpen,
+                        onRemove = onRemove,
+                        onReorder = onReorder,
+                        onMove = onMove,
+                    )
+                }
+            }
         }
     }
 }
@@ -180,8 +223,11 @@ private fun EmptyFavorites(onAddFavorite: () -> Unit, modifier: Modifier = Modif
 
 @Composable
 private fun FavoritesList(
+    state: FavoritesUiState,
     favorites: List<Favorite>,
+    formatter: DepartureTextFormatter,
     contentPadding: PaddingValues,
+    onOpen: (Long) -> Unit,
     onRemove: (Long) -> Unit,
     onReorder: (List<Long>) -> Unit,
     onMove: (Long, Int) -> Unit,
@@ -210,6 +256,9 @@ private fun FavoritesList(
             ReorderableItem(reorderableState, key = favorite.id) { isDragging ->
                 FavoriteRow(
                     favorite = favorite,
+                    departures = state.departuresOf(favorite),
+                    formatter = formatter,
+                    onOpen = { onOpen(favorite.id) },
                     isFirst = favorite.id == items.first().id,
                     isLast = favorite.id == items.last().id,
                     isDragging = isDragging,
@@ -228,6 +277,9 @@ private fun FavoritesList(
 @Composable
 private fun FavoriteRow(
     favorite: Favorite,
+    departures: FavoriteDepartures,
+    formatter: DepartureTextFormatter,
+    onOpen: () -> Unit,
     isFirst: Boolean,
     isLast: Boolean,
     isDragging: Boolean,
@@ -245,12 +297,8 @@ private fun FavoriteRow(
             }
         },
     )
-    val description = stringResource(
-        R.string.favorites_item_description,
-        favorite.lineCode,
-        favorite.stopName,
-        favorite.directionLabel,
-    )
+    val description = formatter.favoriteDescription(favorite, departures)
+    val openLabel = stringResource(R.string.favorites_item_open)
     val moveUp = stringResource(R.string.favorites_move_up)
     val moveDown = stringResource(R.string.favorites_move_down)
     val delete = stringResource(R.string.favorites_delete)
@@ -287,6 +335,7 @@ private fun FavoriteRow(
                 Row(
                     modifier = Modifier
                         .weight(1f)
+                        .clickable(onClickLabel = openLabel, role = Role.Button, onClick = onOpen)
                         .semantics(mergeDescendants = true) {
                             contentDescription = description
                             customActions = buildList {
@@ -298,7 +347,7 @@ private fun FavoriteRow(
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     LineBadge(code = favorite.lineCode)
-                    Column(modifier = Modifier.padding(start = 12.dp)) {
+                    Column(modifier = Modifier.padding(start = 12.dp).weight(1f)) {
                         Text(
                             text = favorite.stopName,
                             style = MaterialTheme.typography.titleMedium,
@@ -312,6 +361,7 @@ private fun FavoriteRow(
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
                         )
+                        DepartureLine(departures, formatter)
                     }
                 }
                 Box(
@@ -326,6 +376,102 @@ private fun FavoriteRow(
                     )
                 }
             }
+        }
+    }
+}
+
+/** Passages d'un favori (2 à 3), « Aucun passage prévu » si vide, grisés au-delà de 15 min sans actualisation. */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun DepartureLine(departures: FavoriteDepartures, formatter: DepartureTextFormatter) {
+    val dimmed = departures.age?.dimmed == true
+    Column(modifier = Modifier.padding(top = 4.dp).alpha(if (dimmed) DIMMED_ALPHA else 1f)) {
+        if (departures.departures.isEmpty()) {
+            Text(
+                text = formatter.emptyText(departures),
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        } else {
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(16.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                departures.departures.forEach { departure ->
+                    Row(verticalAlignment = Alignment.Bottom) {
+                        Text(
+                            text = formatter.short(departure),
+                            style = MaterialTheme.typography.titleMedium,
+                            fontWeight = FontWeight.SemiBold,
+                        )
+                        departure.deviationMinutes?.let { deviation ->
+                            Text(
+                                text = formatter.deviation(deviation),
+                                modifier = Modifier.padding(start = 4.dp),
+                                style = MaterialTheme.typography.labelMedium,
+                                color = if (deviation > 0) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.tertiary,
+                            )
+                        }
+                    }
+                }
+            }
+        }
+        if (departures.directionSuspect) DirectionSuspectLabel()
+    }
+}
+
+@Composable
+internal fun DirectionSuspectLabel(modifier: Modifier = Modifier) {
+    Row(modifier = modifier.padding(top = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+        Icon(
+            Icons.Default.Warning,
+            contentDescription = null,
+            modifier = Modifier.size(16.dp),
+            tint = MaterialTheme.colorScheme.error,
+        )
+        Text(
+            text = stringResource(R.string.direction_suspect),
+            modifier = Modifier.padding(start = 4.dp),
+            style = MaterialTheme.typography.labelMedium,
+            color = MaterialTheme.colorScheme.error,
+        )
+    }
+}
+
+private const val DIMMED_ALPHA = 0.6f
+
+/** « màj il y a 2 min » et, après un échec d'actualisation, bandeau non bloquant (dernières données conservées). */
+@Composable
+private fun StatusHeader(state: FavoritesUiState, formatter: DepartureTextFormatter) {
+    val age = state.oldestAge
+    val problem = state.problem
+    Column(modifier = Modifier.fillMaxWidth()) {
+        if (problem != null) {
+            val message = when {
+                problem.partial -> stringResource(R.string.refresh_problem_partial)
+                problem.failure == RefreshFailure.Network && age != null ->
+                    stringResource(R.string.refresh_problem_network, formatter.age(age))
+                problem.failure == RefreshFailure.Network -> stringResource(R.string.refresh_problem_network_no_data)
+                age != null -> stringResource(R.string.refresh_problem_server, formatter.age(age))
+                else -> stringResource(R.string.refresh_problem_server_no_data)
+            }
+            Surface(
+                modifier = Modifier.fillMaxWidth().semantics { liveRegion = LiveRegionMode.Polite },
+                color = MaterialTheme.colorScheme.errorContainer,
+                contentColor = MaterialTheme.colorScheme.onErrorContainer,
+            ) {
+                Text(
+                    text = message,
+                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
+                    style = MaterialTheme.typography.bodySmall,
+                )
+            }
+        }
+        if (age != null) {
+            Text(
+                text = formatter.updated(age),
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp),
+                style = MaterialTheme.typography.labelMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                textAlign = TextAlign.End,
+            )
         }
     }
 }

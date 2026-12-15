@@ -11,11 +11,14 @@ import dev.karmakat.tbmieux.data.db.TbmDatabase
 import dev.karmakat.tbmieux.data.repository.AlertRepository
 import dev.karmakat.tbmieux.data.repository.DepartureRepository
 import dev.karmakat.tbmieux.data.repository.ReferentielRepository
+import dev.karmakat.tbmieux.data.repository.RoomDepartureCache
 import dev.karmakat.tbmieux.data.repository.RoomFavoriteRepository
 import dev.karmakat.tbmieux.data.repository.StopCatalogRepository
+import dev.karmakat.tbmieux.domain.DepartureCache
 import dev.karmakat.tbmieux.domain.DepartureSource
 import dev.karmakat.tbmieux.domain.DirectionResolver
 import dev.karmakat.tbmieux.domain.FavoriteRepository
+import dev.karmakat.tbmieux.domain.RefreshDepartures
 import dev.karmakat.tbmieux.domain.ReferentielDownloadState
 import dev.karmakat.tbmieux.domain.StopCatalog
 import dev.karmakat.tbmieux.work.ReferentielScheduler
@@ -24,6 +27,7 @@ import dev.karmakat.tbmieux.work.ReferentielWorkerDependencies
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import java.time.Clock
 import kotlinx.coroutines.flow.Flow
 import okhttp3.OkHttpClient
 
@@ -53,6 +57,16 @@ class AppContainer(context: Context) : ReferentielWorkerDependencies {
     override val referentielRefresher: ReferentielRefresher = ReferentielRefresher { referentielRepository.refresh() }
 
     val departureRepository: DepartureRepository by lazy { DepartureRepository(tbmApi) }
+
+    /** Horloge unique de l'application (tous les calculs de temps passent par elle ; remplaçable en test). */
+    val clock: Clock = Clock.systemUTC()
+
+    val departureCache: DepartureCache by lazy { RoomDepartureCache(database.departureCacheDao()) }
+
+    /** Une seule instance : deux actualisations simultanées (écrans, plus tard widgets) s'exécutent l'une après l'autre. */
+    val refreshDepartures: RefreshDepartures by lazy {
+        RefreshDepartures(departureRepository.asRefreshSource(), departureCache, favoriteRepository, clock)
+    }
 
     val alertRepository: AlertRepository by lazy { AlertRepository(tbmApi) }
 

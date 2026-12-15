@@ -1,0 +1,125 @@
+package dev.karmakat.tbmieux.ui.common
+
+import android.content.res.Resources
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
+import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalContext
+import dev.karmakat.tbmieux.R
+import dev.karmakat.tbmieux.domain.DataAge
+import dev.karmakat.tbmieux.domain.DepartureDisplay
+import dev.karmakat.tbmieux.domain.EmptyReason
+import dev.karmakat.tbmieux.domain.Favorite
+import dev.karmakat.tbmieux.domain.FavoriteDepartures
+import dev.karmakat.tbmieux.domain.TimeLabel
+import dev.karmakat.tbmieux.domain.formatClock
+
+/**
+ * Textes (français, `strings.xml`) des passages. Sépare le texte de la logique de présentation du domaine,
+ * pour que les widgets (S6) réutilisent les mêmes règles avec leurs propres écrans.
+ */
+class DepartureTextFormatter(private val resources: Resources) {
+
+    /** Texte court d'un passage : « 4 min », « À l'approche », « 14:32 », « ~14:32 » (horaire théorique seul). */
+    fun short(departure: DepartureDisplay): String = when (val label = departure.label) {
+        TimeLabel.Approaching -> resources.getString(R.string.departure_approaching)
+        is TimeLabel.Minutes -> resources.getString(R.string.departure_minutes, label.minutes)
+        is TimeLabel.Clock ->
+            if (departure.realTime) {
+                resources.getString(R.string.departure_clock, label.time.formatClock())
+            } else {
+                resources.getString(R.string.departure_theoretical, label.time.formatClock())
+            }
+    }
+
+    /** « +2 min » (retard) ou « −1 min » (avance). */
+    fun deviation(minutes: Int): String =
+        if (minutes > 0) resources.getString(R.string.departure_late, minutes) else resources.getString(R.string.departure_early, -minutes)
+
+    /** Variante lisible de l'écart de l'écran de détail : « 2 min de retard », « 1 min d'avance ». */
+    fun deviationLong(minutes: Int): String =
+        if (minutes > 0) {
+            resources.getQuantityString(R.plurals.detail_row_late, minutes, minutes)
+        } else {
+            resources.getQuantityString(R.plurals.detail_row_early, -minutes, -minutes)
+        }
+
+    private fun spokenDeviation(minutes: Int): String =
+        if (minutes > 0) {
+            resources.getQuantityString(R.plurals.spoken_late, minutes, minutes)
+        } else {
+            resources.getQuantityString(R.plurals.spoken_early, -minutes, -minutes)
+        }
+
+    /**
+     * Un passage à l'oral : « dans 4 minutes », « à l'approche », « à 14:32 », avec l'écart s'il y en a un.
+     * @param first faux pour les passages suivants (« puis 12 minutes » plutôt que « puis dans 12 minutes »).
+     */
+    fun spoken(departure: DepartureDisplay, first: Boolean = true): String {
+        val time = when (val label = departure.label) {
+            TimeLabel.Approaching -> resources.getString(R.string.spoken_approaching)
+            is TimeLabel.Minutes ->
+                resources.getQuantityString(if (first) R.plurals.spoken_in_minutes else R.plurals.spoken_minutes, label.minutes, label.minutes)
+            is TimeLabel.Clock ->
+                if (departure.realTime) {
+                    resources.getString(R.string.spoken_at_time, label.time.formatClock())
+                } else {
+                    resources.getString(R.string.spoken_theoretical_at, label.time.formatClock())
+                }
+        }
+        return departure.deviationMinutes?.let { resources.getString(R.string.spoken_with_deviation, time, spokenDeviation(it)) } ?: time
+    }
+
+    /** « il y a 2 min », « il y a 3 h » ou « à l'instant ». */
+    fun age(age: DataAge): String {
+        val minutes = age.minutes.toInt()
+        return when {
+            minutes < 1 -> resources.getString(R.string.age_just_now)
+            minutes < 60 -> resources.getQuantityString(R.plurals.age_minutes_ago, minutes, minutes)
+            else -> (minutes / 60).let { resources.getQuantityString(R.plurals.age_hours_ago, it, it) }
+        }
+    }
+
+    /** « màj il y a 2 min ». */
+    fun updated(age: DataAge): String = resources.getString(R.string.data_updated, age(age))
+
+    /** Texte affiché quand un favori n'a aucun passage à montrer. */
+    fun emptyText(departures: FavoriteDepartures): String = when {
+        !departures.hasData -> resources.getString(R.string.departure_no_data)
+        departures.emptyReason == EmptyReason.OutOfDate -> resources.getString(R.string.departure_out_of_date)
+        else -> resources.getString(R.string.departure_none)
+    }
+
+    /**
+     * Description vocale complète d'un favori : « Ligne 1, Manège, direction Artigues Blancherie, prochain passage
+     * dans 4 minutes, puis 12 minutes ».
+     */
+    fun favoriteDescription(favorite: Favorite, departures: FavoriteDepartures): String {
+        val parts = mutableListOf(
+            resources.getString(R.string.favorites_item_description, favorite.lineCode, favorite.stopName, favorite.directionLabel),
+        )
+        if (departures.departures.isEmpty()) {
+            parts += when {
+                !departures.hasData -> resources.getString(R.string.spoken_no_data)
+                departures.emptyReason == EmptyReason.OutOfDate -> resources.getString(R.string.spoken_out_of_date)
+                else -> resources.getString(R.string.spoken_none)
+            }
+        } else {
+            departures.departures.forEachIndexed { index, departure ->
+                val text = spoken(departure, first = index == 0)
+                parts += resources.getString(if (index == 0) R.string.spoken_next else R.string.spoken_then, text)
+            }
+        }
+        departures.age?.takeIf { it.dimmed }?.let { parts += resources.getString(R.string.spoken_data_age, age(it)) }
+        if (departures.directionSuspect) parts += resources.getString(R.string.spoken_direction_suspect)
+        return parts.joinToString(", ")
+    }
+}
+
+/** Formateur lié à la langue courante (recréé si la configuration change). */
+@Composable
+fun rememberDepartureTextFormatter(): DepartureTextFormatter {
+    val configuration = LocalConfiguration.current
+    val context = LocalContext.current
+    return remember(configuration, context) { DepartureTextFormatter(context.resources) }
+}
