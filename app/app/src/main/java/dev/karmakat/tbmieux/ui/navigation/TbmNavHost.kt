@@ -8,6 +8,8 @@ import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.rememberNavController
 import dev.karmakat.tbmieux.AppContainer
+import dev.karmakat.tbmieux.ui.add.AddFavoriteRoute
+import dev.karmakat.tbmieux.ui.add.AddFavoriteViewModel
 import dev.karmakat.tbmieux.ui.favorites.FavoritesRoute
 import dev.karmakat.tbmieux.ui.favorites.FavoritesViewModel
 
@@ -28,6 +30,21 @@ fun TbmNavHost(container: AppContainer) {
                 },
             )
             FavoritesRoute(viewModel = viewModel, onAddFavorite = { navController.navigate(Routes.ADD_FAVORITE) })
+        }
+        composable(Routes.ADD_FAVORITE) {
+            val viewModel: AddFavoriteViewModel = viewModel(
+                factory = viewModelFactory {
+                    initializer {
+                        AddFavoriteViewModel(
+                            catalog = container.stopCatalog,
+                            directionResolver = container.directionResolver,
+                            favorites = container.favoriteRepository,
+                            requestReferentielDownload = container::requestReferentielDownload,
+                        )
+                    }
+                },
+            )
+            AddFavoriteRoute(viewModel = viewModel, onClose = { navController.popBackStack() })
         }
     }
 }
