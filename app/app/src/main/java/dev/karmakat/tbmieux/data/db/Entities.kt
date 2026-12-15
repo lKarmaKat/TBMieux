@@ -106,3 +106,44 @@ data class AreaLineRow(
     val lineRef: String,
     val code: String,
 )
+
+/**
+ * Passage en cache (une ligne de `stop-monitoring`). Sans clé étrangère vers les référentiels ni vers les favoris
+ * (même raison que [FavoriteEntity]) : le cache est purgé explicitement, jamais en cascade.
+ *
+ * Clé primaire (arrêt, ligne, direction, course). [journeyRef] n'est jamais `null` : à défaut de référence de
+ * course dans la réponse, une valeur de repli est fabriquée par le mapper ; deux visites de la même course au
+ * même arrêt (ligne en boucle) sont distinguées par un suffixe `#n`, de sorte qu'aucune ligne ne s'écrase.
+ */
+@Entity(
+    tableName = "departure_cache",
+    primaryKeys = ["stopPointRef", "lineRef", "directionRef", "journeyRef"],
+)
+data class DepartureCacheEntity(
+    val stopPointRef: String,
+    val lineRef: String,
+    val directionRef: String,
+    val journeyRef: String,
+    /** Heure prévue (temps réel), millisecondes epoch ; `null` si la course n'est pas suivie en temps réel. */
+    val expectedAt: Long?,
+    /** Heure théorique, millisecondes epoch. */
+    val aimedAt: Long?,
+    val directionName: String?,
+)
+
+/** Dernière actualisation réussie d'un arrêt, même si elle n'a ramené aucun passage (nuit). */
+@Entity(tableName = "stop_fetch")
+data class StopFetchEntity(
+    @PrimaryKey val stopPointRef: String,
+    /** `ResponseTimestamp` du serveur (âge de la donnée) ; `null` si absent de la réponse. */
+    val responseAt: Long?,
+    /** Instant (horloge de l'appareil) où la réponse a été reçue et écrite. */
+    val fetchedAt: Long,
+)
+
+/** Actualisation d'un arrêt et ses passages, lus dans une même transaction (instantané cohérent). */
+data class StopFetchWithDepartures(
+    @Embedded val fetch: StopFetchEntity,
+    @Relation(parentColumn = "stopPointRef", entityColumn = "stopPointRef")
+    val departures: List<DepartureCacheEntity>,
+)

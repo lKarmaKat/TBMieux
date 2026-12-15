@@ -20,8 +20,8 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.SQLiteMode
 
 /**
- * Migration 1 -> 2. Une base de version 1 est fabriquée à partir du schéma exporté `1.json` (DDL réel de
- * la version publiée), remplie, puis ouverte par Room avec les migrations de production : Room valide
+ * Migrations 1 -> 2 et 2 -> 3. Une base de l'ancienne version est fabriquée à partir du schéma exporté (`1.json`,
+ * `2.json` : DDL réel de la version publiée), remplie, puis ouverte par Room avec les migrations de production : Room valide
  * alors le schéma obtenu contre les entités actuelles (= `2.json`) et échoue en cas d'écart.
  * (`MigrationTestHelper` n'est pas utilisé : il lit les schémas dans les assets, que Robolectric ne fournit
  * pas pour les tests unitaires.)
@@ -58,12 +58,12 @@ class MigrationTest {
         }
     }
 
-    private fun createVersion1(fill: (SupportSQLiteDatabase) -> Unit) {
-        val ddl = schemaDdl(1)
+    private fun createVersion(version: Int, fill: (SupportSQLiteDatabase) -> Unit) {
+        val ddl = schemaDdl(version)
         val helper = FrameworkSQLiteOpenHelperFactory().create(
             SupportSQLiteOpenHelper.Configuration.builder(context)
                 .name(DB)
-                .callback(object : SupportSQLiteOpenHelper.Callback(1) {
+                .callback(object : SupportSQLiteOpenHelper.Callback(version) {
                     override fun onCreate(db: SupportSQLiteDatabase) = ddl.forEach(db::execSQL)
                     override fun onUpgrade(db: SupportSQLiteDatabase, oldVersion: Int, newVersion: Int) = Unit
                 })
@@ -87,7 +87,7 @@ class MigrationTest {
 
     @Test
     fun `migration 1 vers 2 conserve les referentiels et cree la table des favoris`() {
-        createVersion1 { db ->
+        createVersion(1) { db ->
             db.execSQL("INSERT INTO line (lineRef, code, name) VALUES ('L1', '1', 'Lianes 1')")
             db.execSQL("INSERT INTO line_direction (lineRef, directionRef, label) VALUES ('L1', '0', 'MERIGNAC')")
             db.execSQL("INSERT INTO stop_area (areaRef, name, normalizedName) VALUES ('A1', 'Manège', 'manege')")
@@ -98,7 +98,7 @@ class MigrationTest {
         val room = openCurrent()
         try {
             val db = room.openHelper.writableDatabase // déclenche la migration et la validation du schéma
-            assertEquals(2, db.version)
+            assertEquals(TbmDatabase.VERSION, db.version)
             fun count(table: String) = db.query("SELECT COUNT(*) FROM $table").use { it.moveToFirst(); it.getInt(0) }
             assertEquals(1, count("line"))
             assertEquals(1, count("line_direction"))
@@ -120,6 +120,63 @@ class MigrationTest {
         } finally {
             room.close()
         }
+    }
+
+    @Test
+    fun `migration 2 vers 3 conserve les favoris et cree le cache des passages`() {
+        createVersion(2) { db ->
+            db.execSQL("INSERT INTO line (lineRef, code, name) VALUES ('L1', '1', 'Lianes 1')")
+            db.execSQL(
+                "INSERT INTO favorite (stopPointRef, lineRef, directionRef, stopName, lineCode, directionLabel, position, createdAt, obsolete) " +
+                    "VALUES ('S1', 'L1', '0', 'Manège', '1', 'MERIGNAC', 0, 1234, 0)",
+            )
+        }
+
+        val room = openCurrent()
+        try {
+            val db = room.openHelper.writableDatabase
+            assertEquals(3, db.version)
+            runBlocking {
+                // Les favoris et référentiels survivent à la migration.
+                val favorites = room.favoriteDao().getAll()
+                assertEquals(listOf("S1"), favorites.map { it.stopPointRef })
+                assertEquals(1234L, favorites.single().createdAt)
+                assertEquals(1, room.referentielDao().countLines())
+
+                // Les nouvelles tables sont utilisables via le DAO (le schéma a été validé par Room à l'ouverture).
+                room.departureCacheDao().replaceStop(
+                    StopFetchEntity("S1", responseAt = 10, fetchedAt = 20),
+                    listOf(DepartureCacheEntity("S1", "L1", "0", "J1", expectedAt = 1_000, aimedAt = 900, directionName = "MERIGNAC")),
+                )
+                assertEquals(1, room.departureCacheDao().getAllDepartures().size)
+                assertEquals(1, room.departureCacheDao().getAllFetches().size)
+            }
+        } finally {
+            room.close()
+        }
+    }
+
+    @Test
+    fun `migration 1 vers 3 enchaine les deux migrations`() {
+        createVersion(1) { db ->
+            db.execSQL("INSERT INTO line (lineRef, code, name) VALUES ('L1', '1', 'Lianes 1')")
+        }
+        val room = openCurrent()
+        try {
+            assertEquals(3, room.openHelper.writableDatabase.version)
+            runBlocking { assertEquals(1, room.referentielDao().countLines()) }
+        } finally {
+            room.close()
+        }
+    }
+
+    @Test
+    fun `le schema 3 exporte contient le cache des passages sans cle etrangere`() {
+        val ddl = schemaDdl(3)
+        assertEquals(true, ddl.any { "departure_cache" in it })
+        assertEquals(true, ddl.any { "stop_fetch" in it })
+        assertEquals(false, ddl.any { "FOREIGN KEY" in it })
+        assertEquals(false, schemaDdl(2).any { "departure_cache" in it })
     }
 
     private companion object {
