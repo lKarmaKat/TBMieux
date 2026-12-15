@@ -314,6 +314,49 @@ class DeparturePresenterTest {
         assertNull(presenter.ageOf(null, now))
     }
 
+    @Test
+    fun `cache vide apres purge sur une vieille donnee n'est pas un service termine`() {
+        // Les passages échus ont été purgés : il ne reste rien pour la ligne. Donnée de 20 min : « données trop anciennes ».
+        val old = presenter.presentFavorite(favorite, stop(emptyList(), responseAgoSeconds = 20 * 60), now, 3)
+        assertEquals(EmptyReason.OutOfDate, old.emptyReason)
+        assertTrue(old.age!!.dimmed)
+        // Entre 5 et 15 min : toujours pas « aucun passage prévu ».
+        assertEquals(EmptyReason.OutOfDate, presenter.presentFavorite(favorite, stop(emptyList(), responseAgoSeconds = 6 * 60), now, 3).emptyReason)
+        // Donnée fraîche et vide : fin de service.
+        assertEquals(EmptyReason.NoDeparture, presenter.presentFavorite(favorite, stop(emptyList(), responseAgoSeconds = 299), now, 3).emptyReason)
+    }
+
+    @Test
+    fun `age robuste a la derive d'horloge`() {
+        val fetched = now
+        // Reçu à `now` : âge = max(maintenant − serveur, maintenant − réception).
+        assertEquals(Duration.ofSeconds(30), DataAge.of(fetched.minusSeconds(30), fetched, now).age)
+        assertEquals(Duration.ofSeconds(100), DataAge.of(fetched.plusSeconds(30), fetched, now.plusSeconds(100)).age)
+        assertEquals(Freshness.Fresh, DataAge.of(fetched.minusSeconds(60), fetched, now).freshness) // 60 s : toléré
+        // Téléphone en avance de 2 min (serveur « dans le passé » de 120 s) : jamais de compte à rebours.
+        val ahead = DataAge.of(fetched.minusSeconds(120), fetched, now)
+        assertEquals(Freshness.Stale, ahead.freshness)
+        assertTrue(ahead.showClockTimes)
+        // Téléphone en retard de 2 min (serveur « dans le futur ») : même traitement, âge ramené à zéro côté serveur.
+        val behind = DataAge.of(fetched.plusSeconds(120), fetched, now)
+        assertEquals(Freshness.Stale, behind.freshness)
+        assertEquals(Duration.ZERO, behind.age)
+        // Une dérive ne rend pas une donnée très ancienne plus jeune ni ne l'empêche d'être grisée.
+        assertEquals(Freshness.Outdated, DataAge.of(fetched.plusSeconds(120), fetched, now.plusSeconds(1_200)).freshness)
+        // Sans horodatage serveur : réception seule.
+        assertEquals(Freshness.Fresh, DataAge.of(null, fetched, now.plusSeconds(10)).freshness)
+    }
+
+    @Test
+    fun `derive d'horloge sur un favori affiche des heures et non des minutes`() {
+        val deps = listOf(dep(inSeconds(240)))
+        val ahead = StopDepartures("S1", responseAt = now.minusSeconds(150), fetchedAt = now, departures = deps)
+        val shown = presenter.presentFavorite(favorite, ahead, now, 3).departures.single()
+        assertEquals(TimeLabel.Clock(LocalTime.of(13, 4)), shown.label)
+        val normal = StopDepartures("S1", responseAt = now.minusSeconds(3), fetchedAt = now, departures = deps)
+        assertEquals(TimeLabel.Minutes(4), presenter.presentFavorite(favorite, normal, now, 3).departures.single().label)
+    }
+
     // --- Sens suspect --------------------------------------------------------------------------------
 
     @Test

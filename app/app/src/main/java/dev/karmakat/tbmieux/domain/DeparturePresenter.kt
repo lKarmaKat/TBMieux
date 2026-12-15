@@ -38,9 +38,28 @@ data class DataAge(val age: Duration, val freshness: Freshness) {
          * Âge de [reference] (`ResponseTimestamp` du serveur) à l'instant [now]. Un âge négatif (horloge de
          * l'appareil en retard sur celle du serveur) est ramené à zéro. Réutilisé par les widgets (S6).
          */
-        fun of(reference: Instant, now: Instant): DataAge {
-            val age = Duration.between(reference, now).let { if (it.isNegative) Duration.ZERO else it }
+        fun of(reference: Instant, now: Instant): DataAge = classify(sinceReference(reference, now), forceStale = false)
+
+        /**
+         * Âge d'un arrêt en cache, robuste à une horloge d'appareil qui dérive : le plus grand de « maintenant − heure du
+         * serveur » et « maintenant − instant de réception » ; si ces deux horloges s'écartent de plus de 60 s,
+         * la donnée est au moins [Freshness.Stale] (heures de passage seulement, jamais de compte à rebours).
+         */
+        fun of(responseAt: Instant?, fetchedAt: Instant, now: Instant): DataAge {
+            val sinceFetch = sinceReference(fetchedAt, now)
+            if (responseAt == null) return classify(sinceFetch, forceStale = false)
+            val skew = Duration.between(fetchedAt, responseAt).abs()
+            return classify(maxOf(sinceFetch, sinceReference(responseAt, now)), forceStale = skew > CLOCK_SKEW_LIMIT)
+        }
+
+        val CLOCK_SKEW_LIMIT: Duration = Duration.ofSeconds(60)
+
+        private fun sinceReference(reference: Instant, now: Instant): Duration =
+            Duration.between(reference, now).let { if (it.isNegative) Duration.ZERO else it }
+
+        private fun classify(age: Duration, forceStale: Boolean): DataAge {
             val freshness = when {
+                forceStale && age <= OUTDATED_LIMIT -> Freshness.Stale
                 age < FRESH_LIMIT -> Freshness.Fresh
                 age <= OUTDATED_LIMIT -> Freshness.Stale
                 else -> Freshness.Outdated
@@ -81,10 +100,10 @@ data class DepartureDisplay(
 fun LocalTime.formatClock(): String = "%02d:%02d".format(hour, minute)
 
 enum class EmptyReason {
-    /** Données à jour mais aucun passage annoncé (nuit, fin de service). */
+    /** Donnée fraîche (< 5 min) et aucun passage annoncé (nuit, fin de service). */
     NoDeparture,
 
-    /** Des passages étaient en cache mais tous sont échus : la donnée est périmée, pas le service terminé. */
+    /** Plus aucun passage à montrer sur une donnée de plus de 5 min (ou dont tous les passages sont échus) : périmée, pas service terminé. */
     OutOfDate,
 }
 
@@ -113,8 +132,6 @@ data class StopDepartures(
     val fetchedAt: Instant,
     val departures: List<Departure>,
 ) {
-    /** Instant de référence de l'âge : `ResponseTimestamp`, à défaut l'instant de réception. */
-    val ageReference: Instant get() = responseAt ?: fetchedAt
 }
 
 /**
@@ -179,7 +196,7 @@ class DeparturePresenter(private val zone: ZoneId = ParisZone) {
             .take(limit)
 
     /** Âge de la donnée d'un arrêt, ou `null` si l'arrêt n'a jamais été actualisé. */
-    fun ageOf(stop: StopDepartures?, now: Instant): DataAge? = stop?.let { DataAge.of(it.ageReference, now) }
+    fun ageOf(stop: StopDepartures?, now: Instant): DataAge? = stop?.let { DataAge.of(it.responseAt, it.fetchedAt, now) }
 
     /**
      * Tout ce qu'il faut afficher pour [favorite] : passages de sa ligne et de sa direction (au plus [limit]),
@@ -190,10 +207,12 @@ class DeparturePresenter(private val zone: ZoneId = ParisZone) {
         val age = checkNotNull(ageOf(stop, now))
         val matching = stop.departures.filter { it.lineRef == favorite.lineRef && it.directionRef == favorite.directionRef }
         val shown = presentAll(matching, now, showClockTimes = age.showClockTimes, limit = limit)
+        // « Aucun passage prévu » seulement sur une donnée fraîche et réellement vide : la purge des échus ne doit pas
+        // faire croire à une fin de service sur une vieille donnée.
         val emptyReason = when {
             shown.isNotEmpty() -> null
-            matching.isNotEmpty() -> EmptyReason.OutOfDate
-            else -> EmptyReason.NoDeparture
+            age.freshness == Freshness.Fresh && matching.isEmpty() -> EmptyReason.NoDeparture
+            else -> EmptyReason.OutOfDate
         }
         return FavoriteDepartures(
             hasData = true,
