@@ -20,7 +20,9 @@ data class StepLeg(
     val waitBefore: Duration?,
 ) {
     val rideDuration: Duration get() = Duration.between(boardAt, alightAt).coerceAtLeast(Duration.ZERO)
-    val isTheoretical: Boolean get() = !boardRealtime || !alightRealtime
+    /** Faux si l'étape n'a pas d'arrêt de descente : [alightAt] vaut alors [boardAt] et ne doit pas être affiché. */
+    val hasArrival: Boolean get() = step.hasAlight
+    val isTheoretical: Boolean get() = !boardRealtime || (hasArrival && !alightRealtime)
 }
 
 enum class ChainFailure {
@@ -55,6 +57,9 @@ sealed interface ChainOutcome {
         override val departureAt: Instant get() = legs.first().boardAt
         val departureRealtime: Boolean get() = legs.first().boardRealtime
         val arrivalAt: Instant get() = legs.last().alightAt
+
+        /** Faux si la dernière étape n'a pas d'arrêt de descente (favori converti) : ni arrivée ni durée à afficher. */
+        val hasArrival: Boolean get() = legs.last().hasArrival
         val arrivalRealtime: Boolean get() = legs.last().alightRealtime
 
         /** Durée totale jusqu'à l'arrêt d'arrivée, attentes comprises. */
@@ -111,7 +116,7 @@ data class ItineraryResult(
 /** Index de l'itinéraire à l'arrivée la plus tôt (égalité : le premier de la liste) ; `null` si aucun n'a de départ. */
 fun fastestItineraryIndex(results: List<ItineraryResult>): Int? =
     results.withIndex()
-        .mapNotNull { (i, r) -> r.firstComplete?.let { i to it.arrivalAt } }
+        .mapNotNull { (i, r) -> r.firstComplete?.takeIf { it.hasArrival }?.let { i to it.arrivalAt } }
         .minWithOrNull(compareBy<Pair<Int, Instant>> { it.second }.thenBy { it.first })
         ?.first
 
@@ -154,6 +159,15 @@ object TripCalculator {
         fun fail(stepIndex: Int, reason: ChainFailure) = ChainOutcome.Failed(dep, depAt.first, stepIndex, reason)
 
         val step0 = itinerary.steps[0]
+        if (!step0.hasAlight && itinerary.steps.size == 1) {
+            // Favori converti : seul le départ de stop-monitoring compte, aucun horaire n'est nécessaire.
+            val leg = StepLeg(
+                stepIndex = 0, step = step0, vehicleJourneyRef = dep.journeyRef?.let { "$it:LOC" } ?: "",
+                boardAt = depAt.first, boardRealtime = depAt.second, alightAt = depAt.first, alightRealtime = depAt.second,
+                marginMinutes = 0, waitBefore = null,
+            )
+            return ChainOutcome.Complete(listOf(leg))
+        }
         val tt0 = timetables(step0.lineRef, step0.directionRef) ?: return fail(0, ChainFailure.TimetableUnavailable)
         val journey = dep.journeyRef?.let(tt0::findForDeparture) ?: return fail(0, ChainFailure.JourneyUnknown)
         if (journey.cancelled) return fail(0, ChainFailure.Cancelled)
@@ -238,10 +252,10 @@ object TripCalculator {
             else -> boardIdx
         }
         for (b in candidates) {
-            val a = (b + 1 until calls.size).firstOrNull { calls[it].stopPointRef == step.alightStopRef }
+            val a = if (step.hasAlight) (b + 1 until calls.size).firstOrNull { calls[it].stopPointRef == step.alightStopRef } else b
             if (a != null) return Located.Found(calls[b], calls[a])
         }
-        val alightBefore = calls.indices.any { calls[it].stopPointRef == step.alightStopRef && it <= boardIdx.first() }
+        val alightBefore = step.hasAlight && calls.indices.any { calls[it].stopPointRef == step.alightStopRef && it <= boardIdx.first() }
         // Sans candidat à l'heure demandée, la course n'est simplement pas utilisable : ce n'est pas une incohérence.
         if (candidates.isEmpty()) return Located.Missing(ChainFailure.NoDeparture)
         return Located.Missing(if (alightBefore) ChainFailure.AlightBeforeBoard else ChainFailure.AlightStopNotServed)

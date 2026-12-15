@@ -33,7 +33,13 @@ data class Step(
     val alightStopRef: String,
     val alightStopName: String,
     val walkMarginMinutes: Int = DEFAULT_WALK_MARGIN_MINUTES,
-)
+) {
+    /**
+     * Faux pour un favori converti en trajet (S9b) : aucun arrêt de descente (`alightStopRef` vide), le détail n'affiche alors que
+     * le départ. Seule la dernière étape d'un itinéraire peut être dans ce cas.
+     */
+    val hasAlight: Boolean get() = alightStopRef.isNotEmpty()
+}
 
 data class Itinerary(val steps: List<Step>) {
     /** Marge réellement appliquée avant l'étape [index] : toujours 0 pour la première. */
@@ -103,7 +109,7 @@ fun validateTrip(trip: Trip): List<TripError> = buildList {
     trip.itineraries.forEachIndexed { i, itinerary ->
         if (itinerary.steps.isEmpty()) add(TripError.ItineraryEmpty(i))
         itinerary.steps.forEachIndexed { s, step ->
-            if (step.boardStopRef == step.alightStopRef) add(TripError.SameStop(i, s))
+            if (step.hasAlight && step.boardStopRef == step.alightStopRef) add(TripError.SameStop(i, s))
             if (step.walkMarginMinutes !in WALK_MARGIN_CHOICES) add(TripError.BadMargin(i, s))
         }
     }

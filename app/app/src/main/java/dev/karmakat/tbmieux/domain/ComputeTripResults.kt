@@ -67,6 +67,8 @@ class ComputeTripResults(
         for (trip in trips) for (itinerary in trip.itineraries) {
             val first = itinerary.steps.firstOrNull() ?: continue
             if (usable(first).isEmpty()) continue
+            // Favori converti (une étape sans descente) : le départ suffit, aucun horaire à demander.
+            if (itinerary.steps.size == 1 && !first.hasAlight) continue
             itinerary.steps.forEach { needed += it.lineRef to it.directionRef }
         }
         val loaded: Map<Pair<String, String>, EstimatedTimetable?> = needed
