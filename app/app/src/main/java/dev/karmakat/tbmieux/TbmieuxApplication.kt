@@ -7,6 +7,7 @@ import dev.karmakat.tbmieux.work.ReferentielWorkerDependencies
 import dev.karmakat.tbmieux.work.ReferentielWorkerDependenciesProvider
 import dev.karmakat.tbmieux.widget.WidgetDependencies
 import dev.karmakat.tbmieux.widget.WidgetDependenciesProvider
+import dev.karmakat.tbmieux.widget.WidgetRedrawObserver
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -26,6 +27,8 @@ class TbmieuxApplication : Application(), ReferentielWorkerDependenciesProvider,
     override fun onCreate() {
         super.onCreate()
         container = AppContainer(this)
+        // Le widget suit le cache : favori supprimé / ajouté / réordonné, passages actualisés par l'application.
+        WidgetRedrawObserver(container).start(applicationScope)
         // Accès base et WorkManager hors du thread principal ; une erreur de planification ne doit pas faire planter l'application.
         applicationScope.launch(Dispatchers.IO) {
             try {
