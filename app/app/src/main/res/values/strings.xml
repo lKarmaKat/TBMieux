@@ -1,4 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="app_name">TBMieux</string>
+    <string name="home_lines_count">Lignes en cache : %1$d</string>
+    <string name="home_stops_count">Arrêts en cache : %1$d</string>
+    <string name="home_last_updated">Dernière mise à jour : %1$s</string>
+    <string name="home_never_updated">Aucune mise à jour pour l\'instant</string>
 </resources>
