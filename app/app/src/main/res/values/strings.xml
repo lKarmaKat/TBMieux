@@ -157,7 +157,6 @@
     <string name="alert_description_valid">%1$s, %2$s, %3$s</string>
     <string name="spoken_alert_perturbation">perturbation en cours</string>
     <string name="spoken_alert_information">information en cours</string>
-    <string name="favorites_alert_open_label">Voir les perturbations de la ligne</string>
     <string name="favorites_alerts_action">Perturbations</string>
     <plurals name="favorites_alerts_action_count">
         <item quantity="one">Perturbations, %1$d en cours sur vos lignes</item>
@@ -173,7 +172,6 @@
     <string name="alerts_section_others">Autres lignes du réseau</string>
     <string name="alerts_line_title">Ligne %1$s</string>
     <string name="alerts_line_unknown">Ligne %1$s (hors référentiel)</string>
-    <string name="alerts_line_description">Ligne %1$s, %2$s</string>
     <string name="alerts_empty_favorites">Aucune perturbation sur vos lignes</string>
     <string name="alerts_empty_all">Aucune perturbation ni information sur le réseau</string>
     <string name="alerts_no_favorites">Vous n\'avez pas encore de favori. Activez « Toutes les lignes du réseau » pour voir les perturbations de tout le réseau.</string>

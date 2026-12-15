@@ -7,6 +7,7 @@ import java.io.IOException
 import java.time.Duration
 import java.time.Instant
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.async
 import kotlinx.coroutines.launch
@@ -14,10 +15,10 @@ import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
+@OptIn(ExperimentalCoroutinesApi::class)
 class RefreshAlertsTest {
     private val clock = TestClock()
     private val cache = FakeAlertCache()
@@ -195,6 +196,5 @@ class RefreshAlertsTest {
         cache.readError = IllegalStateException("lecture impossible")
         serve(alert("a"))
         assertTrue(refresh() is AlertRefreshResult.Refreshed)
-        assertNull(null)
     }
 }
