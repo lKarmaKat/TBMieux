@@ -46,6 +46,7 @@ class WidgetConfigActivityTest {
     fun setUp() {
         WorkManagerTestInitHelper.initializeTestWorkManager(context)
         deps = TestWidgetDependencies(clock = TestClock(), widgetScheduler = WidgetScheduler(WorkManager.getInstance(context)))
+        deps.live = setOf(7)
         app.deps = deps
     }
 
@@ -125,6 +126,17 @@ class WidgetConfigActivityTest {
     fun `identifiant de widget invalide - ferme avec RESULT_CANCELED`() {
         val scenario = launch(null)
         assertEquals(Activity.RESULT_CANCELED, scenario.result.resultCode)
+    }
+
+    @Test
+    fun `identifiant absent des widgets vivants - ferme avec RESULT_CANCELED, rien n'est enregistre`() {
+        addFavorite("S1")
+        deps.live = setOf(7)
+        val scenario = launch(99)
+        compose.waitForIdle()
+        assertEquals(Activity.RESULT_CANCELED, scenario.result.resultCode)
+        assertTrue(deps.widgetConfig.current.isEmpty())
+        compose.onNodeWithText("Valider").assertDoesNotExistCompat()
     }
 
     @Test

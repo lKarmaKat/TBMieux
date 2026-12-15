@@ -10,6 +10,8 @@ import androidx.glance.appwidget.provideContent
 import androidx.glance.appwidget.updateAll
 import dev.karmakat.tbmieux.domain.WidgetState
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 
 /**
  * Widget « prochain passage ». S5 : mise en page compacte uniquement (2×1) ; `SizeMode.Responsive` est déjà en place pour que
@@ -49,6 +51,11 @@ class TbmieuxWidget : GlanceAppWidget() {
 
 /** Identifiants des widgets posés, d'après le système. */
 fun systemLiveWidgetIds(context: Context): LiveWidgetIds = LiveWidgetIds {
+    // Appel système (binder) : jamais sur le thread principal.
+    withContext(Dispatchers.IO) { liveIds(context) }
+}
+
+private fun liveIds(context: Context): Set<Int> {
     val manager = AppWidgetManager.getInstance(context)
-    manager.getAppWidgetIds(android.content.ComponentName(context, TbmieuxWidgetReceiver::class.java)).toSet()
+    return manager.getAppWidgetIds(android.content.ComponentName(context, TbmieuxWidgetReceiver::class.java)).toSet()
 }

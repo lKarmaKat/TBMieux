@@ -204,7 +204,7 @@ class WidgetWiringTest {
             android.content.ComponentName(context, TbmieuxWidgetReceiver::class.java),
             android.content.pm.PackageManager.GET_META_DATA,
         )
-        assertTrue(info.exported)
+        assertFalse("le récepteur n'est pas joignable par les autres applications", info.exported)
         assertNotNull(info.metaData?.get("android.appwidget.provider"))
     }
 }

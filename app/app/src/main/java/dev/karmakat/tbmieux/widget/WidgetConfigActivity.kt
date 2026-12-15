@@ -39,12 +39,15 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
 import dev.karmakat.tbmieux.R
 import dev.karmakat.tbmieux.domain.Favorite
 import dev.karmakat.tbmieux.ui.common.LineBadge
 import dev.karmakat.tbmieux.ui.theme.TBMieuxTheme
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.launch
 
 /**
  * Écran de configuration du widget (pose et reconfiguration par appui long). Contrat Android : le résultat est
@@ -87,6 +90,25 @@ class WidgetConfigActivity : ComponentActivity() {
             return
         }
 
+        // L'activité est exportée (le lanceur la démarre) : un appelant quelconque ne doit pas pouvoir configurer un widget qui
+        // n'existe pas. L'écran n'est affiché qu'une fois l'identifiant reconnu parmi les widgets posés.
+        lifecycleScope.launch {
+            val live = try {
+                widgetDependencies().liveWidgetIds.get()
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                emptySet()
+            }
+            if (appWidgetId !in live) {
+                finish()
+                return@launch
+            }
+            showContent()
+        }
+    }
+
+    private fun showContent() {
         setContent {
             TBMieuxTheme {
                 WidgetConfigRoute(

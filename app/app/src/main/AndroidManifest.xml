@@ -32,9 +32,10 @@
             </intent-filter>
         </activity>
 
+        <!-- Non exporté : APPWIDGET_UPDATE est envoyé par le système (hôte de widgets), pas par des applications tierces. -->
         <receiver
             android:name=".widget.TbmieuxWidgetReceiver"
-            android:exported="true"
+            android:exported="false"
             android:label="@string/widget_name">
             <intent-filter>
                 <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
