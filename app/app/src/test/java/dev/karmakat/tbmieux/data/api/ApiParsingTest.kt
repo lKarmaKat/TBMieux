@@ -12,8 +12,6 @@ import java.time.Instant
 import java.time.temporal.ChronoUnit
 import kotlinx.serialization.decodeFromString
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertFalse
-import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -128,7 +126,7 @@ class ApiParsingTest {
         val d = batch.departures.single()
         assertNull(d.expectedAt)
         assertEquals(Instant.parse("2026-12-15T13:30:36Z"), d.aimedAt)
-        assertEquals("Dest", d.directionName)
+        assertNull(d.directionName)
         assertNull(batch.responseAt)
         assertTrue(TbmJson.decodeFromString<StopMonitoringResponse>("{}").toDomain("s").departures.isEmpty())
     }
@@ -160,7 +158,45 @@ class ApiParsingTest {
         assertNull(alerts[0].validUntil)
         assertNull(alerts[0].shortText)
         assertTrue(alerts[0].lineRefs.isEmpty())
-        assertNotNull(alerts[0].channel)
-        assertFalse(alerts[0].id.isEmpty())
+        assertEquals("m1", alerts[0].id)
+        assertEquals(AlertChannel.Perturbation, alerts[0].channel)
+        assertEquals(0L, alerts[0].version)
+    }
+
+    @Test
+    fun `stop-monitoring - sans DirectionName pas de repli sur DestinationName`() {
+        val json = """{"Siri":{"ServiceDelivery":{"StopMonitoringDelivery":[{"MonitoredStopVisit":[
+          {"MonitoredVehicleJourney":{"LineRef":{"value":"L"},"DirectionRef":{"value":"1"},
+           "DestinationName":[{"value":"Dest"}],"MonitoredCall":{"AimedArrivalTime":"2026-12-15T13:30:36Z"}}}
+        ]}]}}}"""
+        val d = TbmJson.decodeFromString<StopMonitoringResponse>(json).toDomain("s").departures.single()
+        assertNull(d.directionName)
+        assertEquals("1", d.directionRef)
+    }
+
+    @Test
+    fun `valeurs inattendues sur champs inutiles ou facultatifs ne cassent pas la reponse`() {
+        val lines = """{"Siri":{"LinesDelivery":{"AnnotatedLineRef":[
+          {"LineRef":{"value":"L1"},"LineCode":{"value":"1"},"Destinations":null,"LineName":null}]}}}"""
+        val line = TbmJson.decodeFromString<LinesDiscoveryResponse>(lines).toDomain().single()
+        assertTrue(line.directions.isEmpty())
+        assertEquals("1", line.name)
+
+        val monitoring = """{"Siri":{"ServiceDelivery":{"StopMonitoringDelivery":[{"MonitoredStopVisit":[
+          {"RecordedAtTime":12345,"MonitoringRef":["x"],"MonitoredVehicleJourney":{"LineRef":{"value":"L"},
+           "DirectionRef":{"value":"0"},"MonitoredCall":{"Order":"28","AimedArrivalTime":"2026-12-15T13:30:36Z"}}}
+        ]}]}}}"""
+        assertEquals(1, TbmJson.decodeFromString<StopMonitoringResponse>(monitoring).toDomain("s").departures.size)
+    }
+
+    @Test
+    fun `stoppoints-discovery - arret sans coordonnees ecarte`() {
+        val json = """{"Siri":{"StopPointsDelivery":{"AnnotatedStopPointRef":[
+          {"StopPointRef":{"value":"a"},"StopAreaRef":{"value":"Z1"},"StopName":{"value":"A"},"Lines":[{"value":"L1"}],"Location":{"latitude":1.0,"longitude":2.0}},
+          {"StopPointRef":{"value":"b"},"StopAreaRef":{"value":"Z1"},"StopName":{"value":"A"},"Lines":[{"value":"L1"}]},
+          {"StopPointRef":{"value":"c"},"StopAreaRef":{"value":"Z1"},"StopName":{"value":"A"},"Lines":[{"value":"L1"}],"Location":{"latitude":1.0}}
+        ]}}}"""
+        val stops = TbmJson.decodeFromString<StopPointsDiscoveryResponse>(json).toDomain()
+        assertEquals(listOf("a"), stops.stopPoints.map { it.stopPointRef })
     }
 }

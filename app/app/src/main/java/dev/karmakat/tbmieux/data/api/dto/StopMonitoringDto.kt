@@ -27,8 +27,6 @@ data class StopMonitoringDeliveryDto(
 
 @Serializable
 data class MonitoredStopVisitDto(
-    @SerialName("RecordedAtTime") val recordedAtTime: String? = null,
-    @SerialName("MonitoringRef") val monitoringRef: ValueDto? = null,
     @SerialName("MonitoredVehicleJourney") val journey: MonitoredVehicleJourneyDto? = null,
 )
 
@@ -38,7 +36,6 @@ data class MonitoredVehicleJourneyDto(
     @SerialName("DirectionRef") val directionRef: ValueDto? = null,
     @SerialName("FramedVehicleJourneyRef") val framedVehicleJourneyRef: FramedVehicleJourneyRefDto? = null,
     @SerialName("DirectionName") val directionName: List<LocalizedValueDto> = emptyList(),
-    @SerialName("DestinationName") val destinationName: List<LocalizedValueDto> = emptyList(),
     @SerialName("MonitoredCall") val call: MonitoredCallDto? = null,
 )
 
@@ -47,10 +44,9 @@ data class FramedVehicleJourneyRefDto(
     @SerialName("DatedVehicleJourneyRef") val datedVehicleJourneyRef: String? = null,
 )
 
-/** Les heures « Expected* » peuvent être absentes (course non suivie en temps réel). */
+/** Seuls les champs utilisés sont déclarés (les autres, ex. Order, sont ignorés). Les heures « Expected* » peuvent être absentes (course non suivie en temps réel). */
 @Serializable
 data class MonitoredCallDto(
-    @SerialName("Order") val order: Int? = null,
     @SerialName("ExpectedArrivalTime") val expectedArrivalTime: String? = null,
     @SerialName("ExpectedDepartureTime") val expectedDepartureTime: String? = null,
     @SerialName("AimedArrivalTime") val aimedArrivalTime: String? = null,

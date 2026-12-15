@@ -69,6 +69,7 @@ object TbmApiFactory {
         .connectTimeout(10, TimeUnit.SECONDS)
         .readTimeout(10, TimeUnit.SECONDS)
         .writeTimeout(10, TimeUnit.SECONDS)
+        .callTimeout(40, TimeUnit.SECONDS)
         .addInterceptor(TbmRequestInterceptor(userAgent))
         .addInterceptor(SingleRetryInterceptor(retryDelayMillis, sleeper))
         .build()

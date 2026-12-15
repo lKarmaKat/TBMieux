@@ -30,12 +30,15 @@ fun StopPointsDiscoveryResponse.toDomain(): StopsReferentiel {
     val raws = siri.stopPointsDelivery.stopPoints.mapNotNull { dto ->
         val ref = dto.stopPointRef?.value?.takeIf { it.isNotBlank() } ?: return@mapNotNull null
         val name = dto.stopName?.value?.takeIf { it.isNotBlank() } ?: return@mapNotNull null
+        // Sans coordonnées, l'arrêt est écarté plutôt que placé en (0, 0) (aucun cas constaté en réel).
+        val lat = dto.location?.latitude ?: return@mapNotNull null
+        val lon = dto.location.longitude ?: return@mapNotNull null
         Raw(
             ref = ref,
             areaRef = dto.stopAreaRef?.value?.takeIf { it.isNotBlank() },
             name = name,
-            lat = dto.location?.latitude ?: 0.0,
-            lon = dto.location?.longitude ?: 0.0,
+            lat = lat,
+            lon = lon,
             lines = dto.lines.mapNotNull { it.value?.takeIf(String::isNotBlank) }.distinct(),
         )
     }.distinctBy { it.ref }

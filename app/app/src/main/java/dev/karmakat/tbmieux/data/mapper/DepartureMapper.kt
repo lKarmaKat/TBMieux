@@ -21,8 +21,8 @@ internal fun MonitoredStopVisitDto.toDeparture(): Departure? {
     val lineRef = journey.lineRef?.value?.takeIf { it.isNotBlank() } ?: return null
     val directionRef = journey.directionRef?.value?.takeIf { it.isNotBlank() } ?: return null
     val call = journey.call
+    // DirectionName uniquement : le repli (lines-discovery, puis « Sens N ») relève du futur résolveur de libellés.
     val directionName = journey.directionName.firstNotNullOfOrNull { it.value?.takeIf(String::isNotBlank) }
-        ?: journey.destinationName.firstNotNullOfOrNull { it.value?.takeIf(String::isNotBlank) }
     return Departure(
         lineRef = lineRef,
         directionRef = directionRef,
