@@ -21,11 +21,13 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
+import org.junit.After
 import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.Robolectric
+import org.robolectric.android.controller.ActivityController
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.shadows.ShadowLooper
@@ -41,6 +43,18 @@ class MainActivityWiringTest {
 
     private val context: Context get() = ApplicationProvider.getApplicationContext()
     private var favoriteId = 0L
+    private val controllers = mutableListOf<ActivityController<MainActivity>>()
+
+    /** Construit une activité à la main ; elle est détruite en fin de test (sinon ses requêtes Room survivent au test et font échouer le suivant). */
+    private fun build(intent: Intent): ActivityController<MainActivity> =
+        Robolectric.buildActivity(MainActivity::class.java, intent).also { controllers += it }
+
+    @After
+    fun tearDown() {
+        controllers.forEach { runCatching { it.pause().stop().destroy() } }
+        controllers.clear()
+        ShadowLooper.idleMainLooper()
+    }
 
     @Before
     fun setUp() {
@@ -72,7 +86,7 @@ class MainActivityWiringTest {
 
     @Test
     fun `appli deja ouverte - onNewIntent ouvre le detail du favori demande`() {
-        val controller = Robolectric.buildActivity(MainActivity::class.java, Intent(context, MainActivity::class.java)).setup()
+        val controller = build(Intent(context, MainActivity::class.java)).setup()
         awaitUntil("liste affichée") {
             compose.waitForIdle()
             ShadowLooper.idleMainLooper()
@@ -85,7 +99,7 @@ class MainActivityWiringTest {
 
     @Test
     fun `en-tete du widget moyen ou grand - onNewIntent ramene a la liste des favoris depuis le detail`() {
-        val controller = Robolectric.buildActivity(MainActivity::class.java, WidgetIntents.openFavorite(context, favoriteId)).setup()
+        val controller = build(WidgetIntents.openFavorite(context, favoriteId)).setup()
         detailShown()
         controller.newIntent(WidgetIntents.openApp(context))
         awaitUntil("retour à la liste") {
@@ -112,7 +126,7 @@ class MainActivityWiringTest {
 
     @Test
     fun `ajout lance pour resultat par la configuration - la fermeture de E2 ramene a l'appelant avec RESULT_OK`() {
-        val controller = Robolectric.buildActivity(MainActivity::class.java, WidgetIntents.addFavorite(context))
+        val controller = build(WidgetIntents.addFavorite(context))
         shadowOf(controller.get()).setCallingActivity(ComponentName(context, "dev.karmakat.tbmieux.widget.WidgetConfigActivity"))
         controller.setup()
         awaitUntil("E2 affiché") {
@@ -130,7 +144,7 @@ class MainActivityWiringTest {
 
     @Test
     fun `ajout lance seul (sans appelant) - E2 se ferme sur la liste, l'appli reste ouverte`() {
-        val controller = Robolectric.buildActivity(MainActivity::class.java, Intent(WidgetIntents.ACTION_ADD_FAVORITE).setClass(context, MainActivity::class.java))
+        val controller = build(Intent(WidgetIntents.ACTION_ADD_FAVORITE).setClass(context, MainActivity::class.java))
         controller.setup()
         awaitUntil("E2 affiché") {
             compose.waitForIdle()
