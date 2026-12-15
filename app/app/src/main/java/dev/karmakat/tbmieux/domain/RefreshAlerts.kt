@@ -27,7 +27,8 @@ sealed interface AlertRefreshResult {
  * - plafond de fréquence : pas plus d'une récupération toutes les [MIN_INTERVAL] (5 min), mesurée sur la dernière
  *   récupération **réussie enregistrée en base** (valable aussi après un redémarrage de l'application) sauf `force`
  *   (geste explicite). Une récupération datée du futur (horloge reculée) ne bloque pas. Après un échec, pas de nouvelle
- *   tentative automatique avant [RETRY_AFTER_FAILURE] (sauf `force`) ;
+ *   tentative automatique avant [RETRY_AFTER_FAILURE] (sauf `force`), délai compté depuis la FIN de la requête ;
+ *   même `force` respecte un plancher de [FORCE_FLOOR] entre deux requêtes ;
  * - échec (réseau, serveur ou stockage) : cache inchangé, résultat structuré, jamais d'exception (sauf annulation) ;
  * - deux appels simultanés s'exécutent l'un après l'autre ; un appel qui a attendu pendant qu'un autre réussissait ne
  *   redemande rien.
@@ -44,6 +45,10 @@ class RefreshAlerts(
     @Volatile
     private var lastSuccessGeneration = 0L
 
+    /** Fin de la dernière requête (réussie ou non) : base du plancher de 5 s et du délai après échec. */
+    @Volatile
+    private var lastRequestEndedAt: Instant? = null
+
     @Volatile
     private var lastFailureAt: Instant? = null
 
@@ -59,6 +64,8 @@ class RefreshAlerts(
             } catch (e: Exception) {
                 null // lecture impossible : on tente la récupération, l'écriture dira si le stockage est en panne
             }
+            // Même un geste explicite ne martèle pas l'API : plancher de 5 s entre deux requêtes.
+            lastRequestEndedAt?.let { ended -> if (ended <= now && Duration.between(ended, now) < FORCE_FLOOR) return@withLock AlertRefreshResult.Skipped }
             if (!force) {
                 if (last != null && last <= now && Duration.between(last, now) < MIN_INTERVAL) return@withLock purgeAndSkip(now)
                 val failedAt = lastFailureAt
@@ -69,11 +76,14 @@ class RefreshAlerts(
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
-                lastFailureAt = now
+                // Le délai après échec part de la FIN de la requête (une requête de 40 s ne consomme pas le délai).
+                lastRequestEndedAt = clock.instant()
+                lastFailureAt = lastRequestEndedAt
                 return@withLock AlertRefreshResult.Failed(classify(e))
             }
             try {
                 val fetchedAt = clock.instant()
+                lastRequestEndedAt = fetchedAt
                 cache.replaceAll(fetchedAt, batch.responseAt, batch.alerts)
                 lastSuccessGeneration = generation.incrementAndGet()
                 lastFailureAt = null
@@ -82,7 +92,7 @@ class RefreshAlerts(
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
-                lastFailureAt = now
+                lastFailureAt = clock.instant()
                 AlertRefreshResult.Failed(RefreshFailure.Storage)
             }
         }
@@ -113,6 +123,9 @@ class RefreshAlerts(
     companion object {
         /** Plafond de fréquence : pas deux récupérations à moins de 5 min d'intervalle (hors `force`). */
         val MIN_INTERVAL: Duration = Duration.ofMinutes(5)
+
+        /** Plancher entre deux requêtes, `force` compris. */
+        val FORCE_FLOOR: Duration = Duration.ofSeconds(5)
 
         /** Après un échec, pas de nouvelle tentative automatique avant 30 s (hors `force`). */
         val RETRY_AFTER_FAILURE: Duration = Duration.ofSeconds(30)

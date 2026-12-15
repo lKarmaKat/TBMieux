@@ -216,6 +216,7 @@ class AlertsViewModelTest {
             assertEquals(20L, offline.age!!.minutes)
             assertFalse(offline.refreshing)
 
+            advance(Duration.ofSeconds(6))
             alertSource.error = null
             alertSource.batch = AlertBatch(clock.now, listOf(alert("b", "L1")))
             viewModel.refresh() // tirer pour rafraîchir : force
@@ -248,6 +249,7 @@ class AlertsViewModelTest {
         viewModel.uiState.test {
             viewModel.refresh()
             assertEquals(RefreshFailure.Server, latest(this).problem)
+            advance(Duration.ofSeconds(6))
             alertSource.error = null
             alertCache.writeError = IllegalStateException("disque")
             viewModel.refresh()

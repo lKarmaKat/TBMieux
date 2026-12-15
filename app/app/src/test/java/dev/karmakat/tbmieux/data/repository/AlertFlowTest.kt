@@ -58,9 +58,18 @@ class AlertFlowTest {
 
     private fun json(body: String) = MockResponse().setHeader("Content-Type", "application/json").setBody(body)
 
+    private var loadedAt = clock.now
+
+    /** Geste explicite : respecte le plancher de 5 s entre deux requêtes. */
+    private suspend fun forceRefresh() = run {
+        clock.advance(Duration.ofSeconds(6))
+        refresh(force = true)
+    }
+
     private suspend fun loadSample() {
         server.enqueue(json(TestResources.example("general-message.json")))
         assertEquals(AlertRefreshResult.Refreshed(3), refresh(force = true))
+        loadedAt = clock.now
     }
 
     private suspend fun ids() = cache.observe().first().alerts.map { "${it.id}/${it.lineRef}" }
@@ -68,7 +77,7 @@ class AlertFlowTest {
     private suspend fun assertCacheIntact() {
         val state = cache.observe().first()
         assertEquals(3, state.alerts.size)
-        assertEquals(clock.now.minus(Duration.ofMinutes(10)), state.fetchedAt)
+        assertEquals(loadedAt, state.fetchedAt)
     }
 
     @Test
@@ -90,7 +99,7 @@ class AlertFlowTest {
         clock.advance(Duration.ofMinutes(10))
         for (body in listOf("{}", """{"Siri":{}}""", """{"Siri":{"ServiceDelivery":{"GeneralMessageDelivery":[]}}}""")) {
             server.enqueue(json(body))
-            assertEquals(body, AlertRefreshResult.Failed(RefreshFailure.Server), refresh(force = true))
+            assertEquals(body, AlertRefreshResult.Failed(RefreshFailure.Server), forceRefresh())
             assertCacheIntact()
         }
     }
@@ -100,9 +109,9 @@ class AlertFlowTest {
         loadSample()
         clock.advance(Duration.ofMinutes(10))
         server.enqueue(json("<html>maintenance</html>"))
-        assertEquals(AlertRefreshResult.Failed(RefreshFailure.Server), refresh(force = true))
+        assertEquals(AlertRefreshResult.Failed(RefreshFailure.Server), forceRefresh())
         server.enqueue(json(""))
-        assertEquals(AlertRefreshResult.Failed(RefreshFailure.Server), refresh(force = true))
+        assertEquals(AlertRefreshResult.Failed(RefreshFailure.Server), forceRefresh())
         assertCacheIntact()
     }
 
@@ -113,10 +122,10 @@ class AlertFlowTest {
         loadSample()
         clock.advance(Duration.ofMinutes(10))
         server.enqueue(json(emptyFalse))
-        assertEquals(AlertRefreshResult.Failed(RefreshFailure.Server), refresh(force = true))
+        assertEquals(AlertRefreshResult.Failed(RefreshFailure.Server), forceRefresh())
         assertCacheIntact()
         server.enqueue(json(emptyFalse))
-        assertEquals(AlertRefreshResult.Refreshed(0), refresh(force = true))
+        assertEquals(AlertRefreshResult.Refreshed(0), forceRefresh())
         assertTrue(cache.observe().first().alerts.isEmpty())
     }
 
@@ -125,12 +134,12 @@ class AlertFlowTest {
         loadSample()
         clock.advance(Duration.ofMinutes(10))
         server.enqueue(json(emptyFalse))
-        assertEquals(AlertRefreshResult.Failed(RefreshFailure.Server), refresh(force = true))
+        assertEquals(AlertRefreshResult.Failed(RefreshFailure.Server), forceRefresh())
         server.enqueue(json(TestResources.example("general-message.json"))) // réponse non vide : remise à zéro
-        assertEquals(AlertRefreshResult.Refreshed(3), refresh(force = true))
+        assertEquals(AlertRefreshResult.Refreshed(3), forceRefresh())
         clock.advance(Duration.ofMinutes(10))
         server.enqueue(json(emptyFalse)) // de nouveau la première : refusée
-        assertEquals(AlertRefreshResult.Failed(RefreshFailure.Server), refresh(force = true))
+        assertEquals(AlertRefreshResult.Failed(RefreshFailure.Server), forceRefresh())
         assertEquals(3, cache.observe().first().alerts.size)
     }
 
@@ -141,7 +150,7 @@ class AlertFlowTest {
         val error = """{"Siri":{"ServiceDelivery":{"GeneralMessageDelivery":[{"ResponseTimestamp":"2026-12-15T12:10:00Z","Status":false,"ErrorCondition":{"OtherError":{}},"GeneralMessage":[]}]}}}"""
         repeat(3) {
             server.enqueue(json(error))
-            assertEquals(AlertRefreshResult.Failed(RefreshFailure.Server), refresh(force = true))
+            assertEquals(AlertRefreshResult.Failed(RefreshFailure.Server), forceRefresh())
         }
         assertCacheIntact()
     }
@@ -181,9 +190,9 @@ class AlertFlowTest {
         loadSample()
         clock.advance(Duration.ofMinutes(10))
         repeat(2) { server.enqueue(MockResponse().setResponseCode(500)) }
-        assertEquals(AlertRefreshResult.Failed(RefreshFailure.Server), refresh(force = true))
+        assertEquals(AlertRefreshResult.Failed(RefreshFailure.Server), forceRefresh())
         server.shutdown() // plus personne ne répond : connexion refusée
-        assertEquals(AlertRefreshResult.Failed(RefreshFailure.Network), refresh(force = true))
+        assertEquals(AlertRefreshResult.Failed(RefreshFailure.Network), forceRefresh())
         assertCacheIntact()
     }
 

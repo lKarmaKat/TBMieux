@@ -89,11 +89,14 @@ class RefreshAlertsTest {
     fun `echecs classes - exception de source classee, autre exception serveur, stockage`() = runTest {
         source.error = AlertFetchException(RefreshFailure.Network, "réseau")
         assertEquals(AlertRefreshResult.Failed(RefreshFailure.Network), refresh(force = true))
+        clock.advance(Duration.ofSeconds(6))
         source.error = AlertFetchException(RefreshFailure.Server, "500")
         assertEquals(AlertRefreshResult.Failed(RefreshFailure.Server), refresh(force = true))
+        clock.advance(Duration.ofSeconds(6))
         source.error = IllegalStateException("réponse invalide")
         assertEquals(AlertRefreshResult.Failed(RefreshFailure.Server), refresh(force = true))
 
+        clock.advance(Duration.ofSeconds(6))
         source.error = null
         serve(alert("a"))
         cache.writeError = IllegalStateException("disque plein")
@@ -196,5 +199,41 @@ class RefreshAlertsTest {
         cache.readError = IllegalStateException("lecture impossible")
         serve(alert("a"))
         assertTrue(refresh() is AlertRefreshResult.Refreshed)
+    }
+
+    @Test
+    fun `plancher de 5 s entre deux requetes, meme avec force, borne exacte`() = runTest {
+        serve(alert("a"))
+        refresh()
+        clock.advance(Duration.ofSeconds(5).minusMillis(1))
+        assertEquals(AlertRefreshResult.Skipped, refresh(force = true))
+        assertEquals(1, source.calls)
+        clock.advance(Duration.ofMillis(1))
+        assertTrue(refresh(force = true) is AlertRefreshResult.Refreshed)
+        assertEquals(2, source.calls)
+    }
+
+    @Test
+    fun `le plancher s'applique aussi apres un echec`() = runTest {
+        source.error = IOException("coupure")
+        refresh()
+        clock.advance(Duration.ofSeconds(3))
+        assertEquals(AlertRefreshResult.Skipped, refresh(force = true))
+        assertEquals(1, source.calls)
+    }
+
+    @Test
+    fun `le delai de 30 s apres echec part de la fin de la requete`() = runTest {
+        // Une requête qui échoue après 40 s : le délai de 30 s court depuis la fin, pas depuis le début.
+        source.beforeAnswer = { clock.advance(Duration.ofSeconds(40)) }
+        source.error = IOException("délai dépassé")
+        refresh()
+        source.beforeAnswer = {}
+        clock.advance(Duration.ofSeconds(29))
+        assertEquals(AlertRefreshResult.Skipped, refresh())
+        assertEquals(1, source.calls)
+        clock.advance(Duration.ofSeconds(1))
+        assertEquals(AlertRefreshResult.Failed(RefreshFailure.Network), refresh())
+        assertEquals(2, source.calls)
     }
 }

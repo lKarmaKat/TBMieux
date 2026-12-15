@@ -4,6 +4,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import dev.karmakat.tbmieux.domain.Alert
 import dev.karmakat.tbmieux.domain.AlertCache
+import dev.karmakat.tbmieux.domain.AlertRefreshLauncher
 import dev.karmakat.tbmieux.domain.DepartureCache
 import dev.karmakat.tbmieux.domain.RefreshAlerts
 import dev.karmakat.tbmieux.domain.active
@@ -82,6 +83,7 @@ class FavoriteDetailViewModel(
     private data class RefreshState(val refreshing: Boolean = false, val problem: RefreshProblem? = null)
 
     private val refreshState = MutableStateFlow(RefreshState())
+    private val alertRefresh = AlertRefreshLauncher(refreshAlerts)
 
     /** Top de recalcul périodique (« maintenant » est relu à chaque calcul). */
     private val ticker: Flow<Unit> = flow {
@@ -136,7 +138,7 @@ class FavoriteDetailViewModel(
 
     /** Ouverture de l'écran : actualise l'arrêt si sa donnée a plus de [staleAfter] (ou n'existe pas). */
     fun onScreenStarted() {
-        refreshAlertsIndependently(force = false)
+        alertRefresh.launch(viewModelScope, force = false)
         viewModelScope.launch {
             val content = uiState.first { it !is FavoriteDetailUiState.Loading } as? FavoriteDetailUiState.Content ?: return@launch
             val age = content.departures.age?.age
@@ -146,7 +148,7 @@ class FavoriteDetailViewModel(
 
     /** Tirer pour rafraîchir : l'arrêt de ce favori seulement (une requête). */
     fun refresh() {
-        refreshAlertsIndependently(force = true)
+        alertRefresh.launch(viewModelScope, force = true)
         viewModelScope.launch {
             val content = uiState.first { it !is FavoriteDetailUiState.Loading } as? FavoriteDetailUiState.Content ?: return@launch
             refreshStop(content.favorite, force = true)
@@ -165,19 +167,6 @@ class FavoriteDetailViewModel(
             RefreshProblem(RefreshFailure.Storage, partial = false)
         }
         refreshState.value = RefreshState(refreshing = false, problem = problem)
-    }
-
-    /** Perturbations de la ligne : même plafond de 5 min que partout, échec sans effet sur les passages (cache conservé). */
-    private fun refreshAlertsIndependently(force: Boolean) {
-        viewModelScope.launch {
-            try {
-                refreshAlerts(force = force)
-            } catch (e: CancellationException) {
-                throw e
-            } catch (_: Exception) {
-                // Cache conservé.
-            }
-        }
     }
 
     /** Supprime le favori ; l'écran se referme quand l'état passe à [FavoriteDetailUiState.NotFound]. */

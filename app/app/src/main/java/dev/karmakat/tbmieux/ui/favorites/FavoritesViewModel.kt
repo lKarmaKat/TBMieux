@@ -4,6 +4,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import dev.karmakat.tbmieux.domain.AddFavoriteResult
 import dev.karmakat.tbmieux.domain.AlertCache
+import dev.karmakat.tbmieux.domain.AlertRefreshLauncher
 import dev.karmakat.tbmieux.domain.AlertLevel
 import dev.karmakat.tbmieux.domain.RefreshAlerts
 import dev.karmakat.tbmieux.domain.active
@@ -130,6 +131,7 @@ class FavoritesViewModel(
     private data class RefreshState(val refreshing: Boolean = false, val problem: RefreshProblem? = null)
 
     private val refreshState = MutableStateFlow(RefreshState())
+    private val alertRefresh = AlertRefreshLauncher(refreshAlerts)
     private var lastRefreshStartedAt: Instant? = null
 
     /** Top émis toutes les [tickInterval] tant que le flux est collecté (écran visible) : déclenche le recalcul. */
@@ -259,7 +261,7 @@ class FavoritesViewModel(
         if (refreshState.value.refreshing) return
         lastRefreshStartedAt = clock.instant()
         refreshState.update { it.copy(refreshing = true) }
-        refreshAlertsIndependently(force)
+        alertRefresh.launch(viewModelScope, force)
         viewModelScope.launch {
             val problem = try {
                 val result = refreshDepartures(force = force)
@@ -271,23 +273,6 @@ class FavoritesViewModel(
                 RefreshProblem(RefreshFailure.Storage, partial = false)
             }
             refreshState.value = RefreshState(refreshing = false, problem = problem)
-        }
-    }
-
-    /**
-     * Les perturbations sont actualisées avec les passages (mêmes déclencheurs) mais dans une coroutine à part : leur
-     * échec (résultat `Failed` ou erreur imprévue) n'affecte ni l'actualisation ni l'affichage des passages. Le plafond
-     * de 5 min est celui de [RefreshAlerts]. L'écran « Perturbations » signale l'échec ; ici le cache est simplement conservé.
-     */
-    private fun refreshAlertsIndependently(force: Boolean) {
-        viewModelScope.launch {
-            try {
-                refreshAlerts(force = force)
-            } catch (e: CancellationException) {
-                throw e
-            } catch (_: Exception) {
-                // Cache conservé ; rien à signaler sur cet écran.
-            }
         }
     }
 
