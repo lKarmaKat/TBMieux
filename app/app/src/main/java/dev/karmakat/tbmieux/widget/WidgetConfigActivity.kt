@@ -6,6 +6,7 @@ import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.viewModels
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -57,6 +58,12 @@ import kotlinx.coroutines.launch
 class WidgetConfigActivity : ComponentActivity() {
 
     private var appWidgetId = AppWidgetManager.INVALID_APPWIDGET_ID
+
+    /**
+     * Ajout d'un favori depuis cet écran : on y revient à la fin (retour de `MainActivity`). Aucun traitement du résultat :
+     * la liste des favoris est observée, le nouveau favori y apparaît seul.
+     */
+    private val addFavoriteLauncher = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { }
 
     private val viewModel: WidgetConfigViewModel by viewModels {
         val deps = widgetDependencies()
@@ -119,7 +126,7 @@ class WidgetConfigActivity : ComponentActivity() {
                         finish()
                     },
                     onAddFavorite = {
-                        startActivity(WidgetIntents.addFavorite(this))
+                        addFavoriteLauncher.launch(WidgetIntents.addFavorite(this))
                     },
                 )
             }

@@ -1,0 +1,132 @@
+package dev.karmakat.tbmieux.app
+
+import android.app.Activity
+import android.content.ComponentName
+import android.content.Context
+import android.content.Intent
+import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.hasContentDescription
+import androidx.compose.ui.test.junit4.createEmptyComposeRule
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performClick
+import androidx.test.core.app.ActivityScenario
+import androidx.test.core.app.ApplicationProvider
+import androidx.work.testing.WorkManagerTestInitHelper
+import dev.karmakat.tbmieux.MainActivity
+import dev.karmakat.tbmieux.TbmieuxApplication
+import dev.karmakat.tbmieux.domain.NewFavorite
+import dev.karmakat.tbmieux.testutil.awaitUntil
+import dev.karmakat.tbmieux.widget.WidgetIntents
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.runBlocking
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
+import org.junit.Before
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.Robolectric
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.Shadows.shadowOf
+import org.robolectric.shadows.ShadowLooper
+
+/**
+ * Câblage « clic sur le widget → détail du favori » avec la vraie `MainActivity`, le vrai graphe de navigation et la vraie base
+ * (Robolectric) : intent `OPEN_FAVORITE` à la création, puis `onNewIntent` quand l'appli est déjà ouverte.
+ */
+@RunWith(RobolectricTestRunner::class)
+class MainActivityWiringTest {
+    @get:Rule
+    val compose = createEmptyComposeRule()
+
+    private val context: Context get() = ApplicationProvider.getApplicationContext()
+    private var favoriteId = 0L
+
+    @Before
+    fun setUp() {
+        WorkManagerTestInitHelper.initializeTestWorkManager(context)
+        val container = (context as TbmieuxApplication).container
+        runBlocking {
+            container.favoriteRepository.add(NewFavorite("S1", "L1", "0", "Manège", "1", "Artigues"))
+            container.favoriteRepository.add(NewFavorite("S2", "L2", "0", "Quinconces", "2", "Mérignac"))
+            favoriteId = container.favoriteRepository.favorites.first().first { it.stopName == "Quinconces" }.id
+        }
+    }
+
+    private fun detailShown() {
+        awaitUntil("détail du favori affiché") {
+            compose.waitForIdle()
+            ShadowLooper.idleMainLooper()
+            runCatching { compose.onNodeWithText("Supprimer ce favori").assertIsDisplayed() }.isSuccess
+        }
+    }
+
+    @Test
+    fun `lancement par le widget - le detail du favori demande s'ouvre`() {
+        val intent = WidgetIntents.openFavorite(context, favoriteId)
+        ActivityScenario.launch<MainActivity>(intent).use {
+            detailShown()
+            compose.onNodeWithText("Quinconces", substring = true).assertIsDisplayed()
+        }
+    }
+
+    @Test
+    fun `appli deja ouverte - onNewIntent ouvre le detail du favori demande`() {
+        val controller = Robolectric.buildActivity(MainActivity::class.java, Intent(context, MainActivity::class.java)).setup()
+        awaitUntil("liste affichée") {
+            compose.waitForIdle()
+            ShadowLooper.idleMainLooper()
+            runCatching { compose.onNodeWithText("Mes favoris").assertIsDisplayed() }.isSuccess
+        }
+        controller.newIntent(WidgetIntents.openFavorite(context, favoriteId))
+        detailShown()
+        compose.onNodeWithText("Quinconces", substring = true).assertIsDisplayed()
+    }
+
+    @Test
+    fun `favori supprime entre-temps - l'ecran se referme sur la liste`() {
+        val container = (context as TbmieuxApplication).container
+        ActivityScenario.launch<MainActivity>(WidgetIntents.openFavorite(context, favoriteId)).use {
+            detailShown()
+            runBlocking { container.favoriteRepository.remove(favoriteId) }
+            awaitUntil("retour à la liste") {
+                compose.waitForIdle()
+                ShadowLooper.idleMainLooper()
+                runCatching { compose.onNodeWithText("Mes favoris").assertIsDisplayed() }.isSuccess
+            }
+        }
+    }
+
+    @Test
+    fun `ajout lance pour resultat par la configuration - la fermeture de E2 ramene a l'appelant avec RESULT_OK`() {
+        val controller = Robolectric.buildActivity(MainActivity::class.java, WidgetIntents.addFavorite(context))
+        shadowOf(controller.get()).setCallingActivity(ComponentName(context, "dev.karmakat.tbmieux.widget.WidgetConfigActivity"))
+        controller.setup()
+        awaitUntil("E2 affiché") {
+            compose.waitForIdle()
+            ShadowLooper.idleMainLooper()
+            runCatching { compose.onNodeWithText("Ajouter un favori", substring = true).assertIsDisplayed() }.isSuccess
+        }
+        compose.onNode(hasContentDescription("Retour")).performClick()
+        compose.waitForIdle()
+        ShadowLooper.idleMainLooper()
+        val activity = controller.get()
+        assertTrue("l'activité se ferme pour rendre la main à la configuration", activity.isFinishing)
+        assertEquals(Activity.RESULT_OK, shadowOf(activity).resultCode)
+    }
+
+    @Test
+    fun `ajout lance seul (sans appelant) - E2 se ferme sur la liste, l'appli reste ouverte`() {
+        val controller = Robolectric.buildActivity(MainActivity::class.java, Intent(WidgetIntents.ACTION_ADD_FAVORITE).setClass(context, MainActivity::class.java))
+        controller.setup()
+        awaitUntil("E2 affiché") {
+            compose.waitForIdle()
+            ShadowLooper.idleMainLooper()
+            runCatching { compose.onNodeWithText("Ajouter un favori", substring = true).assertIsDisplayed() }.isSuccess
+        }
+        compose.onNode(hasContentDescription("Retour")).performClick()
+        compose.waitForIdle()
+        ShadowLooper.idleMainLooper()
+        assertTrue(!controller.get().isFinishing)
+    }
+}

@@ -26,6 +26,7 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 
 /**
@@ -119,6 +120,41 @@ class WidgetConfigActivityTest {
         compose.onNodeWithText("Aucun favori à afficher").assertExistsCompat()
         compose.onNodeWithText("Ajouter un favori").assertExistsCompat()
         compose.onNodeWithText("Valider").assertDoesNotExistCompat()
+        scenario.close()
+    }
+
+    @Test
+    fun `bouton Ajouter un favori - lance E2 pour resultat dans la meme pile, pour revenir a la configuration`() {
+        val scenario = launch(7)
+        compose.waitForIdle()
+        compose.onNodeWithText("Ajouter un favori").performClick()
+        compose.waitForIdle()
+        lateinit var started: org.robolectric.shadows.ShadowActivity.IntentForResult
+        scenario.onActivity { activity ->
+            started = shadowOf(activity).nextStartedActivityForResult
+        }
+        assertEquals(WidgetIntents.ACTION_ADD_FAVORITE, started.intent.action)
+        assertEquals(dev.karmakat.tbmieux.MainActivity::class.java.name, started.intent.component!!.className)
+        assertEquals(
+            "pas de nouvelle pile : sinon le résultat serait renvoyé tout de suite",
+            0, started.intent.flags and Intent.FLAG_ACTIVITY_NEW_TASK,
+        )
+        // La configuration reste ouverte derrière E2 : rien n'est enregistré, aucun résultat n'est posé.
+        assertTrue(deps.widgetConfig.current.isEmpty())
+        scenario.close()
+    }
+
+    @Test
+    fun `retour de E2 avec un nouveau favori - il apparait dans la liste et peut etre choisi`() {
+        val scenario = launch(7)
+        compose.waitForIdle()
+        compose.onNodeWithText("Ajouter un favori").performClick()
+        compose.waitForIdle()
+        // L'utilisateur ajoute un favori dans E2 (dépôt partagé), puis revient.
+        addFavorite("S1")
+        compose.waitForIdle()
+        compose.onNode(row("S1")).assertExistsCompat()
+        compose.onNodeWithText("Valider").assertExistsCompat()
         scenario.close()
     }
 

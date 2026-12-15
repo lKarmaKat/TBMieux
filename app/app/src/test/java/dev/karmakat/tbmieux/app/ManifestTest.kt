@@ -1,0 +1,76 @@
+package dev.karmakat.tbmieux.app
+
+import android.appwidget.AppWidgetManager
+import android.content.ComponentName
+import android.content.Context
+import android.content.Intent
+import android.content.pm.ApplicationInfo
+import android.content.pm.PackageManager
+import androidx.test.core.app.ApplicationProvider
+import dev.karmakat.tbmieux.MainActivity
+import dev.karmakat.tbmieux.widget.TbmieuxWidgetReceiver
+import dev.karmakat.tbmieux.widget.WidgetConfigActivity
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+
+/** Manifeste fusionné (celui de l'APK) : sauvegarde, exports, filtres et permissions. */
+@RunWith(RobolectricTestRunner::class)
+class ManifestTest {
+
+    private val context: Context get() = ApplicationProvider.getApplicationContext()
+    private val pm: PackageManager get() = context.packageManager
+
+    @Test
+    fun `allowBackup est desactive (la base et la configuration ne partent pas dans une sauvegarde)`() {
+        assertEquals(0, context.applicationInfo.flags and ApplicationInfo.FLAG_ALLOW_BACKUP)
+    }
+
+    @Test
+    fun `le filtre APPWIDGET_CONFIGURE vise l'activite de configuration, exportee`() {
+        val probe = Intent(AppWidgetManager.ACTION_APPWIDGET_CONFIGURE).setPackage(context.packageName)
+        val matches = pm.queryIntentActivities(probe, 0)
+        assertEquals(listOf(WidgetConfigActivity::class.java.name), matches.map { it.activityInfo.name })
+        assertTrue("le lanceur doit pouvoir la démarrer", matches.single().activityInfo.exported)
+    }
+
+    @Test
+    fun `le recepteur du widget n'est pas exporte et declare le fournisseur`() {
+        val info = pm.getReceiverInfo(ComponentName(context, TbmieuxWidgetReceiver::class.java), PackageManager.GET_META_DATA)
+        assertFalse(info.exported)
+        assertTrue(info.metaData.containsKey(AppWidgetManager.META_DATA_APPWIDGET_PROVIDER))
+    }
+
+    @Test
+    fun `MainActivity est la seule activite de lancement, en singleTop`() {
+        val info = pm.getActivityInfo(ComponentName(context, MainActivity::class.java), 0)
+        assertTrue(info.exported)
+        assertEquals(android.content.pm.ActivityInfo.LAUNCH_SINGLE_TOP, info.launchMode)
+        val launcher = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER).setPackage(context.packageName)
+        assertEquals(listOf(MainActivity::class.java.name), pm.queryIntentActivities(launcher, 0).map { it.activityInfo.name })
+    }
+
+    /**
+     * Toute nouvelle permission doit être décidée à la main : elle apparaît ici en échec. La liste couvre ce que l'application
+     * déclare (INTERNET) et ce que ses bibliothèques fusionnent (WorkManager : réseau, démarrage, premier plan ; Compose / AndroidX :
+     * permission interne de réception dynamique).
+     */
+    @Test
+    fun `permissions du manifeste fusionne - liste blanche`() {
+        val allowed = setOf(
+            "android.permission.INTERNET",
+            "android.permission.WAKE_LOCK",
+            "android.permission.ACCESS_NETWORK_STATE",
+            "android.permission.RECEIVE_BOOT_COMPLETED",
+            "android.permission.FOREGROUND_SERVICE",
+            "${context.packageName}.DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION",
+        )
+        val requested = pm.getPackageInfo(context.packageName, PackageManager.GET_PERMISSIONS).requestedPermissions.orEmpty().toSet()
+        assertTrue("INTERNET est indispensable", "android.permission.INTERNET" in requested)
+        val unexpected = requested - allowed
+        assertTrue("permissions non prévues : $unexpected", unexpected.isEmpty())
+    }
+}

@@ -32,11 +32,13 @@ object WidgetIntents {
         return intent.getLongExtra(EXTRA_FAVORITE_ID, NO_ID).takeIf { it != NO_ID && it > 0 }
     }
 
-    /** Ouvre l'ajout d'un favori (E2) : proposé par l'écran de configuration quand l'utilisateur n'a aucun favori. */
+    /**
+     * Ouvre l'ajout d'un favori (E2) : proposé par l'écran de configuration quand l'utilisateur n'a aucun favori. Lancé
+     * « pour résultat » dans la même pile que la configuration (donc sans `NEW_TASK`, qui rendrait le résultat immédiat) :
+     * `MainActivity` se ferme à la fin de l'ajout et l'utilisateur retombe sur la configuration.
+     */
     fun addFavorite(context: Context): Intent =
-        Intent(context, MainActivity::class.java)
-            .setAction(ACTION_ADD_FAVORITE)
-            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP)
+        Intent(context, MainActivity::class.java).setAction(ACTION_ADD_FAVORITE)
 
     /** Écran de configuration (ou de reconfiguration) d'un widget : même contrat que celui du lanceur. */
     fun configure(context: Context, appWidgetId: Int): Intent =

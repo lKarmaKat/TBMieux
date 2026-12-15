@@ -11,6 +11,7 @@ import androidx.compose.runtime.setValue
 import dev.karmakat.tbmieux.ui.navigation.AppTarget
 import dev.karmakat.tbmieux.ui.navigation.TbmNavHost
 import dev.karmakat.tbmieux.ui.theme.TBMieuxTheme
+import dev.karmakat.tbmieux.widget.WidgetIntents
 
 class MainActivity : ComponentActivity() {
 
@@ -23,9 +24,20 @@ class MainActivity : ComponentActivity() {
         // Pas après une recréation (rotation) : la destination a déjà été ouverte et la pile est restaurée.
         if (savedInstanceState == null) target = AppTarget.from(intent)
         val container = (application as TbmieuxApplication).container
+        // Lancé pour résultat par l'écran de configuration d'un widget : la fin de l'ajout ramène à la configuration.
+        val returnToCaller = callingActivity != null && intent?.action == WidgetIntents.ACTION_ADD_FAVORITE
         setContent {
             TBMieuxTheme {
-                TbmNavHost(container, target = target, onTargetHandled = { target = null })
+                TbmNavHost(
+                    container,
+                    target = target,
+                    onTargetHandled = { target = null },
+                    returnToCallerAfterAdd = returnToCaller,
+                    onReturnToCaller = {
+                        setResult(RESULT_OK)
+                        finish()
+                    },
+                )
             }
         }
     }

@@ -3,6 +3,10 @@ package dev.karmakat.tbmieux.ui.navigation
 import android.content.Intent
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.navigation.NavController
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.lifecycle.viewmodel.initializer
@@ -70,13 +74,24 @@ fun NavController.openAddFavorite() {
 
 /** Graphe de navigation de l'application : E1 (favoris, écran d'accueil), E2 (ajout), E3 (détail d'un favori) et E4 (perturbations). */
 @Composable
-fun TbmNavHost(container: AppContainer, target: AppTarget? = null, onTargetHandled: () -> Unit = {}) {
+fun TbmNavHost(
+    container: AppContainer,
+    target: AppTarget? = null,
+    onTargetHandled: () -> Unit = {},
+    returnToCallerAfterAdd: Boolean = false,
+    onReturnToCaller: () -> Unit = {},
+) {
     val navController = rememberNavController()
+    // E2 ouvert à la demande de l'écran de configuration d'un widget : sa fermeture rend la main à cet écran.
+    var addOpenedByCaller by rememberSaveable { mutableStateOf(false) }
     // Lancement depuis un widget : on ouvre la destination demandée une seule fois, par-dessus E1.
     LaunchedEffect(target) {
         when (target) {
             is AppTarget.OpenFavorite -> navController.openFavorite(target.favoriteId)
-            AppTarget.AddFavorite -> navController.openAddFavorite()
+            AppTarget.AddFavorite -> {
+                addOpenedByCaller = returnToCallerAfterAdd
+                navController.openAddFavorite()
+            }
             null -> return@LaunchedEffect
         }
         onTargetHandled()
@@ -171,7 +186,17 @@ fun TbmNavHost(container: AppContainer, target: AppTarget? = null, onTargetHandl
                     }
                 },
             )
-            AddFavoriteRoute(viewModel = viewModel, onClose = { navController.popBackStack() })
+            AddFavoriteRoute(
+                viewModel = viewModel,
+                onClose = {
+                    if (addOpenedByCaller) {
+                        addOpenedByCaller = false
+                        onReturnToCaller()
+                    } else {
+                        navController.popBackStack()
+                    }
+                },
+            )
         }
     }
 }
