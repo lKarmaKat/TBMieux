@@ -3,7 +3,9 @@ package dev.karmakat.tbmieux.widget
 import android.content.Context
 import android.content.Intent
 import androidx.compose.runtime.Composable
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.DpSize
+import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.glance.ColorFilter
@@ -35,9 +37,11 @@ import androidx.glance.semantics.semantics
 import androidx.glance.text.FontWeight
 import androidx.glance.text.Text
 import androidx.glance.text.TextStyle
+import androidx.glance.color.ColorProvider
 import androidx.glance.unit.ColorProvider
 import dev.karmakat.tbmieux.R
 import dev.karmakat.tbmieux.domain.AlertLevel
+import dev.karmakat.tbmieux.domain.lineBadgeColors
 
 /** Présentation retenue selon la taille réellement donnée au widget. */
 enum class WidgetVariant { Compact, Medium, Large }
@@ -127,16 +131,7 @@ private fun CompactLayout(model: WidgetUiModel, bodyIntent: Intent) {
             verticalAlignment = Alignment.CenterVertically,
         ) {
             model.lineCode?.let { code ->
-                Box(
-                    modifier = GlanceModifier.background(colors.primaryContainer).cornerRadius(8.dp).padding(horizontal = 8.dp, vertical = 4.dp),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Text(
-                        text = code,
-                        style = TextStyle(color = colors.onPrimaryContainer, fontWeight = FontWeight.Bold, fontSize = 16.sp),
-                        maxLines = 1,
-                    )
-                }
+                LineBadgeWidget(code, fontSize = 16.sp)
                 Spacer(modifier = GlanceModifier.width(8.dp))
             }
             Column(modifier = GlanceModifier.defaultWeight(), verticalAlignment = Alignment.CenterVertically) {
@@ -161,6 +156,32 @@ private fun CompactLayout(model: WidgetUiModel, bodyIntent: Intent) {
             }
         }
         RefreshButton(model.refreshDescription, model.refreshing)
+    }
+}
+
+/**
+ * Pastille de ligne du widget : couleurs de [lineBadgeColors] (jour/nuit gérés par Glance), texte décoratif : la description
+ * est portée par la cible qui contient la pastille.
+ */
+@Composable
+internal fun LineBadgeWidget(code: String, fontSize: TextUnit, name: String? = null) {
+    val colors = lineBadgeColors(code, name)
+    Box(
+        modifier = GlanceModifier
+            .background(ColorProvider(day = Color(colors.light.background), night = Color(colors.dark.background)))
+            .cornerRadius(8.dp)
+            .padding(horizontal = 8.dp, vertical = 4.dp),
+        contentAlignment = Alignment.Center,
+    ) {
+        Text(
+            text = code,
+            style = TextStyle(
+                color = ColorProvider(day = Color(colors.light.text), night = Color(colors.dark.text)),
+                fontWeight = FontWeight.Bold,
+                fontSize = fontSize,
+            ),
+            maxLines = 1,
+        )
     }
 }
 

@@ -102,16 +102,7 @@ private fun FavoriteRow(row: WidgetRowModel, large: Boolean) {
             .semantics { contentDescription = row.description },
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Box(
-            modifier = GlanceModifier.background(colors.primaryContainer).cornerRadius(8.dp).padding(horizontal = 8.dp, vertical = 4.dp),
-            contentAlignment = Alignment.Center,
-        ) {
-            Text(
-                text = row.lineCode,
-                style = TextStyle(color = colors.onPrimaryContainer, fontWeight = FontWeight.Bold, fontSize = 14.sp),
-                maxLines = 1,
-            )
-        }
+        LineBadgeWidget(row.lineCode, fontSize = 14.sp)
         Spacer(modifier = GlanceModifier.width(8.dp))
         Column(modifier = GlanceModifier.defaultWeight(), verticalAlignment = Alignment.CenterVertically) {
             Text(text = row.stopName, style = TextStyle(color = textColor, fontWeight = FontWeight.Medium, fontSize = 13.sp), maxLines = 1)

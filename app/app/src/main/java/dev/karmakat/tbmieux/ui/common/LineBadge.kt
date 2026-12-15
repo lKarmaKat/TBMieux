@@ -1,28 +1,33 @@
 package dev.karmakat.tbmieux.ui.common
 
+import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import dev.karmakat.tbmieux.domain.lineBadgeColors
 
 /**
  * Pastille avec le code de la ligne. Purement décorative pour TalkBack : le texte accessible
- * (« Ligne 1, ... ») est porté par la ligne de liste qui la contient.
+ * (« Ligne 1, ... ») est porté par la ligne de liste qui la contient. Couleurs : [lineBadgeColors] (contraste >= 4,5).
  */
 @Composable
-fun LineBadge(code: String, modifier: Modifier = Modifier) {
+fun LineBadge(code: String, modifier: Modifier = Modifier, name: String? = null) {
+    val colors = remember(code, name) { lineBadgeColors(code, name) }.forTheme(isSystemInDarkTheme())
     Surface(
         modifier = modifier.defaultMinSize(minWidth = 44.dp, minHeight = 32.dp).clearAndSetSemantics { },
         shape = MaterialTheme.shapes.small,
-        color = MaterialTheme.colorScheme.primaryContainer,
-        contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
+        color = Color(colors.background),
+        contentColor = Color(colors.text),
     ) {
         Text(
             text = code,
