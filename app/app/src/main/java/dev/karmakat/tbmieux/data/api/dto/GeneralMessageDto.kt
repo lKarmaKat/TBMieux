@@ -21,6 +21,10 @@ data class GeneralMessageServiceDeliveryDto(
 @Serializable
 data class GeneralMessageDeliveryDto(
     @SerialName("ResponseTimestamp") val responseTimestamp: String? = null,
+    /**
+     * Ne PAS s'y fier : la réponse réelle du 2026-12-15 (77 messages, exemple de specs/exemples) porte `Status: false`.
+     */
+    @SerialName("Status") val status: Boolean? = null,
     @SerialName("GeneralMessage") val messages: List<GeneralMessageDto> = emptyList(),
 )
 

@@ -127,8 +127,8 @@ class RepositoriesTest {
     fun `retry unique apres erreur reseau`() = runBlocking {
         server.enqueue(MockResponse().setSocketPolicy(SocketPolicy.DISCONNECT_AT_START))
         server.enqueue(json(TestResources.example("general-message.json")))
-        val alerts = AlertRepository(api).fetchActiveAlerts(Instant.parse("2026-12-15T12:00:00Z"))
-        assertEquals(2, alerts.size)
+        val alerts = AlertRepository(api).fetchAlerts().alerts
+        assertEquals(3, alerts.size)
         assertEquals(2, server.requestCount)
         assertEquals(listOf(123L), sleeps)
     }
@@ -137,7 +137,7 @@ class RepositoriesTest {
     fun `retry unique apres reponse 503`() = runBlocking {
         server.enqueue(MockResponse().setResponseCode(503))
         server.enqueue(json(TestResources.example("general-message.json")))
-        assertEquals(2, AlertRepository(api).fetchActiveAlerts(Instant.parse("2026-12-15T12:00:00Z")).size)
+        assertEquals(3, AlertRepository(api).fetchAlerts().alerts.size)
         assertEquals(2, server.requestCount)
     }
 
@@ -164,7 +164,7 @@ class RepositoriesTest {
     @Test
     fun `reponse illisible - exception controlee`() {
         server.enqueue(json("<html>pas du json</html>"))
-        assertThrows(TbmApiException::class.java) { runBlocking { AlertRepository(api).fetchActiveAlerts(Instant.now()) } }
+        assertThrows(TbmApiException::class.java) { runBlocking { AlertRepository(api).fetchAlerts() } }
     }
 
     @Test
@@ -178,16 +178,13 @@ class RepositoriesTest {
     }
 
     @Test
-    fun `fetchActiveAlerts filtre sur validUntil`() = runBlocking {
-        val body = """{"Siri":{"ServiceDelivery":{"GeneralMessageDelivery":[{"GeneralMessage":[
-          {"InfoMessageIdentifier":{"value":"expire"},"InfoChannelRef":{"value":"Perturbation"},"ValidUntilTime":"2026-12-15T11:59:59Z"},
-          {"InfoMessageIdentifier":{"value":"limite"},"InfoChannelRef":{"value":"Perturbation"},"ValidUntilTime":"2026-12-15T12:00:00Z"},
-          {"InfoMessageIdentifier":{"value":"actif"},"InfoChannelRef":{"value":"Information"},"ValidUntilTime":"2026-12-15T12:00:01Z"},
-          {"InfoMessageIdentifier":{"value":"sans-fin"},"InfoChannelRef":{"value":"Information"}}
+    fun `fetchAlerts garde aussi les messages echus (le filtre actif releve de l'affichage)`() = runBlocking {
+        val body = """{"Siri":{"ServiceDelivery":{"GeneralMessageDelivery":[{"ResponseTimestamp":"2026-12-15T12:00:00Z","GeneralMessage":[
+          {"InfoMessageIdentifier":{"value":"expire"},"InfoChannelRef":{"value":"Perturbation"},"ValidUntilTime":"2026-12-15T11:59:59Z","Content":{"LineRef":[{"value":"L1"}]}},
+          {"InfoMessageIdentifier":{"value":"sans-fin"},"InfoChannelRef":{"value":"Information"},"Content":{"LineRef":[{"value":"L1"}]}}
         ]}]}}}"""
         server.enqueue(json(body))
-        val ids = AlertRepository(api).fetchActiveAlerts(Instant.parse("2026-12-15T12:00:00Z")).map { it.id }
-        assertEquals(listOf("actif", "sans-fin"), ids)
+        assertEquals(listOf("expire", "sans-fin"), AlertRepository(api).fetchAlerts().alerts.map { it.id })
     }
 
     // --- Référentiels ----------------------------------------------------------------------
@@ -288,9 +285,9 @@ class RepositoriesTest {
         assertEquals(74, noDirections)
 
         server.enqueue(json(msg!!.readText()))
-        val alerts = AlertRepository(api).fetchActiveAlerts(Instant.parse("2026-12-15T12:00:00Z"))
-        println("DONNEES REELLES : messages actifs=${alerts.size}")
-        assertTrue(alerts.size in 1..77)
+        val alerts = AlertRepository(api).fetchAlerts().alerts
+        println("DONNEES REELLES : lignes (message, ligne)=${alerts.size}, messages=${alerts.map { it.id }.distinct().size}")
+        assertEquals(77, alerts.map { it.id }.distinct().size)
 
         server.enqueue(json(mon!!.readText()))
         val batch = DepartureRepository(api).fetchDepartures("bordeaux:StopPoint:BP:279:LOC")

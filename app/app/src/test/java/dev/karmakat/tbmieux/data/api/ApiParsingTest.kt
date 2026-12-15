@@ -6,6 +6,7 @@ import dev.karmakat.tbmieux.data.api.dto.GeneralMessageResponse
 import dev.karmakat.tbmieux.data.api.dto.LinesDiscoveryResponse
 import dev.karmakat.tbmieux.data.api.dto.StopMonitoringResponse
 import dev.karmakat.tbmieux.data.api.dto.StopPointsDiscoveryResponse
+import dev.karmakat.tbmieux.data.mapper.toAlertBatch
 import dev.karmakat.tbmieux.data.mapper.toDomain
 import dev.karmakat.tbmieux.domain.AlertChannel
 import dev.karmakat.tbmieux.domain.LineDirection
@@ -178,32 +179,33 @@ class ApiParsingTest {
     }
 
     @Test
-    fun `general-message - perturbation avec ligne sans arret`() {
-        val alerts = TbmJson.decodeFromString<GeneralMessageResponse>(TestResources.example("general-message.json")).toDomain()
-        assertEquals(2, alerts.size)
-        val perturbation = alerts.first { it.channel == AlertChannel.Perturbation }
-        assertEquals("bordeaux:InfoMessage:19916:LOC", perturbation.id)
-        assertEquals(1768379954L, perturbation.version)
-        assertEquals(listOf("bordeaux:Line:460:LOC", "bordeaux:Line:07:LOC"), perturbation.lineRefs)
-        assertEquals("Dimanche matin : Marché de Bassens", perturbation.shortText)
-        assertEquals("Le dimanche matin", perturbation.longText)
-        assertEquals(Instant.parse("2026-12-31T22:59:00Z"), perturbation.validUntil)
-        val info = alerts.first { it.channel == AlertChannel.Information }
-        assertEquals(listOf("bordeaux:Line:05:LOC"), info.lineRefs)
+    fun `general-message - un message sur deux lignes donne deux alertes, aucun arret`() {
+        val batch = TbmJson.decodeFromString<GeneralMessageResponse>(TestResources.example("general-message.json")).toAlertBatch()
+        assertEquals(Instant.parse("2026-12-15T12:04:46Z"), batch.responseAt)
+        assertEquals(3, batch.alerts.size)
+        val perturbation = batch.alerts.filter { it.channel == AlertChannel.Perturbation }
+        assertEquals(listOf("bordeaux:Line:460:LOC", "bordeaux:Line:07:LOC"), perturbation.map { it.lineRef })
+        assertEquals(setOf("bordeaux:InfoMessage:19916:LOC"), perturbation.map { it.id }.toSet())
+        assertEquals(1768379954L, perturbation[0].version)
+        assertEquals("Dimanche matin : Marché de Bassens", perturbation[0].shortText)
+        assertEquals("Le dimanche matin", perturbation[0].longText)
+        assertEquals(Instant.parse("2026-12-31T22:59:00Z"), perturbation[0].validUntil)
+        val info = batch.alerts.single { it.channel == AlertChannel.Information }
+        assertEquals("bordeaux:Line:05:LOC", info.lineRef)
         assertTrue(info.longText!!.startsWith("Lors de l'ouverture du Pont du Pertuis"))
     }
 
     @Test
     fun `general-message - sans date de fin ni contenu`() {
-        val json = """{"Siri":{"ServiceDelivery":{"GeneralMessageDelivery":[{"GeneralMessage":[
-          {"InfoMessageIdentifier":{"value":"m1"},"InfoChannelRef":{"value":"Perturbation"}},
+        val json = """{"Siri":{"ServiceDelivery":{"GeneralMessageDelivery":[{"ResponseTimestamp":"2026-12-15T12:00:00Z","GeneralMessage":[
+          {"InfoMessageIdentifier":{"value":"m1"},"InfoChannelRef":{"value":"Perturbation"},"Content":{"LineRef":[{"value":"L1"}]}},
           {"InfoChannelRef":{"value":"Perturbation"}}
         ]}]}}}"""
-        val alerts = TbmJson.decodeFromString<GeneralMessageResponse>(json).toDomain()
+        val alerts = TbmJson.decodeFromString<GeneralMessageResponse>(json).toAlertBatch().alerts
         assertEquals(1, alerts.size)
         assertNull(alerts[0].validUntil)
         assertNull(alerts[0].shortText)
-        assertTrue(alerts[0].lineRefs.isEmpty())
+        assertEquals("L1", alerts[0].lineRef)
         assertEquals("m1", alerts[0].id)
         assertEquals(AlertChannel.Perturbation, alerts[0].channel)
         assertEquals(0L, alerts[0].version)

@@ -51,15 +51,25 @@ data class DepartureBatch(
 
 enum class AlertChannel { Perturbation, Information }
 
+/**
+ * Message du réseau pour **une** ligne (un message qui concerne plusieurs lignes donne plusieurs [Alert] de même [id]).
+ * Les textes sont déjà nettoyés (voir [cleanAlertText]).
+ */
 data class Alert(
     val id: String,
     val version: Long,
     val channel: AlertChannel,
-    val lineRefs: List<String>,
+    val lineRef: String,
     val shortText: String?,
     val longText: String?,
     /** `null` : fin de validité inconnue (champ absent). */
     val validUntil: Instant?,
+)
+
+/** Résultat d'un appel general-message : tous les messages du réseau (un par couple message/ligne) + horodatage de la réponse. */
+data class AlertBatch(
+    val responseAt: Instant,
+    val alerts: List<Alert>,
 )
 
 /** Contenu des référentiels d'arrêts, prêt à être inséré en base. */
