@@ -11,15 +11,15 @@ class AlertTextTest {
     @Test
     fun `texte simple inchange, espaces insecables francais conserves`() {
         assertEquals("Dimanche matin : Marché de Bassens", clean("Dimanche matin : Marché de Bassens"))
-        assertEquals("Pourquoi ? Parce que !", clean("Pourquoi ? Parce que !"))
+        assertEquals("Pourquoi\u00A0? Parce que\u00A0!", clean("Pourquoi\u00A0? Parce que\u00A0!"))
     }
 
     @Test
     fun `null et texte vide ou blanc donnent null`() {
         assertNull(clean(null))
         assertNull(clean(""))
-        assertNull(clean("  \n\t   \n"))
-        assertNull(clean("​\u0000‮"))
+        assertNull(clean("  \n\t \u00A0 \n"))
+        assertNull(clean("\u200B\u0000\u202E"))
     }
 
     @Test
@@ -27,21 +27,21 @@ class AlertTextTest {
         assertEquals("a\nb\n\nc", clean("a\r\nb\r\n\r\n\r\n\r\nc"))
         assertEquals("a\n\nb", clean("a\n\n\n\n\nb"))
         assertEquals("a\nb", clean("a\rb"))
-        assertEquals("a\nb\nc", clean("a b\u0085c"))
+        assertEquals("a\nb\nc", clean("a\u2028b\u0085c"))
         assertEquals("a", clean("\n\n a \n\n"))
     }
 
     @Test
     fun `tabulations et suites d'espaces normalisees, lignes rognees`() {
-        assertEquals("Arrêt Méca reporté\nArrêt Seiglière", clean("\tArrêt   Méca \t reporté  \n\t Arrêt Seiglière  "))
+        assertEquals("Arrêt Méca reporté\nArrêt Seiglière", clean("\tArrêt   Méca \t reporté  \n\t Arrêt Seiglière \u00A0"))
         assertEquals("- Faure - Brunet", clean("-  Faure - Brunet"))
     }
 
     @Test
     fun `caracteres de controle et de format retires, retours a la ligne gardes`() {
         assertEquals("ab\nc", clean("a\u0000b\u0007\nc\u001F"))
-        assertEquals("abc", clean("a​b﻿c")) // zéro-largeur et BOM
-        assertEquals("abc", clean("a‮b⁦c")) // marques bidirectionnelles (usurpation d'affichage)
+        assertEquals("abc", clean("a\u200Bb\uFEFFc")) // zéro-largeur et BOM
+        assertEquals("abc", clean("a\u202Eb\u2066c")) // marques bidirectionnelles (usurpation d'affichage)
         assertEquals("a🚀b", clean("a🚀b")) // emoji (paire de substituts) conservé
         assertEquals("ab", clean("a\uD800b")) // substitut isolé retiré
     }
@@ -67,7 +67,7 @@ class AlertTextTest {
     fun `entites courantes decodees, jamais reinterpretees en balises`() {
         assertEquals("Tom & Jerry \"x\" 'y' <b>", clean("Tom &amp; Jerry &quot;x&quot; &apos;y&apos; &lt;b&gt;"))
         assertEquals("é€", clean("&#233;&#x20AC;"))
-        assertEquals("a b", clean("a&nbsp;b"))
+        assertEquals("a\u00A0b", clean("a&nbsp;b"))
         assertEquals("ab", clean("a&#0;b")) // contrôle décodé puis retiré
         assertEquals("a&inconnu;b", clean("a&inconnu;b"))
     }
@@ -106,5 +106,74 @@ class AlertTextTest {
         assertEquals("0", fallbackLineCode("bordeaux:Line:00:LOC"))
         assertNull(fallbackLineCode("n'importe quoi"))
         assertNull(fallbackLineCode("bordeaux:Line::LOC"))
+    }
+
+    @Test
+    fun `seules les balises HTML connues sont retirees`() {
+        assertEquals("Arret <Quinconces> ferme", clean("Arret <Quinconces> ferme"))
+        assertEquals("si x<y et z>w alors", clean("si x<y et z>w alors"))
+        assertEquals("a <Terminus> b", clean("a <Terminus> b"))
+        assertEquals("a b", clean("a <em>b</em>"))
+        assertEquals("a b", clean("a <span class=\"x\">b</span>"))
+        assertEquals("1\n2 3", clean("<ul><li>1</li></ul> 2 <strong>3</strong>"))
+        assertEquals("<abbr>x</abbr>", clean("<abbr>x</abbr>")) // abbr n'est pas dans la liste
+    }
+
+    @Test
+    fun `entree demesuree - cout borne, 240 Ko de script sans fermeture en moins d'une seconde`() {
+        val hostile = "<script".repeat(240_000 / 7)
+        val start = System.nanoTime()
+        val result = clean(hostile, max = 4_000)
+        val ms = (System.nanoTime() - start) / 1_000_000
+        assertTrue("trop lent : $ms ms", ms < 1_000)
+        assertTrue(result == null || result.length <= 4_000)
+        // Même chose avec des commentaires, des balises ouvertes et des entités.
+        for (unit in listOf("<!--", "<a href=\"", "&#", "<b", "x ")) {
+            val begin = System.nanoTime()
+            clean(unit.repeat(240_000 / unit.length), max = 4_000)
+            assertTrue("$unit : trop lent", (System.nanoTime() - begin) / 1_000_000 < 1_000)
+        }
+    }
+
+    @Test
+    fun `normalisation NFC avant troncature`() {
+        // « e » + accent combinant devient « é » (un seul caractère).
+        assertEquals("caf\u00E9", clean("cafe\u0301"))
+        val cut = clean("e\u0301".repeat(60), max = 10)!!
+        assertEquals(10, cut.length) // 9 « é » composés + « … » : la normalisation précède la mesure
+    }
+
+    @Test
+    fun `la troncature ne coupe pas avant une marque combinante, un ZWJ ni un selecteur de variante`() {
+        // Marque sans forme précomposée : « q » + accent combinant ne doit pas être séparé.
+        val combining = "a".repeat(8) + "q\u0301" + "b".repeat(20)
+        val cutCombining = clean(combining, max = 10)!!
+        assertTrue(cutCombining.endsWith("…"))
+        assertEquals(false, cutCombining.contains('q'))
+        // Séquence emoji avec ZWJ : coupée en entier ou pas du tout.
+        val family = "a".repeat(5) + "\uD83D\uDC68\u200D\uD83D\uDC69\u200D\uD83D\uDC67" + "b".repeat(20)
+        for (max in 6..14) {
+            val cut = clean(family, max)!!
+            assertEquals(false, cut.dropLast(1).endsWith("\u200D"))
+            assertEquals(false, cut.dropLast(1).lastOrNull()?.let { Character.isHighSurrogate(it) })
+        }
+        // Sélecteur de variante.
+        val variation = "a".repeat(8) + "\u2764\uFE0F" + "b".repeat(20)
+        val cutVariation = clean(variation, max = 10)!!
+        assertEquals(false, cutVariation.contains('\u2764'))
+    }
+
+    @Test
+    fun `les caracteres non attribues ne sont plus retires`() {
+        assertEquals("a\u0378b", clean("a\u0378b")) // U+0378 : non attribué en Unicode courant
+    }
+
+    @Test
+    fun `espaces insecables et separateurs de ligne ecrits en sequences d'echappement`() {
+        assertEquals("a\nb", clean("a\u2028b"))
+        assertEquals("a\nb", clean("a\u2029b"))
+        assertEquals("a\u00A0b", clean("a\u00A0b"))
+        assertEquals("a\u202Fb", clean("a\u202Fb"))
+        assertEquals("a", clean("\u00A0\u202Fa\u202F\u00A0"))
     }
 }

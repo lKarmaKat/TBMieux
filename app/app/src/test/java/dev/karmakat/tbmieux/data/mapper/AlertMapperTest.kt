@@ -93,7 +93,7 @@ class AlertMapperTest {
 
     @Test
     fun `texte court ou long vide ou blanc apres nettoyage donne null`() {
-        val alert = batch(response(message(short = "  ​ ", long = "\n\n"))).alerts.single()
+        val alert = batch(response(message(short = "  \u200B ", long = "\n\n"))).alerts.single()
         assertNull(alert.shortText)
         assertNull(alert.longText)
     }
