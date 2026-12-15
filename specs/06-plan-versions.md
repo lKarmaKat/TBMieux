@@ -37,7 +37,7 @@ Chaque tranche est **verticale** : elle livre quelque chose d'utilisable de bout
 ### S7 — Compléments (faite, v0.7.0)
 - E2 par **ligne** (voie 2), réglages (E5), favoris obsolètes, états d'erreur finalisés.
 
-### S8 — Durcissement
+### S8 — Durcissement (faite en grande partie, voir « Constats de S8 »)
 - Accessibilité (TalkBack), contrastes, essais sur le matériel réel, nettoyage, documentation d'installation. Release signée uniquement si publication décidée.
 
 ### S9 — Trajets (après S8)
@@ -134,3 +134,9 @@ Chaque escalade est **signalée explicitement** dans la PR (raison, tâche conce
 - **Favoris par plage horaire** (matin/soir) : voir S9 « Trajets ».
 - **Passage sans heure estimée** : affichage « icône + heure » : icône « pas de suivi » avec l'horaire théorique en petit (remplace le `~HH:mm` actuel) — S8, non fait en S7.
 - Le nom reste TBMieux.
+
+## Constats de S8 (15/12/2026)
+
+- Faits : couleurs des lignes (table unique, **valeurs approximatives à vérifier par KarmaKat** dans `domain/LineColors.kt`), icône « pas de suivi » à la place de `~HH:mm`, actualisation au déverrouillage (récepteur dynamique, ne survit pas à la mort du processus par HyperOS : à valider sur appareil), « Aller / Retour » pour les directions inconnues, seuil de plausibilité du référentiel (50 %), « Données indisponibles » annoncé une fois, test WidgetWiringTest corrigé, passe TalkBack, guide `docs/installation.md`.
+- À faire sur appareil : essais réels (TalkBack, HyperOS, déverrouillage), vérification des teintes et des icônes.
+- Pas fait : release signée (non décidée).
