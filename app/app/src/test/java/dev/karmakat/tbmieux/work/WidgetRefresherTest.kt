@@ -231,4 +231,41 @@ class WidgetRefresherTest {
         assertEquals(AlertRefreshResult.Failed(RefreshFailure.Server), outcome.alerts)
         assertEquals(setOf("S1"), outcome.departures!!.succeeded)
     }
+
+    @Test
+    fun `lecture de la configuration impossible - echec a reessayer, journal sans donnee, widget redessine`() = runBlocking {
+        deps.widgetConfig.allError = IllegalStateException("base corrompue : Manège")
+        val outcome = deps.widgetRefresher.refresh(force = false)
+        assertTrue(outcome.departuresCrashed)
+        assertTrue(outcome.shouldRetry)
+        assertTrue("les messages sont quand même demandés", outcome.alerts != null)
+        assertEquals(1, deps.logs.size)
+        assertFalse("aucune donnée de l'utilisateur dans le journal", deps.logs.single().contains("Manège"))
+        assertEquals("redessin quand même", 1, deps.widgetUpdater.count)
+        assertNull(deps.widgetRefreshState.started)
+    }
+
+    @Test
+    fun `lecture des favoris impossible - meme traitement`() = runBlocking {
+        deps.favoriteRepository.favoritesError = java.io.IOException("disque")
+        val outcome = deps.widgetRefresher.refresh(force = false)
+        assertTrue(outcome.departuresCrashed)
+        assertTrue(outcome.shouldRetry)
+        assertEquals(listOf("Lecture de la configuration des widgets impossible (IOException)"), deps.logs)
+        assertTrue(deps.departureSource.calls.isEmpty())
+    }
+
+    @Test
+    fun `l'annulation pendant la lecture de la configuration n'est pas avalee`() {
+        deps.widgetConfig.allError = kotlinx.coroutines.CancellationException("annulé")
+        var thrown: Throwable? = null
+        try {
+            runBlocking { deps.widgetRefresher.refresh(force = false) }
+        } catch (e: kotlinx.coroutines.CancellationException) {
+            thrown = e
+        }
+        assertTrue(thrown is kotlinx.coroutines.CancellationException)
+        assertEquals("redessin et indicateur traités malgré tout", 1, deps.widgetUpdater.count)
+        assertNull(deps.widgetRefreshState.started)
+    }
 }

@@ -24,6 +24,8 @@ import kotlinx.coroutines.flow.onEach
 class WidgetRedrawObserver(
     private val deps: WidgetDependencies,
     private val debounceMillis: Long = DEBOUNCE_MILLIS,
+    /** Journal (message, exception) ; production : `Log.e`. */
+    private val log: (String, Throwable) -> Unit = { message, error -> Log.e(TAG, message, error) },
 ) {
     fun start(scope: CoroutineScope): Job =
         deps.favoriteRepository.favorites
@@ -36,7 +38,7 @@ class WidgetRedrawObserver(
             .onEach { redrawIfAny() }
             .catch { e ->
                 if (e is CancellationException) throw e
-                Log.e(TAG, "Observation du cache pour le redessin des widgets interrompue", e)
+                log("Observation du cache pour le redessin des widgets interrompue (${e.javaClass.simpleName})", e)
             }
             .launchIn(scope)
 
@@ -47,7 +49,7 @@ class WidgetRedrawObserver(
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
-            Log.e(TAG, "Redessin des widgets impossible", e)
+            log("Redessin des widgets impossible (${e.javaClass.simpleName})", e)
         }
     }
 

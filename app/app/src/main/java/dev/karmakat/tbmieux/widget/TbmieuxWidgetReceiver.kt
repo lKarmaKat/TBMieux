@@ -23,12 +23,16 @@ import kotlinx.coroutines.launch
 class WidgetLifecycle(private val deps: WidgetDependencies) {
     fun onEnabled() = deps.widgetScheduler.ensurePeriodic()
 
-    fun onUpdate() {
+    /** Redessin depuis le cache par [dev.karmakat.tbmieux.work.WidgetRefresher.redraw] (qui programme aussi la prochaine bascule). */
+    suspend fun onUpdate() {
         deps.widgetScheduler.ensurePeriodic()
         deps.widgetScheduler.refreshSoon()
+        deps.widgetRefresher.redraw()
     }
 
     suspend fun onDisabled() {
+        // Un widget a pu être reposé entre l'événement et ce traitement asynchrone : on ne coupe rien alors.
+        if (deps.liveWidgetIds.get().isNotEmpty()) return
         deps.widgetScheduler.cancelAll()
         deps.widgetRefreshState.clear()
     }
@@ -49,7 +53,8 @@ class TbmieuxWidgetReceiver : GlanceAppWidgetReceiver() {
 
     override fun onUpdate(context: Context, appWidgetManager: AppWidgetManager, appWidgetIds: IntArray) {
         super.onUpdate(context, appWidgetManager, appWidgetIds)
-        WidgetLifecycle(context.widgetDependencies()).onUpdate()
+        val lifecycle = WidgetLifecycle(context.widgetDependencies())
+        runAsync { lifecycle.onUpdate() }
     }
 
     override fun onDisabled(context: Context) {

@@ -8,6 +8,8 @@ import androidx.glance.GlanceId
 import androidx.glance.action.ActionParameters
 import androidx.glance.appwidget.action.ActionCallback
 import dev.karmakat.tbmieux.MainActivity
+import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.withContext
 
 /** Intents émis par le widget (corps, configuration) et leur lecture côté application. */
 object WidgetIntents {
@@ -65,10 +67,17 @@ object WidgetActions {
         try {
             deps.widgetScheduler.refreshNow()
         } catch (e: Exception) {
-            deps.widgetRefreshState.clear()
+            // Même annulé, l'indicateur doit être effacé (sinon il tourne jusqu'à 60 s) : écriture non annulable, puis on relance.
+            withContext(NonCancellable) {
+                try {
+                    deps.widgetRefreshState.clear()
+                } catch (_: Exception) {
+                    // Le délai de 60 s de l'indicateur rattrape un échec d'écriture.
+                }
+            }
             throw e
         }
-        deps.widgetUpdater.updateAll()
+        deps.widgetRefresher.redraw()
     }
 }
 

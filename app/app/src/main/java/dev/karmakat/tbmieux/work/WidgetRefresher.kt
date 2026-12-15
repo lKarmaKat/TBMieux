@@ -1,5 +1,6 @@
 package dev.karmakat.tbmieux.work
 
+import android.util.Log
 import dev.karmakat.tbmieux.domain.AlertRefreshResult
 import dev.karmakat.tbmieux.domain.RefreshFailure
 import dev.karmakat.tbmieux.domain.RefreshResult
@@ -39,7 +40,11 @@ data class WidgetRefreshOutcome(
  * Plafond de fréquence : `force` (bouton) lève la limite de 15 s par arrêt, mais deux actualisations forcées sont
  * séparées d'au moins [FORCE_FLOOR] (au-delà, la demande retombe sur les plafonds habituels).
  */
-class WidgetRefresher(private val deps: WidgetDependencies) {
+class WidgetRefresher(
+    private val deps: WidgetDependencies,
+    /** Journal (message, exception) ; production : `Log.e`. Jamais de donnée de l'utilisateur dans le message. */
+    private val log: (String, Throwable) -> Unit = { message, error -> Log.e(TAG, message, error) },
+) {
 
     @Volatile
     private var lastForcedAt: Instant? = null
@@ -56,15 +61,24 @@ class WidgetRefresher(private val deps: WidgetDependencies) {
             }
             quietly { deps.widgetConfig.purgeOrphans(live) }
 
-            val configured = deps.widgetConfig.all().filterKeys { it in live }.values.flatten().toSet()
-            val stops = if (configured.isEmpty()) {
+            var crashed = false
+            // Lecture du stockage (configuration, favoris) : une panne est un échec des passages (nouvel essai), pas un plantage.
+            val stops = try {
+                val configured = deps.widgetConfig.all().filterKeys { it in live }.values.flatten().toSet()
+                if (configured.isEmpty()) {
+                    emptySet()
+                } else {
+                    deps.favoriteRepository.favorites.first().filter { it.id in configured }.map { it.stopPointRef }.toSet()
+                }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                crashed = true
+                log("Lecture de la configuration des widgets impossible (${e.javaClass.simpleName})", e)
                 emptySet()
-            } else {
-                deps.favoriteRepository.favorites.first().filter { it.id in configured }.map { it.stopPointRef }.toSet()
             }
 
             var departures: RefreshResult? = null
-            var crashed = false
             if (stops.isNotEmpty()) {
                 try {
                     departures = deps.refreshDepartures(only = stops, force = effectiveForce)
@@ -121,6 +135,8 @@ class WidgetRefresher(private val deps: WidgetDependencies) {
     }
 
     companion object {
+        private const val TAG = "WidgetRefresher"
+
         /** Deux actualisations forcées (bouton) sont séparées d'au moins 10 s. */
         val FORCE_FLOOR: Duration = Duration.ofSeconds(10)
     }

@@ -19,8 +19,12 @@ class FakeFavoriteRepository : FavoriteRepository {
     private var nextId = 1L
     val current: List<Favorite> get() = state.value
     var addError: Exception? = null
+    var favoritesError: Exception? = null
 
-    override val favorites: Flow<List<Favorite>> = state.map { it.sortedBy { f -> f.position } }
+    override val favorites: Flow<List<Favorite>> = state.map {
+        favoritesError?.let { e -> throw e }
+        it.sortedBy { f -> f.position }
+    }
 
     override suspend fun add(newFavorite: NewFavorite): AddFavoriteResult {
         addError?.let { throw it }

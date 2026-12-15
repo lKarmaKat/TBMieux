@@ -28,6 +28,7 @@ class FakeWidgetConfigRepository(private val existingFavorites: () -> Set<Long> 
     private val state = MutableStateFlow<Map<Int, List<Long>>>(emptyMap())
     val current: Map<Int, List<Long>> get() = state.value
     var setError: Exception? = null
+    var allError: Exception? = null
     val purges = mutableListOf<Collection<Int>>()
 
     /** Pose directement une configuration (sans contrôle d'existence des favoris). */
@@ -55,7 +56,10 @@ class FakeWidgetConfigRepository(private val existingFavorites: () -> Set<Long> 
 
     override fun observeConfiguredWidgetIds(): Flow<List<Int>> = state.map { m -> m.filterValues { it.isNotEmpty() }.keys.sorted() }
 
-    override suspend fun all(): Map<Int, List<Long>> = state.value
+    override suspend fun all(): Map<Int, List<Long>> {
+        allError?.let { throw it }
+        return state.value
+    }
 
     override suspend fun purgeOrphans(liveWidgetIds: Collection<Int>): Int {
         purges += liveWidgetIds
@@ -137,7 +141,9 @@ class TestWidgetDependencies(
     override val liveWidgetIds = LiveWidgetIds { live }
     override val refreshDepartures: RefreshDepartures = RefreshDepartures(departureSource, departureCache, favoriteRepository, clock)
     override val refreshAlerts: RefreshAlerts = RefreshAlerts(alertSource, alertCache, clock)
-    override val widgetRefresher: WidgetRefresher = WidgetRefresher(this)
+    /** Messages de journal du rafraîchisseur (jamais `Log` : absent des tests JVM purs). */
+    val logs = mutableListOf<String>()
+    override val widgetRefresher: WidgetRefresher = WidgetRefresher(this, log = { message, _ -> logs += message })
     val scheduler: RecordingWidgetScheduler get() = widgetScheduler as RecordingWidgetScheduler
 }
 

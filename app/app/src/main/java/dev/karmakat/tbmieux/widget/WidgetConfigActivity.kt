@@ -76,7 +76,7 @@ class WidgetConfigActivity : ComponentActivity() {
                     widgetConfig = deps.widgetConfig,
                     preselectedFavoriteId = preselected,
                     afterSave = {
-                        deps.widgetUpdater.updateAll()
+                        deps.widgetRefresher.redraw()
                         deps.widgetScheduler.ensurePeriodic()
                         deps.widgetScheduler.refreshSoon()
                     },

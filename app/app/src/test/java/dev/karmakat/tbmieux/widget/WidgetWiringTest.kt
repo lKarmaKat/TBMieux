@@ -19,6 +19,7 @@ import dev.karmakat.tbmieux.testutil.awaitUntil
 import dev.karmakat.tbmieux.ui.navigation.AppTarget
 import dev.karmakat.tbmieux.work.WidgetScheduler
 import java.time.Duration
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -172,11 +173,49 @@ class WidgetWiringTest {
         receiver.onEnabled(context)
         scheduler.refreshSoon()
         deps.widgetRefreshState.started = clock.instant()
+        deps.live = emptySet()
         receiver.onDisabled(context)
         runBlocking { TbmieuxWidgetReceiver.lastJob!!.join() }
         assertEquals(0, workActive(WidgetScheduler.PERIODIC_NAME))
         assertEquals(0, workActive(WidgetScheduler.AUTO_NAME))
         assertNull(deps.widgetRefreshState.started)
+    }
+
+    @Test
+    fun `onDisabled alors qu'un widget a ete repose entre-temps - rien n'est annule`() {
+        val receiver = TbmieuxWidgetReceiver()
+        receiver.onEnabled(context)
+        deps.widgetRefreshState.started = clock.instant()
+        deps.live = setOf(5) // reposé avant le traitement asynchrone
+        receiver.onDisabled(context)
+        runBlocking { TbmieuxWidgetReceiver.lastJob!!.join() }
+        assertEquals(1, workActive(WidgetScheduler.PERIODIC_NAME))
+        assertEquals(clock.instant(), deps.widgetRefreshState.started)
+    }
+
+    @Test
+    fun `annulation pendant le lancement du bouton - l'indicateur est quand meme efface et l'annulation relancee`() = runBlocking {
+        val cancelling = object : dev.karmakat.tbmieux.work.WidgetWorkScheduler by dev.karmakat.tbmieux.testutil.RecordingWidgetScheduler() {
+            lateinit var job: kotlinx.coroutines.Job
+            override fun refreshNow() {
+                job.cancel()
+                throw kotlinx.coroutines.CancellationException("annulé")
+            }
+        }
+        val local = TestWidgetDependencies(clock = clock, widgetScheduler = cancelling)
+        var thrown: Throwable? = null
+        val job = kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.Dispatchers.Default).launch {
+            try {
+                WidgetActions.requestRefresh(local)
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                thrown = e
+                throw e
+            }
+        }
+        cancelling.job = job
+        job.join()
+        assertTrue("l'annulation n'est pas avalée", thrown is kotlinx.coroutines.CancellationException)
+        assertNull("indicateur effacé malgré l'annulation", local.widgetRefreshState.started)
     }
 
     @Test
@@ -191,9 +230,12 @@ class WidgetWiringTest {
     fun `onUpdate - periodique assuree et actualisation automatique demandee`() {
         val receiver = TbmieuxWidgetReceiver()
         receiver.onUpdate(context, AppWidgetManager.getInstance(context), intArrayOf(1))
+        runBlocking { TbmieuxWidgetReceiver.lastJob!!.join() }
         assertEquals(1, workActive(WidgetScheduler.PERIODIC_NAME))
         assertEquals("actualisation en attente du réseau", 1, workActive(WidgetScheduler.AUTO_NAME))
+        assertTrue("redessin depuis le cache par redraw()", deps.widgetUpdater.count >= 1)
         receiver.onUpdate(context, AppWidgetManager.getInstance(context), intArrayOf(1))
+        runBlocking { TbmieuxWidgetReceiver.lastJob!!.join() }
         assertEquals("jamais empilées", 1, workActive(WidgetScheduler.AUTO_NAME))
         assertEquals(1, workActive(WidgetScheduler.PERIODIC_NAME))
     }
