@@ -1,0 +1,146 @@
+package dev.karmakat.tbmieux.data.db
+
+import androidx.room.Dao
+import androidx.room.Insert
+import androidx.room.Query
+import androidx.room.Transaction
+import dev.karmakat.tbmieux.domain.normalizeForSearch
+import kotlinx.coroutines.flow.Flow
+
+@Dao
+abstract class ReferentielDao {
+
+    // --- Écriture -----------------------------------------------------------------------
+
+    @Insert
+    protected abstract suspend fun insertLines(lines: List<LineEntity>)
+
+    @Insert
+    protected abstract suspend fun insertDirections(directions: List<LineDirectionEntity>)
+
+    @Insert
+    protected abstract suspend fun insertAreas(areas: List<StopAreaEntity>)
+
+    @Insert
+    protected abstract suspend fun insertStopPoints(stopPoints: List<StopPointEntity>)
+
+    @Insert
+    protected abstract suspend fun insertStopPointLines(links: List<StopPointLineEntity>)
+
+    @Query("DELETE FROM line")
+    protected abstract suspend fun deleteLines()
+
+    @Query("DELETE FROM line_direction")
+    protected abstract suspend fun deleteDirections()
+
+    @Query("DELETE FROM stop_area")
+    protected abstract suspend fun deleteAreas()
+
+    @Query("DELETE FROM stop_point")
+    protected abstract suspend fun deleteStopPoints()
+
+    @Query("DELETE FROM stop_point_line")
+    protected abstract suspend fun deleteStopPointLines()
+
+    /**
+     * Remplace l'ensemble des référentiels dans une seule transaction : en cas d'erreur,
+     * l'ancien contenu reste intact ; les lecteurs ne voient jamais un état intermédiaire.
+     */
+    @Transaction
+    open suspend fun replaceAll(
+        lines: List<LineEntity>,
+        directions: List<LineDirectionEntity>,
+        areas: List<StopAreaEntity>,
+        stopPoints: List<StopPointEntity>,
+        stopPointLines: List<StopPointLineEntity>,
+    ) {
+        deleteStopPointLines()
+        deleteStopPoints()
+        deleteAreas()
+        deleteDirections()
+        deleteLines()
+        insertLines(lines)
+        insertDirections(directions)
+        insertAreas(areas)
+        insertStopPoints(stopPoints)
+        insertStopPointLines(stopPointLines)
+    }
+
+    // --- Comptages ----------------------------------------------------------------------
+
+    @Query("SELECT COUNT(*) FROM line")
+    abstract fun observeLineCount(): Flow<Int>
+
+    @Query("SELECT COUNT(*) FROM stop_point")
+    abstract fun observeStopPointCount(): Flow<Int>
+
+    @Query("SELECT COUNT(*) FROM stop_area")
+    abstract suspend fun countAreas(): Int
+
+    @Query("SELECT COUNT(*) FROM line")
+    abstract suspend fun countLines(): Int
+
+    @Query("SELECT COUNT(*) FROM stop_point")
+    abstract suspend fun countStopPoints(): Int
+
+    // --- Lecture ------------------------------------------------------------------------
+
+    @Query(
+        """
+        SELECT * FROM stop_area
+        WHERE normalizedName LIKE :containsPattern ESCAPE '\'
+        ORDER BY CASE WHEN normalizedName LIKE :prefixPattern ESCAPE '\' THEN 0 ELSE 1 END,
+                 normalizedName, areaRef
+        LIMIT :limit
+        """,
+    )
+    protected abstract suspend fun searchAreasByPatterns(
+        containsPattern: String,
+        prefixPattern: String,
+        limit: Int,
+    ): List<StopAreaEntity>
+
+    /**
+     * Zones dont le nom contient [query] (insensible à la casse et aux accents) ;
+     * les noms qui commencent par [query] sont classés en premier.
+     */
+    open suspend fun searchAreas(query: String, limit: Int = 50): List<StopAreaEntity> {
+        val normalized = normalizeForSearch(query)
+        if (normalized.isEmpty()) return emptyList()
+        val escaped = normalized.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
+        return searchAreasByPatterns("%$escaped%", "$escaped%", limit)
+    }
+
+    @Query("SELECT * FROM stop_area WHERE areaRef = :areaRef")
+    abstract suspend fun getArea(areaRef: String): StopAreaEntity?
+
+    @Transaction
+    @Query("SELECT * FROM stop_point WHERE areaRef = :areaRef ORDER BY stopPointRef")
+    abstract suspend fun stopPointsOfArea(areaRef: String): List<StopPointWithLines>
+
+    @Transaction
+    @Query("SELECT * FROM stop_point WHERE stopPointRef = :stopPointRef")
+    abstract suspend fun getStopPoint(stopPointRef: String): StopPointWithLines?
+
+    /** Lignes desservant au moins un arrêt de la zone. */
+    @Query(
+        """
+        SELECT DISTINCT l.* FROM line l
+        JOIN stop_point_line spl ON spl.lineRef = l.lineRef
+        JOIN stop_point sp ON sp.stopPointRef = spl.stopPointRef
+        WHERE sp.areaRef = :areaRef
+        ORDER BY l.code, l.lineRef
+        """,
+    )
+    abstract suspend fun linesOfArea(areaRef: String): List<LineEntity>
+
+    @Query("SELECT * FROM line ORDER BY code, lineRef")
+    abstract suspend fun allLines(): List<LineEntity>
+
+    @Transaction
+    @Query("SELECT * FROM line WHERE lineRef = :lineRef")
+    abstract suspend fun getLineWithDirections(lineRef: String): LineWithDirections?
+
+    @Query("SELECT * FROM line_direction WHERE lineRef = :lineRef ORDER BY directionRef")
+    abstract suspend fun directionsOfLine(lineRef: String): List<LineDirectionEntity>
+}
