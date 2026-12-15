@@ -16,6 +16,7 @@ import dev.karmakat.tbmieux.domain.Trip
 import dev.karmakat.tbmieux.domain.TripError
 import dev.karmakat.tbmieux.domain.TripRepository
 import dev.karmakat.tbmieux.domain.WALK_MARGIN_CHOICES
+import dev.karmakat.tbmieux.domain.normalizeForSearch
 import dev.karmakat.tbmieux.domain.validateTrip
 import java.time.DayOfWeek
 import java.time.LocalTime
@@ -222,8 +223,21 @@ class TripEditViewModel(
                 _state.update { state -> state.copy(form = state.form?.takeIf { it.line == line }?.copy(stopsFailed = true)) }
                 return@launch
             }
-            _state.update { state -> state.copy(form = state.form?.takeIf { it.line == line }?.copy(stops = stops)) }
+            _state.update { state ->
+                state.copy(form = state.form?.takeIf { it.line == line }?.let { it.copy(stops = stops, board = reconcileBoard(it.board, stops)) })
+            }
         }
+    }
+
+    /**
+     * La montée présélectionnée (descente de l'étape précédente) vient peut-être d'une autre ligne : on la rapproche des arrêts de la
+     * nouvelle ligne par référence, sinon par nom d'arrêt (s'il est unique sur la ligne), sinon on la vide.
+     */
+    private fun reconcileBoard(board: LineStop?, stops: List<LineStop>): LineStop? {
+        if (board == null) return null
+        stops.firstOrNull { it.stopPointRef == board.stopPointRef }?.let { return it }
+        val name = normalizeForSearch(board.name)
+        return stops.filter { normalizeForSearch(it.name) == name }.singleOrNull()
     }
 
     fun retryStops() {
@@ -259,6 +273,14 @@ class TripEditViewModel(
         val board = form.board
         val alight = form.alight
         if (line == null || direction == null || board == null || alight == null) {
+            _state.update { it.copy(form = form.copy(error = StepFormError.Incomplete)) }
+            return
+        }
+        // Montée et descente doivent appartenir à la ligne choisie (arrêts chargés), sinon l'étape serait incohérente.
+        val stops = form.stops
+        if (stops == null || stops.none { it.stopPointRef == board.stopPointRef } || stops.none { it.stopPointRef == alight.stopPointRef } ||
+            form.directions.none { it.directionRef == direction.directionRef }
+        ) {
             _state.update { it.copy(form = form.copy(error = StepFormError.Incomplete)) }
             return
         }

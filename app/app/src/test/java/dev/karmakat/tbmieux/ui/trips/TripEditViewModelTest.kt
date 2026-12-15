@@ -92,6 +92,49 @@ class TripEditViewModelTest {
     }
 
     @Test
+    fun `la montee preselectionnee est rapprochee des arrets de la nouvelle ligne par reference ou par nom, sinon videe`() = runTest {
+        // L2 desservie par Gambetta et Manège (mêmes références) ; L3 par des arrêts homonymes d'autres références.
+        catalog.lineSummaries = listOf(l1, l2, LineSummary("L3", "3"))
+        catalog.lineStops = catalog.lineStops + mapOf("L3" to listOf(LineStop("X9", "QUINCONCES"), LineStop("X8", "Autre")))
+        val vm = vm()
+        fill(vm, 0, l1, manege, quinconces)
+        // Même nom sur L3 (références différentes) : rapprochée par nom.
+        vm.openStepForm(0)
+        testScheduler.advanceUntilIdle()
+        vm.selectLine(LineSummary("L3", "3"))
+        testScheduler.advanceUntilIdle()
+        assertEquals(LineStop("X9", "QUINCONCES"), vm.state.value.form!!.board)
+        // Absente de L2 : vidée une fois les arrêts chargés.
+        vm.selectLine(l2)
+        testScheduler.advanceUntilIdle()
+        assertNull(vm.state.value.form!!.board)
+    }
+
+    @Test
+    fun `une etape dont la montee herite d'une autre ligne est refusee tant qu'on n'a pas choisi une montee de la ligne`() = runTest {
+        catalog.directions = catalog.directions + mapOf("L2" to listOf(LineDirection("L2", "0", "PESSAC")))
+        val vm = vm()
+        fill(vm, 0, l1, manege, quinconces)
+        vm.openStepForm(0)
+        testScheduler.advanceUntilIdle()
+        vm.selectLine(l2)
+        // Arrêts pas encore chargés : rien ne se valide.
+        vm.confirmStep()
+        assertEquals(StepFormError.Incomplete, vm.state.value.form?.error)
+        testScheduler.advanceUntilIdle()
+        vm.selectDirection(vm.state.value.form!!.directions.first())
+        vm.selectAlight(gambetta)
+        vm.confirmStep()
+        // Montée vidée (Quinconces n'est pas sur L2) : formulaire incomplet, aucune étape ajoutée.
+        assertEquals(StepFormError.Incomplete, vm.state.value.form?.error)
+        assertEquals(1, vm.state.value.itineraries[0].size)
+        vm.selectBoard(manege)
+        vm.confirmStep()
+        assertEquals(2, vm.state.value.itineraries[0].size)
+        assertEquals("L2", vm.state.value.itineraries[0][1].lineRef)
+    }
+
+    @Test
     fun `une etape incomplete ou a montee egale descente est refusee`() = runTest {
         val vm = vm()
         vm.openStepForm(0)
