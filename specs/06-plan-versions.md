@@ -88,3 +88,13 @@ Chaque escalade est **signalée explicitement** dans la PR (raison, tâche conce
 - Les agents travaillent sur des tâches **petites** ; une tâche trop grosse est redécoupée avant d'être implémentée.
 - La CI et les tests sur données réelles (`specs/exemples/`) servent de preuves ; on évite les longues explications en langage naturel.
 - Pas de requêtes répétées à l'API réelle depuis les sessions : les tests s'appuient sur les échantillons.
+
+## Constats de S5 (15/12/2026)
+
+- `widgetFeatures="reconfigurable"` seul, sans `configuration_optional` (sinon Android 12+ saute l'écran de configuration à la pose).
+- `WidgetRedrawWorker` pour les bascules à 5 et 15 min ; `nextTimeTransition` couvre Data, NoDeparture et l'heure du prochain passage affiché.
+- `WidgetRedrawObserver` (debounce 400 ms) redessine le widget quand les favoris ou les passages changent.
+- Récepteur `exported=false` ; `WidgetConfigActivity` exportée mais refuse un identifiant de widget inconnu.
+- Configuration en choix unique (multi-sélection en S6) ; retour automatique à la configuration après « Ajouter un favori ».
+- Bandeau Xiaomi dans E1 seulement ; E5 (S7) devra l'héberger et permettre de le révoquer. État « Données indisponibles » à faire en S7.
+- Dette : les tests `MainActivity` utilisent le vrai conteneur et tentent des appels réseau vers l'API TBM (refusés) : à rendre hermétiques.
