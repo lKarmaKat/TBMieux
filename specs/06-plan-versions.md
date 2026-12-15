@@ -34,11 +34,19 @@ Chaque tranche est **verticale** : elle livre quelque chose d'utilisable de bout
 - Tailles réactives, plusieurs favoris par widget, bascule minutes → heures après 5 min, grisage après 15 min, indicateur de perturbation, bouton « Ajouter un widget » depuis l'application.
 - **Accepté si** : mêmes favoris, deux widgets de tailles différentes cohabitent avec des listes différentes ; aucun compte à rebours périmé n'est affiché.
 
-### S7 — Compléments
+### S7 — Compléments (faite, v0.7.0)
 - E2 par **ligne** (voie 2), réglages (E5), favoris obsolètes, états d'erreur finalisés.
 
 ### S8 — Durcissement
 - Accessibilité (TalkBack), contrastes, essais sur le matériel réel, nettoyage, documentation d'installation. Release signée uniquement si publication décidée.
+
+### S9 — Trajets (après S8)
+Design validé par KarmaKat (maquette : onglet « Fusion » de https://claude.ai/artifact/UxiXq7oMaaLJwJvyiYfDXT ; les pistes 1 et 2 seules sont abandonnées).
+- Un **trajet** (ex. « Aller travail », « Retour maison », nom modifiable) contient plusieurs **itinéraires**, chacun fait d'**étapes** (arrêt + ligne + sens).
+- Le widget affiche, pour chaque itinéraire, les minutes d'attente et l'heure d'arrivée ; le plus avantageux (arrivée la plus tôt) est mis en avant.
+- Chaque trajet a ses **jours** et son **début/fin de priorité**, réglés séparément ; hors plage, il descend en bas du widget en plus petit (option pour le cacher). Raccourcis **Matin / Soir** qui préremplissent une plage.
+- Heure d'arrivée : `stop-monitoring` pour les minutes, puis `estimated-timetable` (ligne et sens obligatoires, ~120 Ko, chargé à la demande). La course se retrouve en ajoutant le suffixe `:LOC` à `DatedVehicleJourneyRef` (testé sur la ligne 1 à Manège).
+- À vérifier : heures prévues avant l'horaire théorique de 16 min aux premiers arrêts.
 
 ### v2 — Carte
 - Choix d'un arrêt sur une carte (fond de carte tiers, coordonnées déjà présentes dans `stoppoints-discovery`). Décisions à prendre à ce moment : fournisseur de tuiles, quotas, clé éventuelle (voir 07).
@@ -107,3 +115,22 @@ Chaque escalade est **signalée explicitement** dans la PR (raison, tâche conce
 - Tests hermétiques (client OkHttp local qui échoue, `HermeticApplication`).
 - Correctif de pose : redessins différés (500 ms, 2 s) après la fin de la configuration, car le widget restait sur « Aucun favori » à la première validation. Cause supposée, à confirmer sur appareil.
 - À faire en S7 : état « Données indisponibles », bandeau Xiaomi révocable (E5), favoris obsolètes, ajout par ligne.
+
+## Constats de S7 (15/12/2026) — v0.7.0
+
+- Favoris obsolètes : marquage dans la transaction `ReferentielDao.replaceAll` (arrêt ou ligne disparu, ou couple arrêt/ligne absent de `stop_point_line`), levé si ça revient ; référentiel vide ou mise à jour invalide ne marque rien ; aucune requête réseau pour un favori obsolète ; suppression proposée, jamais silencieuse. Pas de migration Room (colonne `obsolete` existante, version 5).
+- E2 « Par ligne » : le référentiel ne donne ni le sens ni le rang des arrêts d'une ligne : liste **alphabétique des deux sens mélangés**, homonymes numérotés ; le sens est confirmé à la validation. Écart avec « arrêts dans ce sens ». Pas d'aperçu des passages avant validation (aussi absent de la voie par arrêt). 74 lignes sur 202 n'ont aucune destination connue : libellé « Sens 0/1 » (écart avec « jamais 0/1 seuls », à trancher).
+- E5 : engrenage dans E1 ; MAJ du référentiel, section batterie Xiaomi avec révocation du masquage du bandeau, À propos (licence non nommée car encore à valider, cf. 07). Fréquence des widgets : information seulement.
+- « Données indisponibles » : E1, E3, E4 et widgets (drapeau global d'échec complet de la dernière actualisation des widgets : imprécis, un favori sans cache peut l'afficher à tort ; un échec partiel n'est pas signalé). Dans E1, le message apparaît en en-tête et sur chaque ligne (redondant pour TalkBack, à revoir en S8).
+- Une réponse de référentiel tronquée mais non vide serait acceptée : seuil de plausibilité à ajouter en S8.
+- Tests : 659, 0 échec, 3 ignorés ; `NoRealNetworkGuardTest` garantit l'hermétisme. `WidgetWiringTest` « annulation pendant le lancement du bouton » intermittent (course dans le test). Le clic tactile réel sur le sélecteur « Par arrêt / Par ligne » n'est pas confirmé sous Robolectric : à vérifier sur appareil.
+- Environnement : noms de tests avec accent ou « ; » font planter le compilateur Kotlin ; sous Robolectric (320 px) utiliser `assertExists`. Le premier lancement des tests télécharge les JAR Robolectric (Maven Central, 429 possibles).
+
+## Décisions de KarmaKat du 15/12/2026 (à implémenter plus tard)
+
+- **Couleurs** : garder les couleurs officielles des lignes TBM (bus et tram), adaptées aux thèmes clair et sombre (contraste) — S8.
+- **Pas de notifications** de perturbation.
+- **Rafraîchissement au déverrouillage** du téléphone : oui (à valider sur HyperOS).
+- **Favoris par plage horaire** (matin/soir) : voir S9 « Trajets ».
+- **Passage sans heure estimée** : affichage « icône + heure » : icône « pas de suivi » avec l'horaire théorique en petit (remplace le `~HH:mm` actuel) — S8, non fait en S7.
+- Le nom reste TBMieux.
