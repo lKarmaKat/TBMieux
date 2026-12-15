@@ -309,6 +309,8 @@ private fun FavoritesList(
                     departures = state.departuresOf(favorite),
                     alertLevel = state.alertLevelOf(favorite),
                     unavailable = state.isUnavailable(favorite),
+                    // L'en-tête « Données indisponibles » (région vive) l'annonce déjà : pas de répétition ligne par ligne.
+                    announceUnavailable = !(state.unavailable && state.problem != null),
                     formatter = formatter,
                     onOpen = { onOpen(favorite.id) },
                     isFirst = favorite.id == items.first().id,
@@ -333,6 +335,8 @@ internal fun FavoriteRow(
     alertLevel: AlertLevel,
     /** Aucune donnée et la dernière actualisation a échoué : « Données indisponibles » au lieu de « Passages non chargés ». */
     unavailable: Boolean = false,
+    /** Faux quand l'en-tête « Données indisponibles » est affiché : il est annoncé une seule fois (en-tête OU lignes). */
+    announceUnavailable: Boolean = true,
     formatter: DepartureTextFormatter,
     onOpen: () -> Unit,
     isFirst: Boolean,
@@ -352,7 +356,7 @@ internal fun FavoriteRow(
             }
         },
     )
-    val description = formatter.favoriteDescription(favorite, departures, alertLevel, unavailable)
+    val description = formatter.favoriteDescription(favorite, departures, alertLevel, unavailable, announceUnavailable)
     val openLabel = stringResource(R.string.favorites_item_open)
     val moveUp = stringResource(R.string.favorites_move_up)
     val moveDown = stringResource(R.string.favorites_move_down)

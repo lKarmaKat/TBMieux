@@ -6,6 +6,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertCountEquals
+import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.junit4.createComposeRule
@@ -133,6 +134,18 @@ class DegradedStatesUiTest {
         assertEquals(
             "Ligne 1, Manège, direction Artigues Blancherie, données indisponibles",
             formatter.favoriteDescription(favorite, FavoriteDepartures.NoData, unavailable = true),
+        )
+    }
+
+    @Test
+    fun `E1 - Donnees indisponibles annonce une seule fois a TalkBack (en-tete, pas les lignes)`() {
+        showHome(FavoritesUiState(favorites = listOf(favorite, obsolete.copy(id = 2, obsolete = false)), problem = network))
+        compose.onNode(hasTestTag("unavailable")).assertExists()
+        // Aucune ligne ne répète la phrase : l'en-tête (région vive) la porte.
+        compose.onAllNodes(hasContentDescription("données indisponibles", substring = true, ignoreCase = true)).assertCountEquals(0)
+        assertEquals(
+            "Ligne 1, Manège, direction Artigues Blancherie",
+            formatter.favoriteDescription(favorite, FavoriteDepartures.NoData, unavailable = true, announceUnavailable = false),
         )
     }
 

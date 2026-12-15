@@ -127,6 +127,8 @@ class DepartureTextFormatter(private val resources: Resources) {
         departures: FavoriteDepartures,
         alertLevel: AlertLevel = AlertLevel.None,
         unavailable: Boolean = false,
+        /** Faux quand un en-tête « Données indisponibles » (région vive) est affiché : TalkBack ne doit pas le répéter sur chaque ligne. */
+        announceUnavailable: Boolean = true,
     ): String {
         val parts = mutableListOf(
             resources.getString(R.string.favorites_item_description, favorite.lineCode, favorite.stopName, favorite.directionLabel),
@@ -137,12 +139,13 @@ class DepartureTextFormatter(private val resources: Resources) {
         }
         alertFormatter.levelSpoken(alertLevel)?.let { parts += it }
         if (departures.departures.isEmpty()) {
-            parts += when {
-                !departures.hasData && unavailable -> resources.getString(R.string.spoken_unavailable)
+            val empty: String? = when {
+                !departures.hasData && unavailable -> if (announceUnavailable) resources.getString(R.string.spoken_unavailable) else null
                 !departures.hasData -> resources.getString(R.string.spoken_no_data)
                 departures.emptyReason == EmptyReason.OutOfDate -> resources.getString(R.string.spoken_out_of_date)
                 else -> resources.getString(R.string.spoken_none)
             }
+            if (empty != null) parts += empty
         } else {
             departures.departures.forEachIndexed { index, departure ->
                 val text = spoken(departure, first = index == 0)
