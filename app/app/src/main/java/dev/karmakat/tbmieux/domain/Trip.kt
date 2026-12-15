@@ -12,6 +12,12 @@ const val DEFAULT_WALK_MARGIN_MINUTES = 2
 const val MAX_ITINERARIES = 3
 
 /**
+ * Fin de plage « 24:00 » (minuit, fin de la journée) : `LocalTime` ne sait pas représenter 24:00, on utilise [LocalTime.MAX].
+ * Stockée comme 1440 minutes ; une plage qui s'y termine couvre donc toute la dernière minute (23:59:59 comprise).
+ */
+val END_OF_DAY: LocalTime = LocalTime.MAX
+
+/**
  * Étape : une ligne, un arrêt de montée, un sens, un arrêt de descente. Les libellés (code de ligne, noms d'arrêts, sens) sont
  * mis en cache à la création, comme pour les favoris.
  *
@@ -35,8 +41,8 @@ data class Itinerary(val steps: List<Step>) {
 }
 
 /**
- * Plage d'activation : jours de la semaine et heures de début (incluse) et de fin (exclue), fuseau Europe/Paris.
- * Une plage qui passe minuit n'est pas gérée : [isValid] exige `start < end` (à découper en deux trajets).
+ * Plage d'activation : jours de la semaine et heures de début (incluse) et de fin (exclue), fuseau Europe/Paris ; une fin à
+ * [END_OF_DAY] (24:00) couvre le reste de la journée. Une plage qui passe minuit n'est pas gérée : [isValid] exige `start < end` (à découper en deux trajets).
  */
 data class ActivationRange(val days: Set<DayOfWeek>, val start: LocalTime, val end: LocalTime) {
     val error: RangeError?
@@ -59,8 +65,8 @@ data class ActivationRange(val days: Set<DayOfWeek>, val start: LocalTime, val e
 
         fun evening(days: Set<DayOfWeek> = emptySet()) = ActivationRange(days.ifEmpty { WEEK_DAYS }, LocalTime.of(16, 30), LocalTime.of(20, 0))
 
-        /** « Toute la journée » : 00:00 à 23:59 (la fin est exclue, la dernière minute n'est donc pas couverte). */
-        fun allDay(days: Set<DayOfWeek> = emptySet()) = ActivationRange(days.ifEmpty { ALL_DAYS }, LocalTime.MIN, LocalTime.of(23, 59))
+        /** « Toute la journée » : 00:00 à 24:00 ([END_OF_DAY]), sans trou à 23:59. */
+        fun allDay(days: Set<DayOfWeek> = emptySet()) = ActivationRange(days.ifEmpty { ALL_DAYS }, LocalTime.MIN, END_OF_DAY)
     }
 }
 
@@ -114,14 +120,15 @@ fun Trip.normalized(): Trip = copy(
 
 /**
  * Un trajet est actif si le jour et l'heure de [now] (fuseau Europe/Paris) tombent dans sa plage ; sans plage, il l'est toujours.
- * Début inclus, fin exclue. L'ordre des trajets n'en dépend jamais.
+ * Début inclus, fin exclue (sauf une fin à 24:00, qui couvre la journée jusqu'à son terme). L'ordre des trajets n'en dépend jamais.
  */
 fun isActive(trip: Trip, now: Instant): Boolean {
     val range = trip.range ?: return true
     val local = now.atZone(ParisZone)
+    val time = local.toLocalTime()
     return local.dayOfWeek in range.days &&
-        !local.toLocalTime().isBefore(range.start) &&
-        local.toLocalTime().isBefore(range.end)
+        !time.isBefore(range.start) &&
+        (range.end == END_OF_DAY || time.isBefore(range.end))
 }
 
 fun isActive(trip: Trip, clock: Clock): Boolean = isActive(trip, clock.instant())

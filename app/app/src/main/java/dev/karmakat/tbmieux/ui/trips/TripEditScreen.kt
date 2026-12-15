@@ -66,6 +66,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.karmakat.tbmieux.R
+import dev.karmakat.tbmieux.domain.END_OF_DAY
 import dev.karmakat.tbmieux.domain.MAX_ITINERARIES
 import dev.karmakat.tbmieux.domain.RangeError
 import dev.karmakat.tbmieux.domain.Step
@@ -555,7 +556,12 @@ private fun RangeCard(state: TripEditUiState, actions: TripEditActions) {
         TimeDialog(
             title = stringResource(if (isStart) R.string.trip_time_dialog_start else R.string.trip_time_dialog_end),
             initial = if (isStart) state.start else state.end,
-            onConfirm = { time -> if (isStart) actions.setStart(time) else actions.setEnd(time); timeDialog = null },
+            onConfirm = { time ->
+                // Le sélecteur ne sait pas afficher 24:00 (il montre 23:59) : une fin inchangée reste à 24:00.
+                val keepEndOfDay = !isStart && state.end == END_OF_DAY && time == LocalTime.of(23, 59)
+                if (isStart) actions.setStart(time) else actions.setEnd(if (keepEndOfDay) END_OF_DAY else time)
+                timeDialog = null
+            },
             onDismiss = { timeDialog = null },
         )
     }

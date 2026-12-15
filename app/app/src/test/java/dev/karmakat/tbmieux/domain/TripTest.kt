@@ -37,6 +37,25 @@ class TripTest {
     }
 
     @Test
+    fun `toute la journee couvre aussi la derniere minute jusqu'a 24h00`() {
+        val allDay = trip(ActivationRange.allDay(setOf(DayOfWeek.MONDAY)))
+        assertTrue(isActive(allDay, paris("2026-12-14", "00:00")))
+        assertTrue(isActive(allDay, paris("2026-12-14", "23:59:30")))
+        assertTrue(isActive(allDay, paris("2026-12-14", "23:59:59.999")))
+        // Minuit passé, c'est le mardi : hors plage.
+        assertFalse(isActive(allDay, paris("2026-12-15", "00:00")))
+        // Une fin explicite à 23:59 reste exclue : 23:59:30 est hors plage.
+        assertFalse(isActive(trip(range(start = "00:00", end = "23:59")), paris("2026-12-14", "23:59:30")))
+    }
+
+    @Test
+    fun `une fin a 24h00 est une plage valide`() {
+        assertTrue(ActivationRange(setOf(DayOfWeek.MONDAY), LocalTime.of(22, 0), END_OF_DAY).isValid)
+        assertEquals(RangeError.StartNotBeforeEnd, ActivationRange(setOf(DayOfWeek.MONDAY), END_OF_DAY, END_OF_DAY).error)
+        assertEquals(END_OF_DAY, ActivationRange.allDay().end)
+    }
+
+    @Test
     fun `inactif un autre jour`() {
         assertFalse(isActive(trip(), paris("2026-12-15", "17:00")))
     }

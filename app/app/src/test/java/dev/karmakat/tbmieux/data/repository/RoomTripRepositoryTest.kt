@@ -76,6 +76,14 @@ class RoomTripRepositoryTest {
     }
 
     @Test
+    fun `une fin a 24h00 est stockee en 1440 minutes et relue a l'identique`() = runBlocking {
+        val id = repo.save(trip("Journee", range = ActivationRange.allDay(setOf(DayOfWeek.MONDAY))))!!
+        assertEquals(1440, db.tripDao().getById(id)!!.trip.rangeEndMinute)
+        assertEquals(dev.karmakat.tbmieux.domain.END_OF_DAY, repo.get(id)!!.range!!.end)
+        assertEquals(LocalTime.MIN, repo.get(id)!!.range!!.start)
+    }
+
+    @Test
     fun `un trajet sans plage est relu sans plage`() = runBlocking {
         val id = repo.save(trip("Toujours", range = null))!!
         assertNull(repo.get(id)!!.range)

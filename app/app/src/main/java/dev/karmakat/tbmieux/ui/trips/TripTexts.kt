@@ -6,6 +6,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.platform.LocalContext
 import dev.karmakat.tbmieux.R
 import dev.karmakat.tbmieux.domain.ActivationRange
+import dev.karmakat.tbmieux.domain.END_OF_DAY
 import dev.karmakat.tbmieux.domain.Trip
 import java.time.DayOfWeek
 import java.time.LocalTime
@@ -20,7 +21,8 @@ class TripTexts(private val resources: Resources) {
 
     fun dayInitial(day: DayOfWeek): String = dayInitials[day.value - 1]
 
-    fun time(time: LocalTime): String = time.format(HOURS)
+    /** « HH:mm », ou « 24:00 » pour la fin de journée. */
+    fun time(time: LocalTime): String = if (time == END_OF_DAY) resources.getString(R.string.trip_time_end_of_day) else time.format(HOURS)
 
     /**
      * « tous les jours », « du lundi au vendredi » (trois jours consécutifs ou plus), sinon « lundi, mardi et jeudi ».

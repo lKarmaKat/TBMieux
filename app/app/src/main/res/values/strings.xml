@@ -416,6 +416,7 @@
     <string name="trip_range_summary_bad_hours">L\'heure de début doit être avant l\'heure de fin. Une plage qui passe minuit n\'est pas gérée : créez deux trajets.</string>
     <string name="trip_time_dialog_start">Heure de début</string>
     <string name="trip_time_dialog_end">Heure de fin</string>
+    <string name="trip_time_end_of_day">24:00</string>
     <string name="trip_time_ok">Valider</string>
     <string name="trip_days_all">tous les jours</string>
     <string name="trip_days_from_to">du %1$s au %2$s</string>
