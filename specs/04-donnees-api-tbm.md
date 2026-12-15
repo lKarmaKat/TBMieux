@@ -73,6 +73,8 @@ Exemple observé : heure prévue `12:05:46Z` pour une heure théorique `12:06:36
 - `Content.LineRef[]` — lignes concernées ; `Content.StopPointRef[]` — arrêts concernés.
 - `Content.Message[]` — deux entrées : `shortMessage` et `longMessage`.
 
+**Piège constaté (S4) :** la réponse réelle de `general-message` porte `Status: false` **alors qu'elle contient 77 messages valides** : ce champ ne signifie pas « erreur » pour cette méthode (contrairement à `stop-monitoring`, qui renvoie `Status: true` même sans passage, vérifié sur 14 arrêts). Règles retenues : `ErrorCondition` = erreur ; `Status:false` avec messages = valide ; `Status:false` sans aucun message = suspect, refusé une fois (cache conservé) puis accepté à la 2e réponse vide consécutive. Les textes sont du texte brut (retours à la ligne, tabulations, espaces insécables ; aucun HTML ni URL observés ; long message jusqu'à ~1 800 caractères). Un même message peut viser jusqu'à 63 lignes ; les messages sans `LineRef` sont ignorés.
+
 **Constat :** les 77 messages sont rattachés à des **lignes** ; **aucun n'est rattaché à un arrêt** (`StopPointRef` toujours vide). Voir la règle d'affichage dans 02-fonctionnel.md.
 
 ## Règles de traitement

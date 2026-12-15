@@ -56,7 +56,7 @@ Règles :
 - `Favorite(id PK, stopPointRef, lineRef, directionRef, stopName, lineCode, directionLabel, position, createdAt, obsolete)` ; contrainte d'unicité sur (`stopPointRef`, `lineRef`, `directionRef`).
 - `WidgetConfig(appWidgetId, favoriteId, position)`.
 - `DepartureCache(stopPointRef, lineRef, directionRef, journeyRef, expectedAt, aimedAt, directionName)` (table `departure_cache`) et `StopFetch(stopPointRef, responseAt, fetchedAt)` (table `stop_fetch`, âge de la donnée par arrêt, y compris « arrêt interrogé sans passage ») ; purge des passages échus (> 2 min). Le cache conserve **toutes les directions** des lignes favorites à un arrêt (nécessaire au signalement « sens à vérifier ») ; le filtre par direction se fait à l'affichage.
-- `AlertCache(messageId, version, channel, lineRef, shortText, longText, validUntil, fetchedAt)`.
+- `AlertCache(messageId, version, channel, lineRef, shortText, longText, validUntil, fetchedAt)` (table `alert_cache`, une ligne par couple message/ligne, **tout le réseau** en cache, filtrage à l'affichage) et `alert_fetch(id=1, fetchedAt, responseAt)` ; plafond d'actualisation 5 min (5 s minimum même en forçage, 30 s avant nouvelle tentative après échec).
 - Migrations Room versionnées dès le départ (les favoris de l'utilisateur ne doivent jamais être perdus lors d'une mise à jour).
 
 ## Flux de données
