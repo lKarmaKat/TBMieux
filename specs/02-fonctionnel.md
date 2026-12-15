@@ -60,7 +60,7 @@ Règles :
   - < 1 min → « À l'approche » ; ≤ 0 → le passage disparaît de la liste.
   - ≥ 60 min → affichage en heure (« 14:32 »).
 - **Écart** = heure prévue − heure théorique ; affiché seulement si |écart| ≥ 1 min.
-- Si seule l'heure théorique est disponible, l'afficher avec un marqueur « théorique » (ex. `~14:32`) ; ne jamais la présenter comme du temps réel. *(À valider sur des données réelles : cas non encore rencontré.)*
+- Si seule l'heure théorique est disponible, l'afficher avec un marqueur « théorique » (icône « pas de suivi » + horaire en petit, ex. 14:32) ; ne jamais la présenter comme du temps réel. *(À valider sur des données réelles : cas non encore rencontré.)*
 - Aucun passage → « Aucun passage prévu » (et non une erreur). Cas fréquent la nuit et en fin de service.
 
 ## Perturbations

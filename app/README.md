@@ -140,5 +140,5 @@ L'APK debug est produit dans `app/app/build/outputs/apk/debug/app-debug.apk`. La
 - **Déverrouillage** : `widget/UnlockRefresh.kt`. `UnlockReceiver` (`ACTION_USER_PRESENT`) est enregistré dynamiquement dans `TbmieuxApplication.onCreate` (aucune permission) ; sans widget il ne fait rien, sinon redessin depuis le cache et `refreshSoon()` (plafond de 15 s par arrêt). Limite : n'existe que tant que le processus vit.
 - **Directions sans destination** : « Aller » (direction 0) / « Retour » (direction 1), lus « sens aller, destination inconnue » ; les `DirectionName` observés restent prioritaires.
 - **Référentiel** : `ReferentielRepository.isPlausibleUpdate` refuse une mise à jour dont les lignes ou les arrêts tombent sous 50 % de l'existant non vide (cache conservé).
-- **Accessibilité** : « Données indisponibles » annoncé une seule fois (en-tête de E1) ; titres (`heading`), rôle bouton des choix de E2, cibles >= 48 dp, grisage à 0,7 d'opacité.
+- **Accessibilité** : « Données indisponibles » annoncé une seule fois (en-tête de E1) ; titres (`heading`), rôle bouton des choix de E2, cibles >= 48 dp, grisage à 0,8 d'opacité (contraste du texte secondaire à confirmer à l'œil sur appareil).
 - Installation : [`../docs/installation.md`](../docs/installation.md).

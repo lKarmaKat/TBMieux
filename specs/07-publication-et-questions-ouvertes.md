@@ -36,5 +36,5 @@
 | API modifiée ou clé révoquée | Application inopérante | Couche `data/api` isolée ; tests sur jeux de données réels ; message d'erreur clair |
 | Rafraîchissement des widgets plus rare que prévu (Doze, économie d'énergie) | Données périmées | Règles d'ancienneté (03), bouton manuel, heure de mise à jour toujours visible |
 | Identifiants de lignes/arrêts modifiés par le réseau | Favoris cassés | Statut « obsolète » + proposition de recréation |
-| Libellés de direction manquants (74 lignes sans destinations) | Choix de direction ambigu | Résolution en 3 étapes (04), repli sur « Sens 0/1 » |
+| Libellés de direction manquants (74 lignes sans destinations) | Choix de direction ambigu | Résolution en 3 étapes (04), repli sur « Aller / Retour » (décidé en S8) |
 | Dérive du périmètre (itinéraires, carte temps réel…) | Retard, complexité | Hors-périmètre explicite (01) |

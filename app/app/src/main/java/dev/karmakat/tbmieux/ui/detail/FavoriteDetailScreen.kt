@@ -256,7 +256,7 @@ private fun AlertsSection(state: FavoriteDetailUiState.Content, formatter: Alert
             val spoken = formatter.messagesUpdatedSpoken(age)
             Text(
                 text = formatter.messagesUpdated(age),
-                modifier = Modifier.alpha(0.7f).semantics { contentDescription = spoken },
+                modifier = Modifier.alpha(0.8f).semantics { contentDescription = spoken },
                 style = MaterialTheme.typography.labelMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
@@ -356,7 +356,7 @@ private fun DepartureList(departures: FavoriteDepartures, formatter: DepartureTe
         Text(text, style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
         return
     }
-    Column(modifier = Modifier.alpha(if (dimmed) 0.7f else 1f)) {
+    Column(modifier = Modifier.alpha(if (dimmed) 0.8f else 1f)) {
         departures.departures.forEachIndexed { index, departure ->
             if (index > 0) HorizontalDivider()
             DepartureRow(departure, formatter)

@@ -140,3 +140,13 @@ Chaque escalade est **signalée explicitement** dans la PR (raison, tâche conce
 - Faits : couleurs des lignes (table unique, **valeurs approximatives à vérifier par KarmaKat** dans `domain/LineColors.kt`), icône « pas de suivi » à la place de `~HH:mm`, actualisation au déverrouillage (récepteur dynamique, ne survit pas à la mort du processus par HyperOS : à valider sur appareil), « Aller / Retour » pour les directions inconnues, seuil de plausibilité du référentiel (50 %), « Données indisponibles » annoncé une fois, test WidgetWiringTest corrigé, passe TalkBack, guide `docs/installation.md`.
 - À faire sur appareil : essais réels (TalkBack, HyperOS, déverrouillage), vérification des teintes et des icônes.
 - Pas fait : release signée (non décidée).
+
+## Revue de S8 (15/12/2026) — points restants
+
+- Couleurs : teintes et catégories **approximatives**, à vérifier par KarmaKat ; la catégorie par nom de ligne n'est pas câblée (aucun appel ne passe `name`), seul le repli sur le code est actif (codes 17-29 et 60+ en couleur par défaut).
+- Contraste : garanti seulement texte/fond de pastille ; grisage passé à 0,8 ; contraste fond de pastille/surface et textes des widgets non vérifiés.
+- Seuil de plausibilité du référentiel : un rejet n'est pas mémorisé (nouveau téléchargement à chaque lancement, 5 tentatives du worker) ; message dédié dans E5 à faire.
+- Favoris déjà créés : libellé « Sens 0/1 » conservé (pas de migration) ; « direction Retour » peut prêter à confusion avec le bouton Retour pour TalkBack.
+- `UnlockReceiver` : meurt avec le processus (à valider sur HyperOS). Tests faibles : enregistrement du récepteur, rendu de l'icône « pas de suivi », cibles 48 dp du widget.
+- Lint non exécuté (dépendances absentes hors ligne).
+- Spec S9 : voir `specs/08-trajets-itineraires.md` (marge de marche réglable par étape, décidée le 15/12).
