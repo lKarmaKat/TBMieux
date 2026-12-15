@@ -204,7 +204,9 @@ class WidgetWiringTest {
         }
         val local = TestWidgetDependencies(clock = clock, widgetScheduler = cancelling)
         var thrown: Throwable? = null
-        val job = kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.Dispatchers.Default).launch {
+        // Course corrigée : la coroutine ne démarre qu'une fois `cancelling.job` renseigné (sinon, sur Default, elle pouvait lire la
+        // propriété lateinit avant son affectation et lever UninitializedPropertyAccessException au lieu d'être annulée).
+        val job = kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.Dispatchers.Default).launch(start = kotlinx.coroutines.CoroutineStart.LAZY) {
             try {
                 WidgetActions.requestRefresh(local)
             } catch (e: kotlinx.coroutines.CancellationException) {
@@ -213,6 +215,7 @@ class WidgetWiringTest {
             }
         }
         cancelling.job = job
+        job.start()
         job.join()
         assertTrue("l'annulation n'est pas avalée", thrown is kotlinx.coroutines.CancellationException)
         assertNull("indicateur effacé malgré l'annulation", local.widgetRefreshState.started)
