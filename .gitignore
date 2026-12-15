@@ -8,6 +8,9 @@ captures/
 *.keystore
 *.jks
 
+# Kotlin
+.kotlin/
+
 # IDE
 .idea/
 *.iml
