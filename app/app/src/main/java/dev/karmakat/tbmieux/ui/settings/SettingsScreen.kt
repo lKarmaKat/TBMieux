@@ -138,7 +138,7 @@ private fun ReferentielSection(state: SettingsUiState, onUpdateNow: () -> Unit) 
         if (updated == null) {
             stringResource(R.string.settings_referentiel_never)
         } else {
-            val formatted = DateTimeFormatter.ofLocalizedDateTime(FormatStyle.MEDIUM).withLocale(Locale.getDefault()).withZone(ParisZone).format(updated)
+            val formatted = DateTimeFormatter.ofLocalizedDateTime(FormatStyle.MEDIUM).withLocale(Locale.FRANCE).withZone(ParisZone).format(updated)
             stringResource(R.string.settings_referentiel_updated, formatted)
         },
     )
