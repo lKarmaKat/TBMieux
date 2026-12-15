@@ -82,4 +82,4 @@ Règles :
 - **Tests d'interface** : captures de référence Compose sans émulateur (Roborazzi/Paparazzi) pour les écrans de l'application — *optionnel, à évaluer en S2/S3*.
 - **Widgets** : Glance se teste mal automatiquement ; vérification manuelle sur appareil (installation de l'APK de la CI) avec liste de contrôle dans 06.
 - Aucun test automatique sur appareil/émulateur en v1 (coût élevé pour un gain limité sur ce périmètre).
-- Build **release** : minification R8 activée ; signature configurée uniquement le jour où une release est nécessaire (clé stockée hors du dépôt).
+- Build **release** : minification R8 activée ; signature de release configurée uniquement le jour où une release est nécessaire (clé stockée **hors du dépôt**). Le keystore **debug** (`app/app/debug.keystore`) est en revanche commité volontairement : il n'est pas secret et garantit que les APK debug successifs de la CI se mettent à jour par-dessus les précédents sans désinstallation (donc sans perte des favoris).
