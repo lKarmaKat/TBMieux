@@ -7,9 +7,14 @@ on:
 permissions:
   contents: read
 
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
   build:
     runs-on: ubuntu-latest
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@v4
 
@@ -19,9 +24,11 @@ jobs:
           java-version: 17
 
       - uses: gradle/actions/setup-gradle@v4
+        with:
+          validate-wrappers: true
 
       - name: Compiler, tester et lancer le lint
-        run: cd app && ./gradlew assembleDebug testDebugUnitTest lintDebug
+        run: cd app && ./gradlew assembleDebug assembleRelease testDebugUnitTest lintDebug
 
       - name: Publier l'APK debug
         uses: actions/upload-artifact@v4
@@ -29,3 +36,11 @@ jobs:
           name: tbmieux-debug-apk
           path: app/app/build/outputs/apk/debug/*.apk
           if-no-files-found: error
+
+      - name: Publier les rapports en cas d'échec
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: tbmieux-reports
+          path: app/app/build/reports/
+          if-no-files-found: ignore
