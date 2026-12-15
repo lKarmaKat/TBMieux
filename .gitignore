@@ -6,6 +6,7 @@ captures/
 *.apk
 *.aab
 *.keystore
+!app/app/debug.keystore
 *.jks
 
 # Kotlin
