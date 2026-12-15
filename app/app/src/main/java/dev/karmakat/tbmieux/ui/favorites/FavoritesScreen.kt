@@ -538,7 +538,8 @@ internal fun DirectionSuspectLabel(modifier: Modifier = Modifier) {
     }
 }
 
-private const val DIMMED_ALPHA = 0.6f
+/** Grisage des données de plus de 15 min : 0,7 garde un contraste texte/fond >= 4,5 sur les textes secondaires (0,6 descendait sous 4). */
+private const val DIMMED_ALPHA = 0.7f
 
 /** Repère de test de l'indicateur d'alerte (sa sémantique est effacée pour TalkBack). */
 internal const val ALERT_INDICATOR_TAG = "alert-indicator"

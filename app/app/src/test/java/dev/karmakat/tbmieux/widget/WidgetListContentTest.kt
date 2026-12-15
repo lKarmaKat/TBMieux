@@ -95,6 +95,12 @@ class WidgetListContentTest {
     }
 
     @Test
+    fun `cibles tactiles des widgets d'au moins 48 dp`() {
+        assertTrue(RowHeightMedium >= MinTouchTarget)
+        assertTrue(RowHeightLarge >= MinTouchTarget)
+    }
+
+    @Test
     fun `grand - meme contenu avec le titre de l'application`() = render(models(manege, quinconces), WidgetSizes.Large) {
         onNode(hasText("TBMieux")).assertExists()
         onNode(hasText("Manège")).assertExists()

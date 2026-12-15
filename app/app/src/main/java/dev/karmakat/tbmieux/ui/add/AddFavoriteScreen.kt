@@ -60,6 +60,7 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.semantics.heading
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.karmakat.tbmieux.R
 import dev.karmakat.tbmieux.domain.DirectionOption
@@ -222,7 +223,7 @@ private fun LineListStep(lines: LinesListState, onRetry: () -> Unit, onSelect: (
                         ListItem(
                             leadingContent = { LineBadge(line.code) },
                             headlineContent = { Text(description) },
-                            modifier = Modifier.clickable { onSelect(line) },
+                            modifier = Modifier.clickable(role = Role.Button) { onSelect(line) },
                         )
                         HorizontalDivider()
                     }
@@ -242,7 +243,11 @@ private fun LineDirectionsStep(step: AddStep.LineDirections, failed: Boolean, on
             horizontalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             LineBadge(step.line.code)
-            Text(stringResource(R.string.add_line_directions_subtitle, step.line.code), style = MaterialTheme.typography.titleMedium)
+            Text(
+                stringResource(R.string.add_line_directions_subtitle, step.line.code),
+                modifier = Modifier.semantics { heading() },
+                style = MaterialTheme.typography.titleMedium,
+            )
         }
         if (failed) Message(stringResource(R.string.add_line_stops_failed))
         LazyColumn {
@@ -255,7 +260,7 @@ private fun LineDirectionsStep(step: AddStep.LineDirections, failed: Boolean, on
                             modifier = if (spoken != null) Modifier.semantics { contentDescription = spoken } else Modifier,
                         )
                     },
-                    modifier = Modifier.clickable { onSelect(option) },
+                    modifier = Modifier.clickable(role = Role.Button) { onSelect(option) },
                 )
                 HorizontalDivider()
             }
@@ -281,7 +286,11 @@ private fun LineStopsStep(step: AddStep.LineStops, onFilter: (String) -> Unit, o
             horizontalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             LineBadge(step.line.code)
-            Text(stringResource(R.string.add_line_stops_subtitle, step.line.code, step.direction.label), style = MaterialTheme.typography.titleMedium)
+            Text(
+                stringResource(R.string.add_line_stops_subtitle, step.line.code, step.direction.label),
+                modifier = Modifier.semantics { heading() },
+                style = MaterialTheme.typography.titleMedium,
+            )
         }
         Text(
             text = stringResource(R.string.add_line_stops_note),
@@ -313,7 +322,7 @@ private fun LineStopsStep(step: AddStep.LineStops, onFilter: (String) -> Unit, o
                         null
                     },
                     modifier = Modifier
-                        .clickable { onSelect(stop) }
+                        .clickable(role = Role.Button) { onSelect(stop) }
                         .semantics(mergeDescendants = true) { contentDescription = description },
                 )
                 HorizontalDivider()
@@ -414,7 +423,7 @@ private fun SearchStep(
                             Text(stringResource(R.string.add_result_lines, codes), maxLines = 2, overflow = TextOverflow.Ellipsis)
                         },
                         modifier = Modifier
-                            .clickable { onSelectGroup(group) }
+                            .clickable(role = Role.Button) { onSelectGroup(group) }
                             .semantics(mergeDescendants = true) {
                                 contentDescription = description
                             },
@@ -442,7 +451,7 @@ private fun StopPointsStep(step: AddStep.StopPoints, onSelect: (StopPointChoice)
                 ListItem(
                     headlineContent = { Text(stringResource(R.string.add_stop_point, index + 1)) },
                     supportingContent = { Text(stringResource(R.string.add_stop_point_lines, codes)) },
-                    modifier = Modifier.clickable { onSelect(choice) },
+                    modifier = Modifier.clickable(role = Role.Button) { onSelect(choice) },
                 )
                 HorizontalDivider()
             }
@@ -460,7 +469,7 @@ private fun LinesStep(step: AddStep.Lines, onSelect: (LineSummary) -> Unit, modi
                 ListItem(
                     leadingContent = { LineBadge(line.code) },
                     headlineContent = { Text(description) },
-                    modifier = Modifier.clickable { onSelect(line) },
+                    modifier = Modifier.clickable(role = Role.Button) { onSelect(line) },
                 )
                 HorizontalDivider()
             }

@@ -48,6 +48,7 @@ import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.semantics.heading
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -188,7 +189,11 @@ private fun DetailContent(
         val perturbed = state.alerts.any { it.channel == AlertChannel.Perturbation }
         if (perturbed) AlertsSection(state, alertFormatter)
         if (!favorite.obsolete && !unavailable) {
-            Text(stringResource(R.string.detail_next_departures), style = MaterialTheme.typography.titleMedium)
+            Text(
+                stringResource(R.string.detail_next_departures),
+                modifier = Modifier.semantics { heading() },
+                style = MaterialTheme.typography.titleMedium,
+            )
             DepartureList(departures, formatter)
         }
         if (!perturbed) AlertsSection(state, alertFormatter)
@@ -251,7 +256,7 @@ private fun AlertsSection(state: FavoriteDetailUiState.Content, formatter: Alert
             val spoken = formatter.messagesUpdatedSpoken(age)
             Text(
                 text = formatter.messagesUpdated(age),
-                modifier = Modifier.alpha(0.6f).semantics { contentDescription = spoken },
+                modifier = Modifier.alpha(0.7f).semantics { contentDescription = spoken },
                 style = MaterialTheme.typography.labelMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
@@ -351,7 +356,7 @@ private fun DepartureList(departures: FavoriteDepartures, formatter: DepartureTe
         Text(text, style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
         return
     }
-    Column(modifier = Modifier.alpha(if (dimmed) 0.6f else 1f)) {
+    Column(modifier = Modifier.alpha(if (dimmed) 0.7f else 1f)) {
         departures.departures.forEachIndexed { index, departure ->
             if (index > 0) HorizontalDivider()
             DepartureRow(departure, formatter)

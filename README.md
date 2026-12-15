@@ -9,4 +9,5 @@ Application Android personnelle qui complète l'application officielle des trans
 - Spécifications : [`specs/`](specs/README.md).
 - Code : [`app/`](app/README.md) (projet Gradle Android, module `:app`).
 - Avancement : tranche S0 (socle : projet Compose minimal, CI, APK debug) terminée, en attente de validation ; voir [`specs/06-plan-versions.md`](specs/06-plan-versions.md).
+- Installation sur téléphone (APK debug, HyperOS, widgets, mise à jour) : [`docs/installation.md`](docs/installation.md).
 - Build : `cd app && ./gradlew assembleDebug` (APK dans `app/app/build/outputs/apk/debug/`).

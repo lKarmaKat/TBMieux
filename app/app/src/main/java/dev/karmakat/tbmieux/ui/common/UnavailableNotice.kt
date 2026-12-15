@@ -16,6 +16,7 @@ import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.semantics.heading
 import dev.karmakat.tbmieux.R
 import dev.karmakat.tbmieux.domain.RefreshFailure
 
@@ -34,7 +35,7 @@ fun UnavailableNotice(failure: RefreshFailure, onRetry: () -> Unit, modifier: Mo
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
-        Text(stringResource(R.string.data_unavailable_title), style = MaterialTheme.typography.titleLarge, textAlign = TextAlign.Center)
+        Text(stringResource(R.string.data_unavailable_title), modifier = Modifier.semantics { heading() }, style = MaterialTheme.typography.titleLarge, textAlign = TextAlign.Center)
         Text(stringResource(dataUnavailableMessageRes(failure)), style = MaterialTheme.typography.bodyMedium, textAlign = TextAlign.Center)
         Button(onClick = onRetry, enabled = retryEnabled) { Text(stringResource(R.string.data_unavailable_retry)) }
     }

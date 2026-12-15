@@ -35,6 +35,11 @@ import dev.karmakat.tbmieux.R
 /** Hauteur de l'en-tête : le bouton d'actualisation y tient en 48 dp. */
 private val HeaderHeight = 48.dp
 
+/** Hauteurs des lignes de favori (cibles tactiles : au moins 48 dp). */
+internal val RowHeightMedium = 48.dp
+internal val RowHeightLarge = 52.dp
+internal val MinTouchTarget = 48.dp
+
 /**
  * Formats moyen et grand : en-tête (heure de mise à jour, actualisation) puis une ligne par favori, dans une liste qui défile
  * quand il y a plus de favoris que de place. Chaque ligne est une seule cible TalkBack (description complète) qui ouvre E3 ;
@@ -96,7 +101,7 @@ private fun FavoriteRow(row: WidgetRowModel, large: Boolean) {
     Row(
         modifier = GlanceModifier
             .fillMaxWidth()
-            .height(if (large) 52.dp else 44.dp)
+            .height(if (large) RowHeightLarge else RowHeightMedium)
             .padding(horizontal = 12.dp, vertical = 2.dp)
             .clickable(actionStartActivity(WidgetIntents.openFavorite(context, row.favoriteId)))
             .semantics { contentDescription = row.description },

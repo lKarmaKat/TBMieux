@@ -246,6 +246,7 @@ private fun NoFavorites(onAddFavorite: () -> Unit) {
     ) {
         Text(
             text = stringResource(R.string.widget_config_no_favorites_title),
+            modifier = Modifier.semantics { heading() },
             style = MaterialTheme.typography.titleLarge,
             textAlign = TextAlign.Center,
         )
