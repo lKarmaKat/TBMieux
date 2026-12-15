@@ -155,6 +155,7 @@ fun FavoritesRoute(
         onOpen = onOpenFavorite,
         onOpenAlerts = onOpenAlerts,
         onOpenSettings = onOpenSettings,
+        onOpenTrips = onOpenTrips,
         onRefresh = viewModel::refresh,
         onRemove = viewModel::remove,
         onReorder = viewModel::reorder,
