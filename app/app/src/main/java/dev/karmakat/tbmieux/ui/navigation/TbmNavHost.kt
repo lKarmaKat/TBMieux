@@ -41,6 +41,7 @@ fun TbmNavHost(container: AppContainer) {
                             departureCache = container.departureCache,
                             refreshDepartures = container.refreshDepartures,
                             clock = container.clock,
+                            suspectTracker = container.suspectDirectionTracker,
                         )
                     }
                 },
@@ -65,6 +66,7 @@ fun TbmNavHost(container: AppContainer) {
                             departureCache = container.departureCache,
                             refreshDepartures = container.refreshDepartures,
                             clock = container.clock,
+                            suspectTracker = container.suspectDirectionTracker,
                         )
                     }
                 },

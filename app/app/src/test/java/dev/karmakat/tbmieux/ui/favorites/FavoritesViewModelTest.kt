@@ -239,14 +239,16 @@ class FavoritesViewModelTest {
 
             assertEquals(listOf(TimeLabel.Minutes(5), TimeLabel.Minutes(20), TimeLabel.Minutes(40)), labels(latest(this)))
 
-            advance(Duration.ofSeconds(30)) // 4 min 30 restantes : arrondi inférieur
+            advance(Duration.ofSeconds(15)) // 4 min 45 restantes : arrondi inférieur, recalcul toutes les 15 s
+            assertEquals(TimeLabel.Minutes(4), labels(latest(this)).first())
+            advance(Duration.ofSeconds(45)) // 4 min pile : le ticker a recalculé à 30, 45 et 60 s
             assertEquals(TimeLabel.Minutes(4), labels(latest(this)).first())
             advance(Duration.ofSeconds(60))
             assertEquals(TimeLabel.Minutes(3), labels(latest(this)).first())
             assertEquals(1, source.calls.size) // aucune nouvelle requête
 
             // 5 min sans actualisation : plus de compte à rebours, heures de passage (13:00, 13:15… à Paris en hiver).
-            advance(Duration.ofSeconds(210))
+            advance(Duration.ofSeconds(180))
             val stale = latest(this)
             assertEquals(Freshness.Stale, stale.departures.getValue(id).age!!.freshness)
             assertTrue(labels(stale).all { it is TimeLabel.Clock })
@@ -329,23 +331,135 @@ class FavoritesViewModelTest {
     }
 
     @Test
-    fun `sens a verifier et aucun passage sans erreur la nuit`() = runTest(main.dispatcher) {
+    fun `sens a verifier seulement apres deux actualisations consecutives, remis a zero quand la direction revient`() = runTest(main.dispatcher) {
         add("S1") // L1 direction 0
-        add("S2", "L2") // L2 direction 0
-        serve("S1", dep(60, direction = "1"), dep(300, direction = "1"))
+        viewModel.uiState.test {
+            runCurrent()
+            val id = repo.current[0].id
+            suspend fun refreshWith(vararg deps: Departure): Boolean {
+                serve("S1", *deps)
+                advance(Duration.ofSeconds(1)) // actualisation distincte (instant de réception différent)
+                viewModel.refresh()
+                return latest(this).departures.getValue(id).directionSuspect
+            }
+            assertFalse(refreshWith(dep(60, direction = "1"), dep(300, direction = "1"))) // 1re fois : pas encore
+            assertTrue(refreshWith(dep(90, direction = "1"))) // 2e fois : signalé
+            assertTrue(refreshWith(dep(120, direction = "1")))
+            assertFalse(refreshWith(dep(60, direction = "0"), dep(90, direction = "1"))) // la direction réapparaît
+            assertFalse(refreshWith(dep(60, direction = "1"))) // compteur reparti de zéro
+            assertTrue(refreshWith(dep(60, direction = "1")))
+            cancelAndIgnoreRemainingEvents()
+        }
+    }
+
+    @Test
+    fun `une lecture repetee de la meme actualisation ne compte qu'une fois pour le sens a verifier`() = runTest(main.dispatcher) {
+        add("S1")
+        serve("S1", dep(3_000, direction = "1"))
+        viewModel.uiState.test {
+            runCurrent()
+            viewModel.refresh()
+            runCurrent()
+            advance(Duration.ofSeconds(60)) // plusieurs ticks sans nouvelle actualisation
+            assertFalse(latest(this).departures.getValue(repo.current[0].id).directionSuspect)
+            cancelAndIgnoreRemainingEvents()
+        }
+    }
+
+    @Test
+    fun `aucun passage la nuit n'est ni une erreur ni un sens a verifier`() = runTest(main.dispatcher) {
+        add("S2", "L2")
         serve("S2") // la nuit : plus rien
         viewModel.uiState.test {
             runCurrent()
             viewModel.refresh()
             runCurrent()
             val state = latest(this)
-            val (suspect, night) = repo.current.map { state.departures.getValue(it.id) }
-            assertTrue(suspect.directionSuspect)
-            assertTrue(suspect.departures.isEmpty())
+            val night = state.departures.getValue(repo.current[0].id)
             assertFalse(night.directionSuspect)
             assertTrue(night.hasData)
             assertTrue(night.departures.isEmpty())
+            assertEquals(dev.karmakat.tbmieux.domain.EmptyReason.NoDeparture, night.emptyReason)
             assertNull(state.problem)
+            cancelAndIgnoreRemainingEvents()
+        }
+    }
+
+    @Test
+    fun `nouveau favori sur un arret deja en cache pour une autre ligne ne montre jamais aucun passage prevu`() = runTest(main.dispatcher) {
+        add("S1", "L1")
+        serve("S1", dep(300))
+        viewModel.uiState.test {
+            runCurrent()
+            viewModel.onScreenStarted()
+            runCurrent()
+            assertEquals(1, source.calls.size)
+            assertTrue(latest(this).departures.getValue(repo.current[0].id).hasData)
+
+            // L'utilisateur ajoute la ligne L2 du même arrêt (E2) et revient sur E1 quelques secondes plus tard.
+            add("S1", "L2")
+            advance(Duration.ofSeconds(5))
+            val l2 = repo.current[1]
+            val before = latest(this).departuresOf(l2)
+            assertFalse(before.hasData) // « Passages non chargés », jamais « Aucun passage prévu »
+            assertNull(before.emptyReason)
+
+            serve("S1", dep(300), dep(420, line = "L2"))
+            viewModel.onScreenStarted() // moins de 30 s après la précédente : contournée car un favori n'a jamais été récupéré
+            runCurrent()
+            assertEquals(2, source.calls.size)
+            assertNull(source.calls.last().lineRef) // deux lignes favorites : sans LineRef
+            val after = latest(this).departuresOf(l2)
+            assertTrue(after.hasData)
+            assertEquals(TimeLabel.Minutes(7), after.departures.single().label) // dep() est relatif à l'horloge courante (+5 s)
+            cancelAndIgnoreRemainingEvents()
+        }
+    }
+
+    @Test
+    fun `ouverture sans nouveau favori reste limitee a 30 secondes`() = runTest(main.dispatcher) {
+        add("S1", "L1")
+        serve("S1", dep(300))
+        viewModel.uiState.test {
+            runCurrent()
+            viewModel.onScreenStarted()
+            runCurrent()
+            advance(Duration.ofSeconds(10))
+            viewModel.onScreenStarted()
+            runCurrent()
+            assertEquals(1, source.calls.size)
+            cancelAndIgnoreRemainingEvents()
+        }
+    }
+
+    @Test
+    fun `reordonner les favoris ne relance pas l'observation du cache`() = runTest(main.dispatcher) {
+        add("S1"); add("S2"); add("S3")
+        viewModel.uiState.test {
+            runCurrent()
+            latest(this)
+            val observations = cache.observeCount
+            val ids = repo.current.map { it.id }
+            viewModel.reorder(listOf(ids[2], ids[0], ids[1]))
+            runCurrent()
+            assertEquals(listOf("S3", "S1", "S2"), latest(this).favorites!!.map { it.stopPointRef })
+            assertEquals(observations, cache.observeCount)
+            cancelAndIgnoreRemainingEvents()
+        }
+    }
+
+    @Test
+    fun `erreur de purge signalee sans effacer les passages ecrits`() = runTest(main.dispatcher) {
+        add("S1")
+        serve("S1", dep(300))
+        cache.purgeError = RuntimeException("disque")
+        viewModel.uiState.test {
+            runCurrent()
+            viewModel.refresh()
+            runCurrent()
+            val state = latest(this)
+            assertEquals(RefreshProblem(RefreshFailure.Storage, partial = true), state.problem)
+            assertEquals(TimeLabel.Minutes(5), state.departures.getValue(repo.current[0].id).departures.single().label)
             cancelAndIgnoreRemainingEvents()
         }
     }

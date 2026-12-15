@@ -20,6 +20,7 @@ import dev.karmakat.tbmieux.domain.DirectionResolver
 import dev.karmakat.tbmieux.domain.FavoriteRepository
 import dev.karmakat.tbmieux.domain.RefreshDepartures
 import dev.karmakat.tbmieux.domain.ReferentielDownloadState
+import dev.karmakat.tbmieux.domain.SuspectDirectionTracker
 import dev.karmakat.tbmieux.domain.StopCatalog
 import dev.karmakat.tbmieux.work.ReferentielScheduler
 import dev.karmakat.tbmieux.work.ReferentielRefresher
@@ -67,6 +68,9 @@ class AppContainer(context: Context) : ReferentielWorkerDependencies {
     val refreshDepartures: RefreshDepartures by lazy {
         RefreshDepartures(departureRepository.asRefreshSource(), departureCache, favoriteRepository, clock)
     }
+
+    /** Compteur en mémoire du « sens à vérifier », partagé par la liste (E1) et le détail (E3). */
+    val suspectDirectionTracker = SuspectDirectionTracker()
 
     val alertRepository: AlertRepository by lazy { AlertRepository(tbmApi) }
 

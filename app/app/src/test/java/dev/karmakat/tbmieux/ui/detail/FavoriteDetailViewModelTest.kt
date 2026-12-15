@@ -79,11 +79,39 @@ class FavoriteDetailViewModelTest {
     }
 
     @Test
-    fun `sens a verifier`() = runTest(main.dispatcher) {
+    fun `sens a verifier confirme apres deux actualisations, comme sur la liste`() = runTest(main.dispatcher) {
         add("S1")
         cache.put(StopDepartures("S1", clock.now, clock.now, listOf(dep(60, direction = "1"))))
-        viewModel(repo.current[0].id).uiState.test {
-            assertTrue(content(this).departures.directionSuspect)
+        val tracker = dev.karmakat.tbmieux.domain.SuspectDirectionTracker()
+        val viewModel = FavoriteDetailViewModel(repo.current[0].id, repo, cache, refresh, clock, suspectTracker = tracker)
+        viewModel.uiState.test {
+            assertFalse(content(this).departures.directionSuspect) // première observation
+            clock.advance(Duration.ofSeconds(20))
+            cache.put(StopDepartures("S1", clock.now, clock.now, listOf(dep(90, direction = "1"))))
+            assertTrue(content(this).departures.directionSuspect) // deuxième actualisation, même anomalie
+            clock.advance(Duration.ofSeconds(20))
+            cache.put(StopDepartures("S1", clock.now, clock.now, listOf(dep(90, direction = "0"))))
+            assertFalse(content(this).departures.directionSuspect)
+            cancelAndIgnoreRemainingEvents()
+        }
+    }
+
+    @Test
+    fun `nouvelle ligne sur un arret deja actualise ne montre pas aucun passage prevu`() = runTest(main.dispatcher) {
+        add("S1", "L1")
+        add("S1", "L2")
+        source.batches["S1"] = DepartureBatch("S1", clock.now, listOf(dep(300)))
+        refresh(force = true) // couverture : L1 et L2
+        add("S1", "L3") // ajouté ensuite
+        val viewModel = viewModel(repo.current[2].id)
+        viewModel.uiState.test {
+            runCurrent()
+            assertFalse(content(this).departures.hasData)
+            source.batches["S1"] = DepartureBatch("S1", clock.now, listOf(dep(300), dep(600, line = "L3")))
+            viewModel.onScreenStarted() // données du cache toutes fraîches, mais L3 jamais récupérée
+            runCurrent()
+            assertEquals(2, source.calls.size)
+            assertTrue(content(this).departures.hasData)
             cancelAndIgnoreRemainingEvents()
         }
     }

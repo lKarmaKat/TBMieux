@@ -99,7 +99,7 @@
         <item quantity="one">%1$d min d\'avance</item>
         <item quantity="other">%1$d min d\'avance</item>
     </plurals>
-    <string name="detail_suspect_message">Cette ligne passe à cet arrêt, mais pas dans la direction « %1$s » : le sens enregistré est peut-être erroné. Supprimez ce favori et recréez-le en vérifiant le sens.</string>
+    <string name="detail_suspect_message">Cette ligne passe à cet arrêt, mais pas dans la direction « %1$s ». Si le service est terminé dans ce sens, ignorez ce message. Sinon, supprimez ce favori et recréez-le à l\'arrêt voulu.</string>
     <string name="detail_not_found">Ce favori n\'existe plus.</string>
 
     <!-- E2 : Ajouter un favori -->

@@ -37,8 +37,13 @@ class FakeDepartureCache : DepartureCache {
     val writes = mutableListOf<String>()
     var purgedBefore: Instant? = null
 
-    override fun observe(stopPointRefs: Collection<String>): Flow<List<StopDepartures>> =
-        state.map { map -> stopPointRefs.distinct().sorted().mapNotNull { map[it] } }
+    /** Nombre d'observations ouvertes (une relance inutile de l'observation Room se voit ici). */
+    var observeCount = 0
+
+    override fun observe(stopPointRefs: Collection<String>): Flow<List<StopDepartures>> {
+        observeCount++
+        return state.map { map -> stopPointRefs.distinct().sorted().mapNotNull { map[it] } }
+    }
 
     override suspend fun replaceStop(stopPointRef: String, responseAt: Instant?, fetchedAt: Instant, departures: List<Departure>) {
         writeError?.let { throw it }

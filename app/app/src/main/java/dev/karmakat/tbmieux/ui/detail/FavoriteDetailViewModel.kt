@@ -10,6 +10,8 @@ import dev.karmakat.tbmieux.domain.FavoriteRepository
 import dev.karmakat.tbmieux.domain.RefreshDepartures
 import dev.karmakat.tbmieux.domain.RefreshFailure
 import dev.karmakat.tbmieux.domain.RefreshProblem
+import dev.karmakat.tbmieux.domain.StopDepartures
+import dev.karmakat.tbmieux.domain.SuspectDirectionTracker
 import java.time.Clock
 import java.time.Duration
 import java.util.concurrent.CancellationException
@@ -20,7 +22,9 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.flowOf
@@ -49,11 +53,12 @@ sealed interface FavoriteDetailUiState {
 class FavoriteDetailViewModel(
     private val favoriteId: Long,
     private val favorites: FavoriteRepository,
-    departureCache: DepartureCache,
+    private val departureCache: DepartureCache,
     private val refreshDepartures: RefreshDepartures,
     private val clock: Clock,
     private val presenter: DeparturePresenter = DeparturePresenter(),
-    private val tickInterval: Duration = Duration.ofSeconds(30),
+    private val suspectTracker: SuspectDirectionTracker = SuspectDirectionTracker(),
+    private val tickInterval: Duration = Duration.ofSeconds(15),
     private val staleAfter: Duration = Duration.ofSeconds(30),
 ) : ViewModel() {
 
@@ -69,21 +74,33 @@ class FavoriteDetailViewModel(
         }
     }
 
+    private val favorite: Flow<Favorite?> = favorites.favorites
+        .map { list -> list.firstOrNull { it.id == favoriteId } }
+        .distinctUntilChanged()
+
+    /** Observation du cache relancée seulement si l'arrêt du favori change (pas à chaque réordonnancement). */
     @OptIn(ExperimentalCoroutinesApi::class)
-    private val board: Flow<FavoriteDetailUiState> = favorites.favorites.flatMapLatest { list ->
-        val favorite = list.firstOrNull { it.id == favoriteId }
+    private val cachedStop: Flow<StopDepartures?> = favorite
+        .map { it?.stopPointRef }
+        .distinctUntilChanged()
+        .flatMapLatest { stop -> if (stop == null) flowOf(null) else departureCache.observe(listOf(stop)).map { it.firstOrNull() } }
+
+    private val board: Flow<FavoriteDetailUiState> = combine(favorite, cachedStop, ticker, refreshDepartures.coverage) { favorite, stop, _, coverage ->
         if (favorite == null) {
-            flowOf(FavoriteDetailUiState.NotFound)
+            FavoriteDetailUiState.NotFound
         } else {
-            combine(departureCache.observe(listOf(favorite.stopPointRef)), ticker) { cached, _ ->
-                val now = clock.instant()
-                FavoriteDetailUiState.Content(
-                    favorite = favorite,
-                    departures = presenter.presentFavorite(favorite, cached.firstOrNull(), now, DETAIL_DEPARTURES),
-                    refreshing = false,
-                    problem = null,
-                )
-            }
+            val now = clock.instant()
+            val neverFetched = coverage[favorite.stopPointRef]?.let { favorite.lineRef !in it } ?: false
+            FavoriteDetailUiState.Content(
+                favorite = favorite,
+                departures = if (neverFetched) {
+                    FavoriteDepartures.NoData
+                } else {
+                    suspectTracker.apply(favorite, stop, presenter.presentFavorite(favorite, stop, now, DETAIL_DEPARTURES))
+                },
+                refreshing = false,
+                problem = null,
+            )
         }
     }
 
@@ -96,7 +113,7 @@ class FavoriteDetailViewModel(
         viewModelScope.launch {
             val content = uiState.first { it !is FavoriteDetailUiState.Loading } as? FavoriteDetailUiState.Content ?: return@launch
             val age = content.departures.age?.age
-            if (age == null || age >= staleAfter) refreshStop(content.favorite)
+            if (age == null || age >= staleAfter) refreshStop(content.favorite, force = false)
         }
     }
 
@@ -104,15 +121,15 @@ class FavoriteDetailViewModel(
     fun refresh() {
         viewModelScope.launch {
             val content = uiState.first { it !is FavoriteDetailUiState.Loading } as? FavoriteDetailUiState.Content ?: return@launch
-            refreshStop(content.favorite)
+            refreshStop(content.favorite, force = true)
         }
     }
 
-    private suspend fun refreshStop(favorite: Favorite) {
+    private suspend fun refreshStop(favorite: Favorite, force: Boolean) {
         if (refreshState.value.refreshing) return
         refreshState.update { it.copy(refreshing = true) }
         val problem = try {
-            refreshDepartures(only = setOf(favorite.stopPointRef)).dominantFailure?.let { RefreshProblem(it, partial = false) }
+            refreshDepartures(only = setOf(favorite.stopPointRef), force = force).dominantFailure?.let { RefreshProblem(it, partial = false) }
         } catch (e: CancellationException) {
             refreshState.update { it.copy(refreshing = false) }
             throw e

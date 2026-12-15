@@ -9,9 +9,11 @@ import dev.karmakat.tbmieux.domain.DeparturePresenter
 import dev.karmakat.tbmieux.domain.Favorite
 import dev.karmakat.tbmieux.domain.FavoriteDepartures
 import dev.karmakat.tbmieux.domain.FavoriteRepository
+import dev.karmakat.tbmieux.domain.StopDepartures
 import dev.karmakat.tbmieux.domain.RefreshDepartures
 import dev.karmakat.tbmieux.domain.RefreshFailure
 import dev.karmakat.tbmieux.domain.RefreshProblem
+import dev.karmakat.tbmieux.domain.SuspectDirectionTracker
 import dev.karmakat.tbmieux.domain.ReferentielInfoSource
 import java.time.Clock
 import java.time.Duration
@@ -25,8 +27,11 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
@@ -86,10 +91,11 @@ const val FAVORITE_ROW_DEPARTURES = 3
 class FavoritesViewModel(
     private val favorites: FavoriteRepository,
     referentiel: ReferentielInfoSource,
-    departureCache: DepartureCache,
+    private val departureCache: DepartureCache,
     private val refreshDepartures: RefreshDepartures,
     private val clock: Clock,
     private val presenter: DeparturePresenter = DeparturePresenter(),
+    private val suspectTracker: SuspectDirectionTracker = SuspectDirectionTracker(),
     private val tickInterval: Duration = DEFAULT_TICK,
     private val autoRefreshInterval: Duration = DEFAULT_AUTO_REFRESH_INTERVAL,
 ) : ViewModel() {
@@ -115,21 +121,33 @@ class FavoritesViewModel(
         }
     }
 
+    /**
+     * L'observation du cache ne dépend que de l'ensemble des arrêts : un réordonnancement ne la relance pas.
+     * « Maintenant » est relu à chaque calcul (une actualisation entre deux ticks ne doit pas être affichée avec
+     * l'instant du tick précédent) ; le ticker ne fait que déclencher le recalcul, sans requête réseau.
+     */
     @OptIn(ExperimentalCoroutinesApi::class)
-    private val board: Flow<Board> = favorites.favorites.flatMapLatest { list ->
-        val stops = list.map { it.stopPointRef }.distinct()
-        // Le ticker ne fait que déclencher le recalcul : « maintenant » est relu à chaque calcul (une actualisation
-        // entre deux ticks ne doit pas être affichée avec l'instant du tick précédent).
-        combine(departureCache.observe(stops), ticker) { cached, _ ->
-            val now = clock.instant()
-            val byStop = cached.associateBy { it.stopPointRef }
-            Board(
-                favorites = list,
-                departures = list.associate { favorite ->
-                    favorite.id to presenter.presentFavorite(favorite, byStop[favorite.stopPointRef], now, FAVORITE_ROW_DEPARTURES)
-                },
-            )
-        }
+    private val cachedStops: Flow<List<StopDepartures>> = favorites.favorites
+        .map { list -> list.map { it.stopPointRef }.distinct().sorted() }
+        .distinctUntilChanged()
+        .flatMapLatest { stops -> departureCache.observe(stops) }
+
+    private val board: Flow<Board> = combine(favorites.favorites, cachedStops, ticker, refreshDepartures.coverage) { list, cached, _, coverage ->
+        val now = clock.instant()
+        val byStop = cached.associateBy { it.stopPointRef }
+        Board(
+            favorites = list,
+            departures = list.associate { favorite ->
+                val stop = byStop[favorite.stopPointRef]
+                // Arrêt déjà actualisé, mais jamais pour cette ligne (favori ajouté depuis) : pas de « Aucun passage prévu ».
+                val neverFetched = coverage[favorite.stopPointRef]?.let { favorite.lineRef !in it } ?: false
+                favorite.id to if (neverFetched) {
+                    FavoriteDepartures.NoData
+                } else {
+                    suspectTracker.apply(favorite, stop, presenter.presentFavorite(favorite, stop, now, FAVORITE_ROW_DEPARTURES))
+                }
+            },
+        )
     }
 
     /**
@@ -178,21 +196,40 @@ class FavoritesViewModel(
         reorder(ids.toMutableList().apply { add(to, removeAt(from)) })
     }
 
-    /** Ouverture de l'écran ou retour de l'appli au premier plan : actualise au plus une fois par [autoRefreshInterval]. */
+    /**
+     * Ouverture de l'écran ou retour de l'appli au premier plan : actualise au plus une fois par [autoRefreshInterval],
+     * sauf si un favori courant n'a jamais été récupéré (ajouté depuis la dernière actualisation) : la limite est alors
+     * contournée, pour ne pas laisser « Passages non chargés » jusqu'à 30 s.
+     */
     fun onScreenStarted() {
         val last = lastRefreshStartedAt
-        if (last != null && Duration.between(last, clock.instant()) < autoRefreshInterval) return
-        refresh()
+        if (last == null || Duration.between(last, clock.instant()) >= autoRefreshInterval) {
+            refresh(force = false)
+            return
+        }
+        viewModelScope.launch { if (hasUnfetchedFavorite()) refresh(force = false) }
     }
 
-    /** Tirer pour rafraîchir : toujours exécuté, sauf si une actualisation est déjà en cours. */
-    fun refresh() {
+    private suspend fun hasUnfetchedFavorite(): Boolean {
+        val current = favorites.favorites.first()
+        if (current.isEmpty()) return false
+        val coverage = refreshDepartures.coverage.value
+        val cachedStops = departureCache.observe(current.map { it.stopPointRef }.distinct()).first().map { it.stopPointRef }.toSet()
+        return current.any { favorite ->
+            coverage[favorite.stopPointRef]?.let { favorite.lineRef !in it } ?: (favorite.stopPointRef !in cachedStops)
+        }
+    }
+
+    /** Tirer pour rafraîchir : toujours exécuté (sans plafond), sauf si une actualisation est déjà en cours. */
+    fun refresh() = refresh(force = true)
+
+    private fun refresh(force: Boolean) {
         if (refreshState.value.refreshing) return
         lastRefreshStartedAt = clock.instant()
         refreshState.update { it.copy(refreshing = true) }
         viewModelScope.launch {
             val problem = try {
-                val result = refreshDepartures()
+                val result = refreshDepartures(force = force)
                 result.dominantFailure?.let { RefreshProblem(it, partial = result.succeeded.isNotEmpty()) }
             } catch (e: CancellationException) {
                 refreshState.update { it.copy(refreshing = false) }
@@ -205,7 +242,7 @@ class FavoritesViewModel(
     }
 
     companion object {
-        val DEFAULT_TICK: Duration = Duration.ofSeconds(30)
+        val DEFAULT_TICK: Duration = Duration.ofSeconds(15)
         val DEFAULT_AUTO_REFRESH_INTERVAL: Duration = Duration.ofSeconds(30)
     }
 }
