@@ -186,8 +186,10 @@ class MainActivityWiringTest {
     fun `E5 - Mettre a jour maintenant planifie la mise a jour des referentiels`() {
         openSettings()
         val workManager = androidx.work.WorkManager.getInstance(context)
-        val before = workManager.getWorkInfosForUniqueWork(dev.karmakat.tbmieux.work.ReferentielScheduler.INITIAL_NAME).get()
-        assertTrue(before.isEmpty() || before.all { it.state.isFinished })
+        // Purge le travail éventuellement planifié au démarrage : sans le clic, il ne doit rien rester.
+        workManager.cancelUniqueWork(dev.karmakat.tbmieux.work.ReferentielScheduler.INITIAL_NAME).result.get()
+        workManager.pruneWork().result.get()
+        assertTrue(workManager.getWorkInfosForUniqueWork(dev.karmakat.tbmieux.work.ReferentielScheduler.INITIAL_NAME).get().isEmpty())
         compose.onNodeWithText("Mettre à jour maintenant").performClick()
         awaitUntil("mise à jour planifiée") {
             ShadowLooper.idleMainLooper()
