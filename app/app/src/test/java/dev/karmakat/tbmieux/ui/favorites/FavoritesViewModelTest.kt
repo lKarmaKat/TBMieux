@@ -1,16 +1,35 @@
 package dev.karmakat.tbmieux.ui.favorites
 
 import app.cash.turbine.test
+import app.cash.turbine.ReceiveTurbine
+import dev.karmakat.tbmieux.domain.Departure
+import dev.karmakat.tbmieux.domain.DepartureBatch
 import dev.karmakat.tbmieux.domain.Favorite
+import dev.karmakat.tbmieux.domain.Freshness
 import dev.karmakat.tbmieux.domain.NewFavorite
+import dev.karmakat.tbmieux.domain.RefreshDepartures
+import dev.karmakat.tbmieux.domain.RefreshFailure
 import dev.karmakat.tbmieux.domain.ReferentielInfoSource
+import dev.karmakat.tbmieux.domain.StopDepartures
+import dev.karmakat.tbmieux.domain.TimeLabel
+import dev.karmakat.tbmieux.testutil.FakeDepartureCache
+import dev.karmakat.tbmieux.testutil.FakeDepartureSource
 import dev.karmakat.tbmieux.testutil.FakeFavoriteRepository
 import dev.karmakat.tbmieux.testutil.MainDispatcherRule
+import dev.karmakat.tbmieux.testutil.TestClock
+import java.io.IOException
+import java.time.Duration
 import java.time.Instant
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.test.TestScope
+import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.advanceUntilIdle
+import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Rule
@@ -26,13 +45,37 @@ class FavoritesViewModelTest {
         override val lastUpdated = MutableStateFlow<Instant?>(Instant.parse("2026-12-15T10:00:00Z"))
     }
 
+    private val clock = TestClock()
     private val repo = FakeFavoriteRepository()
+    private val cache = FakeDepartureCache()
+    private val source = FakeDepartureSource()
     private lateinit var viewModel: FavoritesViewModel
 
     // Créé après la mise en place de Dispatchers.Main par la règle (viewModelScope l'utilise).
     @Before
     fun setUp() {
-        viewModel = FavoritesViewModel(repo, FakeReferentiel())
+        viewModel = FavoritesViewModel(repo, FakeReferentiel(), cache, RefreshDepartures(source, cache, repo, clock), clock)
+    }
+
+    private fun dep(secondsFromNow: Long, direction: String = "0", line: String = "L1", journey: String = "J$secondsFromNow") = Departure(
+        line, direction, "Dir", journey,
+        expectedAt = clock.now.plusSeconds(secondsFromNow), aimedAt = clock.now.plusSeconds(secondsFromNow),
+    )
+
+    private fun serve(stop: String, vararg deps: Departure) {
+        source.batches[stop] = DepartureBatch(stop, responseAt = clock.now, departures = deps.toList())
+    }
+
+    /** Avance l'horloge de test ET le temps virtuel des coroutines (le ticker lit l'horloge après chaque délai). */
+    private fun TestScope.advance(duration: Duration) {
+        clock.advance(duration)
+        advanceTimeBy(duration.toMillis())
+        runCurrent()
+    }
+
+    private fun TestScope.latest(turbine: ReceiveTurbine<FavoritesUiState>): FavoritesUiState {
+        runCurrent()
+        return turbine.expectMostRecentItem()
     }
 
     private suspend fun add(stop: String, line: String = "L1") =
@@ -108,11 +151,250 @@ class FavoritesViewModelTest {
 
             viewModel.move(repo.current[0].id, -1) // déjà premier : sans effet
             viewModel.move(repo.current[2].id, +1) // déjà dernier : sans effet
-            advanceUntilIdle()
+            runCurrent() // pas advanceUntilIdle : le ticker (collecté ici) ne s'arrête jamais
             assertEquals(listOf("S3", "S2", "S1"), repo.current.map { it.stopPointRef })
             assertEquals(listOf(0, 1, 2), repo.current.map { it.position })
             cancelAndIgnoreRemainingEvents()
         }
+    }
+
+    // --- Passages (S3) ------------------------------------------------------------------------
+
+    @Test
+    fun `ouverture de l'ecran actualise puis limite a une fois toutes les 30 secondes`() = runTest(main.dispatcher) {
+        add("S1")
+        serve("S1", dep(300))
+        viewModel.uiState.test {
+            runCurrent()
+            viewModel.onScreenStarted()
+            runCurrent()
+            assertEquals(1, source.calls.size)
+
+            viewModel.onScreenStarted() // retour immédiat (E3 vers E1) : ignoré
+            advance(Duration.ofSeconds(29))
+            viewModel.onScreenStarted()
+            runCurrent()
+            assertEquals(1, source.calls.size)
+
+            advance(Duration.ofSeconds(1)) // 30 s pile : autorisé
+            viewModel.onScreenStarted()
+            runCurrent()
+            assertEquals(2, source.calls.size)
+            cancelAndIgnoreRemainingEvents()
+        }
+    }
+
+    @Test
+    fun `tirer pour rafraichir n'est pas limite mais ignore pendant une actualisation en cours`() = runTest(main.dispatcher) {
+        add("S1")
+        serve("S1", dep(300))
+        source.beforeAnswer = { delay(100) }
+        viewModel.uiState.test {
+            runCurrent()
+            viewModel.onScreenStarted()
+            runCurrent()
+            assertTrue(latest(this).refreshing)
+            viewModel.refresh() // déjà en cours
+            runCurrent()
+            assertEquals(1, source.calls.size)
+
+            advance(Duration.ofMillis(100))
+            val done = latest(this)
+            assertFalse(done.refreshing)
+            assertEquals(TimeLabel.Minutes(4), done.departures.getValue(repo.current[0].id).departures.first().label)
+
+            viewModel.refresh() // 0,1 s après : malgré la limite de 30 s des ouvertures, le geste manuel passe
+            runCurrent()
+            assertEquals(2, source.calls.size)
+            cancelAndIgnoreRemainingEvents()
+        }
+    }
+
+    @Test
+    fun `sans favori aucune requete et pas de probleme`() = runTest(main.dispatcher) {
+        viewModel.uiState.test {
+            runCurrent()
+            viewModel.onScreenStarted()
+            val state = latest(this)
+            assertTrue(source.calls.isEmpty())
+            assertNull(state.problem)
+            assertFalse(state.refreshing)
+            cancelAndIgnoreRemainingEvents()
+        }
+    }
+
+    @Test
+    fun `le ticker recalcule les minutes sans requete reseau`() = runTest(main.dispatcher) {
+        add("S1")
+        serve("S1", dep(5 * 60), dep(20 * 60), dep(40 * 60))
+        viewModel.uiState.test {
+            runCurrent()
+            viewModel.refresh()
+            runCurrent()
+            val id = repo.current[0].id
+            fun labels(state: FavoritesUiState) = state.departures.getValue(id).departures.map { it.label }
+
+            assertEquals(listOf(TimeLabel.Minutes(5), TimeLabel.Minutes(20), TimeLabel.Minutes(40)), labels(latest(this)))
+
+            advance(Duration.ofSeconds(30)) // 4 min 30 restantes : arrondi inférieur
+            assertEquals(TimeLabel.Minutes(4), labels(latest(this)).first())
+            advance(Duration.ofSeconds(60))
+            assertEquals(TimeLabel.Minutes(3), labels(latest(this)).first())
+            assertEquals(1, source.calls.size) // aucune nouvelle requête
+
+            // 5 min sans actualisation : plus de compte à rebours, heures de passage (13:00, 13:15… à Paris en hiver).
+            advance(Duration.ofSeconds(210))
+            val stale = latest(this)
+            assertEquals(Freshness.Stale, stale.departures.getValue(id).age!!.freshness)
+            assertTrue(labels(stale).all { it is TimeLabel.Clock })
+            assertEquals(1, source.calls.size)
+            cancelAndIgnoreRemainingEvents()
+        }
+    }
+
+    @Test
+    fun `donnees grisees au dela de 15 minutes et passages echus retires`() = runTest(main.dispatcher) {
+        add("S1")
+        serve("S1", dep(5 * 60), dep(20 * 60))
+        viewModel.uiState.test {
+            runCurrent()
+            viewModel.refresh()
+            runCurrent()
+            val id = repo.current[0].id
+            advance(Duration.ofMinutes(15)) // pile 15 min : pas encore grisé
+            val atLimit = latest(this).departures.getValue(id)
+            assertFalse(atLimit.age!!.dimmed)
+            assertEquals(1, atLimit.departures.size) // le passage à +5 min est échu
+
+            advance(Duration.ofSeconds(60))
+            val state = latest(this)
+            val departures = state.departures.getValue(id)
+            assertTrue(departures.age!!.dimmed)
+            assertEquals(16, state.oldestAge!!.minutes)
+            assertTrue(departures.departures.single().label is TimeLabel.Clock)
+            cancelAndIgnoreRemainingEvents()
+        }
+    }
+
+    @Test
+    fun `erreur reseau garde les dernieres donnees avec leur age, sans bloquer`() = runTest(main.dispatcher) {
+        add("S1")
+        val stale = StopDepartures("S1", clock.now.minusSeconds(420), clock.now.minusSeconds(420), listOf(dep(600)))
+        cache.put(stale)
+        source.errors["S1"] = IOException("hors ligne")
+        viewModel.uiState.test {
+            runCurrent()
+            viewModel.onScreenStarted()
+            runCurrent()
+            val state = latest(this)
+            assertEquals(RefreshProblem(RefreshFailure.Network, partial = false), state.problem)
+            assertFalse(state.refreshing)
+            val departures = state.departures.getValue(repo.current[0].id)
+            assertEquals(1, departures.departures.size) // dernières données conservées
+            assertEquals(7, state.oldestAge!!.minutes)
+            assertEquals(stale, cache.current["S1"])
+
+            // Le réseau revient : le bandeau disparaît.
+            source.errors.clear()
+            serve("S1", dep(120))
+            viewModel.refresh()
+            runCurrent()
+            val ok = latest(this)
+            assertNull(ok.problem)
+            assertEquals(Freshness.Fresh, ok.departures.getValue(repo.current[0].id).age!!.freshness)
+            cancelAndIgnoreRemainingEvents()
+        }
+    }
+
+    @Test
+    fun `erreur serveur et echec partiel`() = runTest(main.dispatcher) {
+        add("S1"); add("S2")
+        serve("S2", dep(120))
+        source.errors["S1"] = dev.karmakat.tbmieux.domain.DepartureFetchException(RefreshFailure.Server, "HTTP 503")
+        viewModel.uiState.test {
+            runCurrent()
+            viewModel.refresh()
+            runCurrent()
+            assertEquals(RefreshProblem(RefreshFailure.Server, partial = true), latest(this).problem)
+            source.errors["S2"] = IOException("coupé")
+            advance(Duration.ofSeconds(1))
+            viewModel.refresh()
+            runCurrent()
+            assertEquals(RefreshProblem(RefreshFailure.Network, partial = false), latest(this).problem)
+            cancelAndIgnoreRemainingEvents()
+        }
+    }
+
+    @Test
+    fun `sens a verifier et aucun passage sans erreur la nuit`() = runTest(main.dispatcher) {
+        add("S1") // L1 direction 0
+        add("S2", "L2") // L2 direction 0
+        serve("S1", dep(60, direction = "1"), dep(300, direction = "1"))
+        serve("S2") // la nuit : plus rien
+        viewModel.uiState.test {
+            runCurrent()
+            viewModel.refresh()
+            runCurrent()
+            val state = latest(this)
+            val (suspect, night) = repo.current.map { state.departures.getValue(it.id) }
+            assertTrue(suspect.directionSuspect)
+            assertTrue(suspect.departures.isEmpty())
+            assertFalse(night.directionSuspect)
+            assertTrue(night.hasData)
+            assertTrue(night.departures.isEmpty())
+            assertNull(state.problem)
+            cancelAndIgnoreRemainingEvents()
+        }
+    }
+
+    @Test
+    fun `favori jamais actualise sans donnees puis supprime du cache avec le favori`() = runTest(main.dispatcher) {
+        add("S1")
+        viewModel.uiState.test {
+            runCurrent()
+            val state = latest(this)
+            assertFalse(state.departuresOf(repo.current[0]).hasData)
+            assertNull(state.oldestAge)
+            cancelAndIgnoreRemainingEvents()
+        }
+    }
+
+    @Test
+    fun `l'ancien comportement de la liste reste inchange apres une actualisation`() = runTest(main.dispatcher) {
+        add("S1"); add("S2")
+        serve("S1", dep(60)); serve("S2", dep(120))
+        viewModel.uiState.test {
+            runCurrent()
+            viewModel.refresh()
+            runCurrent()
+            assertEquals(listOf("S1", "S2"), latest(this).favorites!!.map { it.stopPointRef })
+            assertEquals(setOf("S1", "S2"), source.calls.map { it.stopPointRef }.toSet())
+            cancelAndIgnoreRemainingEvents()
+        }
+    }
+
+    @Test
+    fun `le ticker et l'observation s'arretent quand l'ecran n'est plus visible`() = runTest(main.dispatcher) {
+        add("S1")
+        serve("S1", dep(3_000))
+        var reads = 0
+        val counting = object : java.time.Clock() {
+            override fun getZone() = clock.zone
+            override fun withZone(zone: java.time.ZoneId?) = this
+            override fun instant(): Instant = clock.instant().also { reads++ }
+        }
+        val vm = FavoritesViewModel(repo, FakeReferentiel(), cache, RefreshDepartures(source, cache, repo, counting), counting)
+        vm.uiState.test {
+            runCurrent()
+            advance(Duration.ofSeconds(60)) // 2 ticks
+            val whileVisible = reads
+            assertTrue(whileVisible >= 3)
+            cancelAndIgnoreRemainingEvents()
+        }
+        advance(Duration.ofSeconds(6)) // délai de grâce de 5 s écoulé : plus aucun abonné
+        val afterStop = reads
+        advance(Duration.ofMinutes(10))
+        assertEquals(afterStop, reads)
     }
 
     @Test

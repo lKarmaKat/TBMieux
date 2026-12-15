@@ -1,0 +1,162 @@
+package dev.karmakat.tbmieux.ui.detail
+
+import app.cash.turbine.ReceiveTurbine
+import dev.karmakat.tbmieux.domain.Departure
+import dev.karmakat.tbmieux.domain.DepartureBatch
+import dev.karmakat.tbmieux.domain.NewFavorite
+import dev.karmakat.tbmieux.domain.RefreshDepartures
+import dev.karmakat.tbmieux.domain.RefreshFailure
+import dev.karmakat.tbmieux.domain.StopDepartures
+import dev.karmakat.tbmieux.domain.TimeLabel
+import dev.karmakat.tbmieux.testutil.FakeDepartureCache
+import dev.karmakat.tbmieux.testutil.FakeDepartureSource
+import dev.karmakat.tbmieux.testutil.FakeFavoriteRepository
+import dev.karmakat.tbmieux.testutil.MainDispatcherRule
+import dev.karmakat.tbmieux.testutil.TestClock
+import dev.karmakat.tbmieux.ui.favorites.RefreshProblem
+import java.io.IOException
+import java.time.Duration
+import kotlinx.coroutines.test.TestScope
+import kotlinx.coroutines.test.advanceTimeBy
+import kotlinx.coroutines.test.runCurrent
+import kotlinx.coroutines.test.runTest
+import app.cash.turbine.test
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Before
+import org.junit.Rule
+import org.junit.Test
+
+class FavoriteDetailViewModelTest {
+    @get:Rule
+    val main = MainDispatcherRule()
+
+    private val clock = TestClock()
+    private val repo = FakeFavoriteRepository()
+    private val cache = FakeDepartureCache()
+    private val source = FakeDepartureSource()
+    private lateinit var refresh: RefreshDepartures
+
+    @Before
+    fun setUp() {
+        refresh = RefreshDepartures(source, cache, repo, clock)
+    }
+
+    private fun viewModel(id: Long) = FavoriteDetailViewModel(id, repo, cache, refresh, clock)
+
+    private suspend fun add(stop: String, line: String = "L1", direction: String = "0") =
+        repo.add(NewFavorite(stop, line, direction, "Arrêt $stop", line.removePrefix("L"), "Dir $direction"))
+
+    private fun dep(secondsFromNow: Long, direction: String = "0", line: String = "L1") = Departure(
+        line, direction, "Dir", "J$secondsFromNow$direction$line",
+        expectedAt = clock.now.plusSeconds(secondsFromNow), aimedAt = clock.now.plusSeconds(secondsFromNow - 120),
+    )
+
+    private fun TestScope.content(turbine: ReceiveTurbine<FavoriteDetailUiState>): FavoriteDetailUiState.Content {
+        runCurrent()
+        return turbine.expectMostRecentItem() as FavoriteDetailUiState.Content
+    }
+
+    @Test
+    fun `jusqu'a huit passages avec ecart et heure`() = runTest(main.dispatcher) {
+        add("S1")
+        val deps = (1..10L).map { dep(it * 120) } + dep(30, direction = "1")
+        cache.put(StopDepartures("S1", clock.now, clock.now, deps))
+        viewModel(repo.current[0].id).uiState.test {
+            val state = content(this)
+            assertEquals(8, state.departures.departures.size)
+            val first = state.departures.departures.first()
+            assertEquals(TimeLabel.Minutes(2), first.label)
+            assertEquals(2, first.deviationMinutes) // prévu 2 min après le théorique
+            assertEquals("13:02", first.clockTime.let { "%02d:%02d".format(it.hour, it.minute) })
+            assertFalse(state.departures.directionSuspect) // la direction du favori apparaît
+            cancelAndIgnoreRemainingEvents()
+        }
+    }
+
+    @Test
+    fun `sens a verifier`() = runTest(main.dispatcher) {
+        add("S1")
+        cache.put(StopDepartures("S1", clock.now, clock.now, listOf(dep(60, direction = "1"))))
+        viewModel(repo.current[0].id).uiState.test {
+            assertTrue(content(this).departures.directionSuspect)
+            cancelAndIgnoreRemainingEvents()
+        }
+    }
+
+    @Test
+    fun `favori inconnu`() = runTest(main.dispatcher) {
+        viewModel(42).uiState.test {
+            assertEquals(FavoriteDetailUiState.Loading, awaitItem())
+            runCurrent()
+            assertEquals(FavoriteDetailUiState.NotFound, expectMostRecentItem())
+            cancelAndIgnoreRemainingEvents()
+        }
+    }
+
+    @Test
+    fun `suppression referme l'ecran via l'etat introuvable`() = runTest(main.dispatcher) {
+        add("S1"); add("S2")
+        val id = repo.current[0].id
+        val viewModel = viewModel(id)
+        viewModel.uiState.test {
+            content(this)
+            viewModel.delete()
+            runCurrent()
+            assertEquals(FavoriteDetailUiState.NotFound, expectMostRecentItem())
+            assertEquals(listOf("S2"), repo.current.map { it.stopPointRef })
+            cancelAndIgnoreRemainingEvents()
+        }
+    }
+
+    @Test
+    fun `ouverture actualise seulement l'arret du favori quand la donnee est ancienne ou absente`() = runTest(main.dispatcher) {
+        add("S1"); add("S2")
+        source.batches["S1"] = DepartureBatch("S1", clock.now, listOf(dep(300)))
+        val viewModel = viewModel(repo.current[0].id)
+        viewModel.uiState.test {
+            runCurrent()
+            viewModel.onScreenStarted()
+            runCurrent()
+            assertEquals(listOf("S1"), source.calls.map { it.stopPointRef })
+            assertEquals(TimeLabel.Minutes(5), content(this).departures.departures.first().label)
+
+            // Donnée toute fraîche (< 30 s) : pas de nouvelle requête à la réouverture.
+            viewModel.onScreenStarted()
+            runCurrent()
+            assertEquals(1, source.calls.size)
+
+            clock.advance(Duration.ofSeconds(31))
+            advanceTimeBy(31_000)
+            runCurrent()
+            viewModel.onScreenStarted()
+            runCurrent()
+            assertEquals(2, source.calls.size)
+            cancelAndIgnoreRemainingEvents()
+        }
+    }
+
+    @Test
+    fun `erreur reseau a l'actualisation conserve les passages`() = runTest(main.dispatcher) {
+        add("S1")
+        cache.put(StopDepartures("S1", clock.now, clock.now, listOf(dep(300))))
+        source.errors["S1"] = IOException("hors ligne")
+        val viewModel = viewModel(repo.current[0].id)
+        viewModel.uiState.test {
+            runCurrent()
+            viewModel.refresh()
+            runCurrent()
+            val state = content(this)
+            assertEquals(RefreshProblem(RefreshFailure.Network, partial = false), state.problem)
+            assertEquals(1, state.departures.departures.size)
+            assertFalse(state.refreshing)
+            source.errors.clear()
+            viewModel.refresh()
+            runCurrent()
+            assertNull(content(this).problem)
+            cancelAndIgnoreRemainingEvents()
+        }
+    }
+}
