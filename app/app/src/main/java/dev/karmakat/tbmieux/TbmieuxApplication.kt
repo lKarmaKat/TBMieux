@@ -7,6 +7,7 @@ import dev.karmakat.tbmieux.work.ReferentielWorkerDependencies
 import dev.karmakat.tbmieux.work.ReferentielWorkerDependenciesProvider
 import dev.karmakat.tbmieux.widget.WidgetDependencies
 import dev.karmakat.tbmieux.widget.WidgetDependenciesProvider
+import dev.karmakat.tbmieux.widget.UnlockReceiver
 import dev.karmakat.tbmieux.widget.WidgetRedrawObserver
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
@@ -23,6 +24,10 @@ open class TbmieuxApplication : Application(), ReferentielWorkerDependenciesProv
 
     override val widgetDependencies: WidgetDependencies get() = container
 
+    /** Récepteur de déverrouillage (conservé pour les tests). */
+    var unlockReceiver: UnlockReceiver? = null
+        private set
+
     private val applicationScope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
 
     /** Point d'extension des tests : un conteneur dont le client HTTP n'atteint jamais le réseau. */
@@ -33,6 +38,12 @@ open class TbmieuxApplication : Application(), ReferentielWorkerDependenciesProv
         container = createContainer()
         // Le widget suit le cache : favori supprimé / ajouté / réordonné, passages actualisés par l'application.
         WidgetRedrawObserver(container).start(applicationScope)
+        // Déverrouillage du téléphone : actualise les widgets (rien s'il n'y en a pas). Enregistrement dynamique, sans permission.
+        try {
+            unlockReceiver = UnlockReceiver.register(this, container)
+        } catch (e: RuntimeException) {
+            Log.e(TAG, "Enregistrement du récepteur de déverrouillage impossible", e)
+        }
         // Accès base et WorkManager hors du thread principal ; une erreur de planification ne doit pas faire planter l'application.
         applicationScope.launch(Dispatchers.IO) {
             try {
