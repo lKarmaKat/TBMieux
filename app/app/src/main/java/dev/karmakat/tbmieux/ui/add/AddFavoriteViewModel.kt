@@ -5,7 +5,9 @@ import androidx.lifecycle.viewModelScope
 import dev.karmakat.tbmieux.domain.AddFavoriteResult
 import dev.karmakat.tbmieux.domain.DirectionProposal
 import dev.karmakat.tbmieux.domain.DirectionResolver
+import dev.karmakat.tbmieux.domain.DirectionOption
 import dev.karmakat.tbmieux.domain.FavoriteRepository
+import dev.karmakat.tbmieux.domain.LineStop
 import dev.karmakat.tbmieux.domain.LineSummary
 import dev.karmakat.tbmieux.domain.NewFavorite
 import dev.karmakat.tbmieux.domain.ReferentielDownloadState
@@ -38,6 +40,17 @@ sealed interface SearchState {
     data class Results(val groups: List<StopGroup>, val truncated: Boolean = false) : SearchState
 }
 
+/** Les deux voies d'ajout de E2 (specs/02) : par recherche d'arrêt (défaut) ou par ligne. */
+enum class AddMode { ByStop, ByLine }
+
+/** Liste des lignes de la voie « par ligne ». */
+sealed interface LinesListState {
+    data object Idle : LinesListState
+    data object Loading : LinesListState
+    data object Error : LinesListState
+    data class Loaded(val lines: List<LineSummary>) : LinesListState
+}
+
 sealed interface DirectionsState {
     data object Loading : DirectionsState
     data class Loaded(val proposal: DirectionProposal) : DirectionsState
@@ -51,17 +64,46 @@ sealed interface AddStep {
 
     data class Lines(val stopPoint: StopPointChoice) : AddStep
 
+    /** Voie « par ligne » : direction de la ligne choisie ([options] : destinations lisibles, jamais les codes 0/1 seuls). */
+    data class LineDirections(val line: LineSummary, val options: List<DirectionOption>) : AddStep
+
+    /**
+     * Voie « par ligne » : arrêts desservis par [line], triés par nom (le référentiel ne donne ni l'ordre des arrêts sur la
+     * ligne ni leur sens : les deux sens sont mélangés, voir [LineStop]). [filter] : recherche dans la liste.
+     */
+    data class LineStops(
+        val line: LineSummary,
+        val direction: DirectionOption,
+        val stops: List<LineStop>,
+        val filter: String = "",
+    ) : AddStep {
+        val visibleStops: List<LineStop>
+            get() {
+                val wanted = normalizeForSearch(filter)
+                return if (wanted.isEmpty()) stops else stops.filter { normalizeForSearch(it.name).contains(wanted) }
+            }
+    }
+
     data class Directions(
         val stopPoint: StopPointChoice,
         val line: LineSummary,
         val directions: DirectionsState = DirectionsState.Loading,
         val selectedDirectionRef: String? = null,
+        /** Voie « par ligne » : direction choisie à l'étape précédente, présélectionnée si l'arrêt la dessert. */
+        val intendedDirectionRef: String? = null,
+        /** Libellé lisible du sens choisi (message « aucun passage dans ce sens »). */
+        val intendedLabel: String = "",
         /** Case « j'ai compris » : exigée pour ajouter quand la direction n'a pas pu être confirmée. */
         val unconfirmedAcknowledged: Boolean = false,
         val submitting: Boolean = false,
     ) : AddStep {
         val needsAcknowledgement: Boolean
             get() = (directions as? DirectionsState.Loaded)?.proposal?.confirmed == false
+
+        /** Voie « par ligne » : sens choisi, mais aucun passage observé à cet arrêt dans ce sens (l'arrêt dessert peut-être l'autre sens). */
+        val intendedMissing: Boolean
+            get() = intendedDirectionRef != null && directions is DirectionsState.Loaded &&
+                directions.proposal.confirmed && directions.proposal.options.none { it.directionRef == intendedDirectionRef }
 
         val canConfirm: Boolean
             get() = directions is DirectionsState.Loaded && selectedDirectionRef != null && !submitting &&
@@ -76,6 +118,10 @@ data class AddFavoriteUiState(
     val referentielEmpty: Boolean? = null,
     val download: ReferentielDownloadState = ReferentielDownloadState.Unknown,
     val stack: List<AddStep> = listOf(AddStep.Search),
+    val mode: AddMode = AddMode.ByStop,
+    val lines: LinesListState = LinesListState.Idle,
+    /** Voie « par ligne » : la lecture des arrêts de la ligne a échoué (stockage) ; un nouvel appui sur la direction réessaie. */
+    val lineStopsFailed: Boolean = false,
 ) {
     val step: AddStep get() = stack.last()
     val canGoBack: Boolean get() = stack.size > 1
@@ -103,6 +149,9 @@ class AddFavoriteViewModel(
     private val query = MutableStateFlow("")
     private var directionsJob: Job? = null
     private var groupJob: Job? = null
+
+    private var linesJob: Job? = null
+    private var lineStepJob: Job? = null
 
     private val _events = Channel<AddFavoriteEvent>(Channel.BUFFERED)
     val events: Flow<AddFavoriteEvent> = _events.receiveAsFlow()
@@ -199,8 +248,84 @@ class AddFavoriteViewModel(
         directionsJob?.cancel()
         directionsJob = viewModelScope.launch {
             val proposal = directionResolver.propose(stopPoint.stopPointRef, line.lineRef)
-            updateDirections { it.copy(directions = DirectionsState.Loaded(proposal)) }
+            updateDirections { step ->
+                // Voie « par ligne » : le sens choisi est présélectionné s'il fait partie des sens proposés pour cet arrêt.
+                val preselected = step.intendedDirectionRef?.takeIf { ref -> proposal.options.any { it.directionRef == ref } }
+                step.copy(directions = DirectionsState.Loaded(proposal), selectedDirectionRef = preselected)
+            }
         }
+    }
+
+    // --- Voie « par ligne » ----------------------------------------------------------------------
+
+    /** Bascule entre « Par arrêt » et « Par ligne » (seulement depuis la première étape) ; la liste des lignes se charge à la demande. */
+    fun setMode(mode: AddMode) {
+        val state = _state.value
+        if (state.step !is AddStep.Search || state.mode == mode) return
+        _state.update { it.copy(mode = mode) }
+        if (mode == AddMode.ByLine && _state.value.lines !is LinesListState.Loaded) loadLines()
+    }
+
+    /** Charge (ou recharge, après une erreur) la liste des lignes qui desservent au moins un arrêt. */
+    fun loadLines() {
+        if (linesJob?.isActive == true) return
+        _state.update { it.copy(lines = LinesListState.Loading) }
+        linesJob = viewModelScope.launch {
+            val result = try {
+                LinesListState.Loaded(catalog.linesWithStops())
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                LinesListState.Error
+            }
+            _state.update { it.copy(lines = result) }
+        }
+    }
+
+    /** Voie « par ligne » : ligne choisie dans la liste ; propose ses directions (libellés lisibles). */
+    fun selectLineInList(line: LineSummary) {
+        if (_state.value.step !is AddStep.Search || _state.value.mode != AddMode.ByLine || lineStepJob?.isActive == true) return
+        lineStepJob = viewModelScope.launch {
+            val options = directionResolver.optionsForLine(line.lineRef)
+            push(AddStep.LineDirections(line, options))
+        }
+    }
+
+    /** Voie « par ligne » : direction choisie ; charge les arrêts de la ligne. */
+    fun selectLineDirection(option: DirectionOption) {
+        val step = _state.value.step as? AddStep.LineDirections ?: return
+        if (option !in step.options || lineStepJob?.isActive == true) return
+        lineStepJob = viewModelScope.launch {
+            val stops = try {
+                catalog.stopsOfLine(step.line.lineRef)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                _state.update { it.copy(lineStopsFailed = true) }
+                return@launch
+            }
+            _state.update { it.copy(lineStopsFailed = false) }
+            push(AddStep.LineStops(step.line, option, stops))
+        }
+    }
+
+    fun onLineStopFilterChange(text: String) {
+        _state.update { state ->
+            val top = state.step as? AddStep.LineStops ?: return@update state
+            state.copy(stack = state.stack.dropLast(1) + top.copy(filter = text))
+        }
+    }
+
+    /**
+     * Voie « par ligne » : arrêt choisi. On passe par l'étape de validation habituelle (sens observés à cet arrêt, case
+     * « j'ai compris » si non confirmés, même règle anti-doublon), avec le sens choisi présélectionné.
+     */
+    fun selectLineStop(stop: LineStop) {
+        val step = _state.value.step as? AddStep.LineStops ?: return
+        if (step.stops.none { it.stopPointRef == stop.stopPointRef }) return
+        val choice = StopPointChoice(stop.stopPointRef, stop.name, listOf(step.line))
+        push(AddStep.Directions(choice, step.line, intendedDirectionRef = step.direction.directionRef, intendedLabel = step.direction.label))
+        loadDirections(choice, step.line)
     }
 
     fun setUnconfirmedAcknowledged(acknowledged: Boolean) {
@@ -247,7 +372,8 @@ class AddFavoriteViewModel(
     fun back(): Boolean {
         if (!_state.value.canGoBack) return false
         directionsJob?.cancel()
-        _state.update { it.copy(stack = it.stack.dropLast(1)) }
+        lineStepJob?.cancel()
+        _state.update { it.copy(stack = it.stack.dropLast(1), lineStopsFailed = false) }
         return true
     }
 

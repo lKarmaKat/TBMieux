@@ -2,12 +2,14 @@ package dev.karmakat.tbmieux.data.repository
 
 import dev.karmakat.tbmieux.data.db.ReferentielDao
 import dev.karmakat.tbmieux.domain.LineDirection
+import dev.karmakat.tbmieux.domain.LineStop
 import dev.karmakat.tbmieux.domain.LineSummary
 import dev.karmakat.tbmieux.domain.StopArea
 import dev.karmakat.tbmieux.domain.StopCatalog
 import dev.karmakat.tbmieux.domain.StopGroup
 import dev.karmakat.tbmieux.domain.StopPointChoice
 import dev.karmakat.tbmieux.domain.groupStopAreas
+import dev.karmakat.tbmieux.domain.normalizeForSearch
 import dev.karmakat.tbmieux.domain.sortedNaturally
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
@@ -42,6 +44,17 @@ class StopCatalogRepository(
             // Un arrêt physique sans ligne n'est pas proposé.
             if (lines.isEmpty()) null else StopPointChoice(sp.stopPoint.stopPointRef, sp.stopPoint.name, lines)
         }
+    }
+
+    override suspend fun linesWithStops(): List<LineSummary> = withContext(ioDispatcher) {
+        dao.linesWithStops().map { LineSummary(it.lineRef, it.code) }.sortedNaturally()
+    }
+
+    override suspend fun stopsOfLine(lineRef: String): List<LineStop> = withContext(ioDispatcher) {
+        dao.stopsOfLine(lineRef)
+            .map { LineStop(it.stopPointRef, it.name) }
+            // Tri alphabétique insensible aux accents et à la casse (SQLite trie par code de caractère).
+            .sortedWith(compareBy<LineStop> { normalizeForSearch(it.name) }.thenBy { it.name }.thenBy { it.stopPointRef })
     }
 
     override suspend fun knownDirections(lineRef: String): List<LineDirection> = withContext(ioDispatcher) {

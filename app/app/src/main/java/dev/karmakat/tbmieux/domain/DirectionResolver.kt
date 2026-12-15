@@ -79,6 +79,23 @@ class DirectionResolver(
         )
     }
 
+    /**
+     * Directions proposées pour une ligne seule (voie « par ligne » de E2), sans appel réseau : libellés de destination de
+     * lines-discovery, complétés par les deux sens « 0 » et « 1 » (74 lignes sur 202 n'ont aucune destination, 11 une seule),
+     * dont le libellé inconnu est générique (« Sens N »). L'étape suivante, par arrêt, confirme les sens réellement observés.
+     */
+    suspend fun optionsForLine(lineRef: String): List<DirectionOption> {
+        val known = try {
+            catalog.knownDirections(lineRef)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            emptyList()
+        }
+        val refs = (known.map { it.directionRef } + listOf("0", "1")).distinct().sorted()
+        return refs.map { ref -> DirectionOption(ref, resolveDirectionLabel(lineRef, ref, emptyList(), known, genericLabel)) }
+    }
+
     companion object {
         const val DEFAULT_TIMEOUT_MILLIS = 8_000L
     }

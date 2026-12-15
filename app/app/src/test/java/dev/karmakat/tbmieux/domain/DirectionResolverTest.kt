@@ -71,6 +71,27 @@ class DirectionResolverTest {
     }
 
     @Test
+    fun `voie par ligne - destinations lisibles de lines-discovery, jamais les codes seuls`() = runTest {
+        val options = resolver { _, _ -> batch() }.optionsForLine("L1")
+        assertEquals(listOf(DirectionOption("0", "MERIGNAC BEAUDESERT"), DirectionOption("1", "ARTIGUES BLANCHERIE")), options)
+    }
+
+    @Test
+    fun `voie par ligne - une seule destination connue, l'autre sens est generique`() = runTest {
+        val catalog = FakeStopCatalog(directions = mapOf("L7" to listOf(LineDirection("L7", "1", "GARE"))))
+        val options = resolver(catalog) { _, _ -> batch() }.optionsForLine("L7")
+        assertEquals(listOf(DirectionOption("0", "Sens 0"), DirectionOption("1", "GARE")), options)
+    }
+
+    @Test
+    fun `voie par ligne - aucune destination, deux sens generiques, erreur du catalogue sans plantage`() = runTest {
+        val none = resolver(FakeStopCatalog()) { _, _ -> batch() }.optionsForLine("L9")
+        assertEquals(listOf(DirectionOption("0", "Sens 0"), DirectionOption("1", "Sens 1")), none)
+        val broken = FakeStopCatalog().also { it.directionsError = IOException("disque") }
+        assertEquals(2, resolver(broken) { _, _ -> batch() }.optionsForLine("L1").size)
+    }
+
+    @Test
     fun `aucun passage - directions connues non confirmees`() = runTest {
         val proposal = resolver { _, _ -> batch() }.propose("S1", "L1")
         assertFalse(proposal.confirmed)

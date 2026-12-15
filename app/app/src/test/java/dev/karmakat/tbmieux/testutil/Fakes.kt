@@ -90,6 +90,10 @@ class FakeStopCatalog(
     val queries = mutableListOf<String>()
     var searchError: Exception? = null
     var directionsError: Exception? = null
+    var lineSummaries: List<dev.karmakat.tbmieux.domain.LineSummary> = emptyList()
+    var lineStops: Map<String, List<dev.karmakat.tbmieux.domain.LineStop>> = emptyMap()
+    var linesError: Exception? = null
+    var lineStopsError: Exception? = null
 
     override suspend fun searchStops(query: String, limit: Int): List<StopGroup> {
         queries += query
@@ -98,6 +102,16 @@ class FakeStopCatalog(
     }
 
     override suspend fun stopPointsOf(areaRefs: List<String>): List<StopPointChoice> = stopPoints[areaRefs].orEmpty()
+
+    override suspend fun linesWithStops(): List<dev.karmakat.tbmieux.domain.LineSummary> {
+        linesError?.let { throw it }
+        return lineSummaries
+    }
+
+    override suspend fun stopsOfLine(lineRef: String): List<dev.karmakat.tbmieux.domain.LineStop> {
+        lineStopsError?.let { throw it }
+        return lineStops[lineRef].orEmpty()
+    }
 
     override suspend fun knownDirections(lineRef: String): List<LineDirection> {
         directionsError?.let { throw it }

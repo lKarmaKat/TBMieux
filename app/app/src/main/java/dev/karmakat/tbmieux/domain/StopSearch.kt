@@ -22,6 +22,12 @@ data class StopPointChoice(
 )
 
 /**
+ * Arrêt physique desservi par une ligne (voie « par ligne » de E2). Le référentiel ne donne ni le sens de circulation de
+ * l'arrêt ni son rang sur la ligne : on ne peut donc pas filtrer par direction ni ordonner par parcours.
+ */
+data class LineStop(val stopPointRef: String, val name: String)
+
+/**
  * Regroupe les zones homonymes : une seule entrée par nom normalisé ; les zones sans ligne desservie
  * ne sont pas proposées. L'ordre de [areas] (pertinence) est conservé selon la première zone de chaque nom.
  */
@@ -46,6 +52,15 @@ interface StopCatalog {
 
     /** Arrêts physiques desservis (au moins une ligne) des zones données. */
     suspend fun stopPointsOf(areaRefs: List<String>): List<StopPointChoice>
+
+    /** Lignes qui desservent au moins un arrêt, en tri naturel (voie « par ligne »). */
+    suspend fun linesWithStops(): List<LineSummary>
+
+    /**
+     * Arrêts physiques desservis par [lineRef], **toutes directions confondues**, triés par nom (alphabétique, insensible aux
+     * accents) puis identifiant : le référentiel ne fournit pas l'ordre des arrêts sur la ligne ni leur sens.
+     */
+    suspend fun stopsOfLine(lineRef: String): List<LineStop>
 
     /** Directions connues d'une ligne (lines-discovery) ; liste vide si aucune. */
     suspend fun knownDirections(lineRef: String): List<LineDirection>

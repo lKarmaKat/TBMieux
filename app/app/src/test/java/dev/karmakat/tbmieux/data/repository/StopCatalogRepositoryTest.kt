@@ -107,4 +107,41 @@ class StopCatalogRepositoryTest {
         db.referentielDao().replaceAll(emptyList(), emptyList(), emptyList(), emptyList(), emptyList())
         assertEquals(true, catalog.isEmpty.first())
     }
+
+    @Test
+    fun `lignes qui desservent au moins un arret, tri naturel`() = runBlocking {
+        // L1, L10 et LA desservent des arrêts ; une ligne sans arrêt n'est pas proposée.
+        db.referentielDao().replaceAll(
+            lines = listOf(LineEntity("L10", "10", "Bus 10"), LineEntity("L2", "2", "Bus 2"), LineEntity("L1", "1", "Lianes 1"), LineEntity("LZ", "Z", "Sans arrêt")),
+            directions = emptyList(),
+            areas = listOf(StopAreaEntity("A", "Zone", "zone")),
+            stopPoints = listOf(StopPointEntity("S1", "A", "Zone", 0.0, 0.0)),
+            stopPointLines = listOf(StopPointLineEntity("S1", "L10"), StopPointLineEntity("S1", "L2"), StopPointLineEntity("S1", "L1")),
+        )
+        assertEquals(listOf("1", "2", "10"), catalog.linesWithStops().map { it.code })
+    }
+
+    @Test
+    fun `arrets d'une ligne - alphabetique sans accents, doublons de nom conserves, autres lignes exclues`() = runBlocking {
+        db.referentielDao().replaceAll(
+            lines = listOf(LineEntity("L1", "1", "Lianes 1"), LineEntity("L2", "2", "Bus 2")),
+            directions = emptyList(),
+            areas = listOf(StopAreaEntity("A", "Zone", "zone")),
+            stopPoints = listOf(
+                StopPointEntity("S3", "A", "Zénith", 0.0, 0.0),
+                StopPointEntity("S1", "A", "Manège", 0.0, 0.0),
+                StopPointEntity("S2", "A", "Manège", 0.0, 0.0),
+                StopPointEntity("S4", "A", "Arlac", 0.0, 0.0),
+                StopPointEntity("S5", "A", "Autre ligne", 0.0, 0.0),
+            ),
+            stopPointLines = listOf(
+                StopPointLineEntity("S1", "L1"), StopPointLineEntity("S2", "L1"), StopPointLineEntity("S3", "L1"),
+                StopPointLineEntity("S4", "L1"), StopPointLineEntity("S5", "L2"),
+            ),
+        )
+        val stops = catalog.stopsOfLine("L1")
+        assertEquals(listOf("Arlac", "Manège", "Manège", "Zénith"), stops.map { it.name })
+        assertEquals(listOf("S4", "S1", "S2", "S3"), stops.map { it.stopPointRef })
+        assertTrue(catalog.stopsOfLine("inconnue").isEmpty())
+    }
 }

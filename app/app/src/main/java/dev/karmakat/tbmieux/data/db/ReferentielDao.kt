@@ -174,6 +174,27 @@ abstract class ReferentielDao {
     @Query("SELECT * FROM line ORDER BY code, lineRef")
     abstract suspend fun allLines(): List<LineEntity>
 
+    /** Lignes desservant au moins un arrêt physique (voie « par ligne » de E2). */
+    @Query(
+        """
+        SELECT * FROM line l
+        WHERE EXISTS (SELECT 1 FROM stop_point_line spl WHERE spl.lineRef = l.lineRef)
+        ORDER BY l.code, l.lineRef
+        """,
+    )
+    abstract suspend fun linesWithStops(): List<LineEntity>
+
+    /** Arrêts physiques desservis par la ligne (les deux sens mélangés : le référentiel ne les distingue pas). */
+    @Query(
+        """
+        SELECT sp.* FROM stop_point sp
+        JOIN stop_point_line spl ON spl.stopPointRef = sp.stopPointRef
+        WHERE spl.lineRef = :lineRef
+        ORDER BY sp.name, sp.stopPointRef
+        """,
+    )
+    abstract suspend fun stopsOfLine(lineRef: String): List<StopPointEntity>
+
     @Transaction
     @Query("SELECT * FROM line WHERE lineRef = :lineRef")
     abstract suspend fun getLineWithDirections(lineRef: String): LineWithDirections?

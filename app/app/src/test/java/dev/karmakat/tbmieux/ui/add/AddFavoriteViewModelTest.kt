@@ -375,4 +375,174 @@ class AddFavoriteViewModelTest {
         advanceUntilIdle()
         assertEquals(false, vm.uiState.value.referentielEmpty)
     }
+
+    // --- Voie « par ligne » ---------------------------------------------------------------------------------------
+
+    private val lineStops = listOf(
+        dev.karmakat.tbmieux.domain.LineStop("S1", "Manège"),
+        dev.karmakat.tbmieux.domain.LineStop("S2", "Manège"),
+        dev.karmakat.tbmieux.domain.LineStop("S9", "Quinconces"),
+    )
+
+    private fun byLineViewModel(): AddFavoriteViewModel {
+        catalog.lineSummaries = listOf(l1, l10)
+        catalog.lineStops = mapOf("L1" to lineStops)
+        return viewModel().also { it.setMode(AddMode.ByLine) }
+    }
+
+    @Test
+    fun `par ligne - parcours complet liste des lignes - direction - arrets - validation - ajout`() = runTest(main.dispatcher) {
+        val vm = byLineViewModel()
+        advanceUntilIdle()
+        assertEquals(AddMode.ByLine, vm.uiState.value.mode)
+        assertEquals(LinesListState.Loaded(listOf(l1, l10)), vm.uiState.value.lines)
+
+        vm.selectLineInList(l1)
+        advanceUntilIdle()
+        val directionsStep = vm.uiState.value.step as AddStep.LineDirections
+        // Libellés lisibles, jamais « 0 »/« 1 » seuls.
+        assertEquals(listOf("MERIGNAC", "ARTIGUES"), directionsStep.options.map { it.label })
+
+        vm.selectLineDirection(directionsStep.options.last())
+        advanceUntilIdle()
+        val stopsStep = vm.uiState.value.step as AddStep.LineStops
+        assertEquals(lineStops, stopsStep.stops)
+
+        vm.selectLineStop(lineStops[0])
+        // Étape de validation habituelle : sens observés à l'arrêt, sens choisi présélectionné.
+        advanceUntilIdle()
+        val step = vm.uiState.value.step as AddStep.Directions
+        assertEquals("1", step.selectedDirectionRef)
+        assertFalse(step.intendedMissing)
+        assertTrue(step.canConfirm)
+
+        vm.events.test {
+            vm.confirm()
+            assertEquals(AddFavoriteEvent.Added, awaitItem())
+        }
+        val saved = favorites.current.single()
+        assertEquals("S1", saved.stopPointRef)
+        assertEquals("L1", saved.lineRef)
+        assertEquals("1", saved.directionRef)
+        assertEquals("Manège", saved.stopName)
+        // Libellé observé sur les passages de l'arrêt (prioritaire sur lines-discovery).
+        assertEquals("ARTIGUES BLANCHERIE", saved.directionLabel)
+    }
+
+    @Test
+    fun `par ligne - meme regle anti-doublon que par arret`() = runTest(main.dispatcher) {
+        val vm = byLineViewModel()
+        advanceUntilIdle()
+        suspend fun journey(model: AddFavoriteViewModel) {
+            model.selectLineInList(l1); advanceUntilIdle()
+            model.selectLineDirection((model.uiState.value.step as AddStep.LineDirections).options.last()); advanceUntilIdle()
+            model.selectLineStop(lineStops[0]); advanceUntilIdle()
+            model.confirm()
+        }
+        vm.events.test {
+            journey(vm)
+            assertEquals(AddFavoriteEvent.Added, awaitItem())
+            val second = byLineViewModel()
+            advanceUntilIdle()
+            second.events.test {
+                journey(second)
+                assertEquals(AddFavoriteEvent.AlreadyPresent, awaitItem())
+            }
+            cancelAndIgnoreRemainingEvents()
+        }
+        assertEquals(1, favorites.current.size)
+    }
+
+    @Test
+    fun `par ligne - arret qui ne dessert pas le sens choisi - message, aucun sens preselectionne`() = runTest(main.dispatcher) {
+        departures = { listOf(departure("0", "MERIGNAC BEAUDESERT")) } // seulement le sens 0 observé à cet arrêt
+        val vm = byLineViewModel()
+        advanceUntilIdle()
+        vm.selectLineInList(l1); advanceUntilIdle()
+        vm.selectLineDirection((vm.uiState.value.step as AddStep.LineDirections).options.last()) // sens 1
+        advanceUntilIdle()
+        vm.selectLineStop(lineStops[0]); advanceUntilIdle()
+        val step = vm.uiState.value.step as AddStep.Directions
+        assertTrue(step.intendedMissing)
+        assertEquals(null, step.selectedDirectionRef)
+        assertFalse(step.canConfirm)
+        // L'utilisateur peut tout de même choisir l'autre sens proposé.
+        vm.selectDirection("0")
+        assertTrue((vm.uiState.value.step as AddStep.Directions).canConfirm)
+    }
+
+    @Test
+    fun `par ligne - reseau indisponible - sens choisi preselectionne mais case a cocher exigee`() = runTest(main.dispatcher) {
+        departures = { throw IOException("hors ligne") }
+        val vm = byLineViewModel()
+        advanceUntilIdle()
+        vm.selectLineInList(l1); advanceUntilIdle()
+        vm.selectLineDirection((vm.uiState.value.step as AddStep.LineDirections).options.first()); advanceUntilIdle()
+        vm.selectLineStop(lineStops[2]); advanceUntilIdle()
+        val step = vm.uiState.value.step as AddStep.Directions
+        assertEquals("0", step.selectedDirectionRef)
+        assertTrue(step.needsAcknowledgement)
+        assertFalse(step.canConfirm)
+        vm.setUnconfirmedAcknowledged(true)
+        assertTrue((vm.uiState.value.step as AddStep.Directions).canConfirm)
+    }
+
+    @Test
+    fun `par ligne - filtre des arrets sans accents, retour pas a pas, bascule de voie seulement a la premiere etape`() = runTest(main.dispatcher) {
+        val vm = byLineViewModel()
+        advanceUntilIdle()
+        vm.selectLineInList(l1); advanceUntilIdle()
+        vm.selectLineDirection((vm.uiState.value.step as AddStep.LineDirections).options.first()); advanceUntilIdle()
+        vm.onLineStopFilterChange("MANEGE")
+        val step = vm.uiState.value.step as AddStep.LineStops
+        assertEquals(listOf("S1", "S2"), step.visibleStops.map { it.stopPointRef })
+        vm.onLineStopFilterChange("zzz")
+        assertTrue((vm.uiState.value.step as AddStep.LineStops).visibleStops.isEmpty())
+
+        vm.setMode(AddMode.ByStop) // ignoré hors de la première étape
+        assertEquals(AddMode.ByLine, vm.uiState.value.mode)
+        assertTrue(vm.back())
+        assertTrue(vm.uiState.value.step is AddStep.LineDirections)
+        assertTrue(vm.back())
+        assertEquals(AddStep.Search, vm.uiState.value.step)
+        vm.setMode(AddMode.ByStop)
+        assertEquals(AddMode.ByStop, vm.uiState.value.mode)
+    }
+
+    @Test
+    fun `par ligne - erreurs de lecture signalees sans plantage, nouvel essai possible`() = runTest(main.dispatcher) {
+        catalog.linesError = IOException("disque")
+        val vm = viewModel()
+        vm.setMode(AddMode.ByLine)
+        advanceUntilIdle()
+        assertEquals(LinesListState.Error, vm.uiState.value.lines)
+        catalog.linesError = null
+        catalog.lineSummaries = listOf(l1)
+        vm.loadLines()
+        advanceUntilIdle()
+        assertEquals(LinesListState.Loaded(listOf(l1)), vm.uiState.value.lines)
+
+        catalog.lineStopsError = IOException("disque")
+        vm.selectLineInList(l1); advanceUntilIdle()
+        val option = (vm.uiState.value.step as AddStep.LineDirections).options.first()
+        vm.selectLineDirection(option); advanceUntilIdle()
+        assertTrue(vm.uiState.value.lineStopsFailed)
+        assertTrue(vm.uiState.value.step is AddStep.LineDirections)
+        catalog.lineStopsError = null
+        catalog.lineStops = mapOf("L1" to lineStops)
+        vm.selectLineDirection(option); advanceUntilIdle()
+        assertFalse(vm.uiState.value.lineStopsFailed)
+        assertTrue(vm.uiState.value.step is AddStep.LineStops)
+    }
+
+    @Test
+    fun `par ligne - gardes, une etape ignoree hors de sa place`() = runTest(main.dispatcher) {
+        val vm = viewModel() // voie « par arrêt »
+        catalog.lineSummaries = listOf(l1)
+        vm.selectLineInList(l1); advanceUntilIdle() // pas en mode par ligne
+        assertEquals(AddStep.Search, vm.uiState.value.step)
+        vm.selectLineStop(lineStops[0])
+        vm.selectLineDirection(DirectionOption("0", "X"))
+        assertEquals(AddStep.Search, vm.uiState.value.step)
+    }
 }

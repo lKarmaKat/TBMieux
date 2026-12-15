@@ -34,6 +34,9 @@ import androidx.compose.material3.ListItem
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.RadioButton
+import androidx.compose.material3.SegmentedButton
+import androidx.compose.material3.SegmentedButtonDefaults
+import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
@@ -58,6 +61,8 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.karmakat.tbmieux.R
+import dev.karmakat.tbmieux.domain.DirectionOption
+import dev.karmakat.tbmieux.domain.LineStop
 import dev.karmakat.tbmieux.domain.LineSummary
 import dev.karmakat.tbmieux.domain.ReferentielDownloadState
 import dev.karmakat.tbmieux.domain.StopGroup
@@ -96,6 +101,12 @@ fun AddFavoriteRoute(viewModel: AddFavoriteViewModel, onClose: () -> Unit) {
         onRetryDirections = viewModel::retryDirections,
         onAcknowledgeChange = viewModel::setUnconfirmedAcknowledged,
         onRetryDownload = viewModel::retryReferentielDownload,
+        onSetMode = viewModel::setMode,
+        onRetryLines = viewModel::loadLines,
+        onSelectListLine = viewModel::selectLineInList,
+        onSelectLineDirection = viewModel::selectLineDirection,
+        onLineStopFilter = viewModel::onLineStopFilterChange,
+        onSelectLineStop = viewModel::selectLineStop,
     )
 }
 
@@ -114,9 +125,17 @@ fun AddFavoriteScreen(
     onRetryDirections: () -> Unit,
     onAcknowledgeChange: (Boolean) -> Unit,
     onRetryDownload: () -> Unit,
+    onSetMode: (AddMode) -> Unit = {},
+    onRetryLines: () -> Unit = {},
+    onSelectListLine: (LineSummary) -> Unit = {},
+    onSelectLineDirection: (DirectionOption) -> Unit = {},
+    onLineStopFilter: (String) -> Unit = {},
+    onSelectLineStop: (LineStop) -> Unit = {},
 ) {
     val title = when (state.step) {
         AddStep.Search -> R.string.add_title
+        is AddStep.LineDirections -> R.string.add_line_directions_title
+        is AddStep.LineStops -> R.string.add_line_stops_title
         is AddStep.StopPoints -> R.string.add_stops_title
         is AddStep.Lines -> R.string.add_lines_title
         is AddStep.Directions -> R.string.add_directions_title
@@ -139,11 +158,154 @@ fun AddFavoriteScreen(
             AddStep.Search -> if (state.referentielEmpty == true) {
                 ReferentielEmpty(state.download, onRetryDownload, modifier)
             } else {
-                SearchStep(state, onQueryChange, onSelectGroup, modifier)
+                Column(modifier = modifier) {
+                    ModeToggle(state.mode, onSetMode)
+                    when (state.mode) {
+                        AddMode.ByStop -> SearchStep(state, onQueryChange, onSelectGroup, Modifier.weight(1f))
+                        AddMode.ByLine -> LineListStep(state.lines, onRetryLines, onSelectListLine, Modifier.weight(1f))
+                    }
+                }
             }
+            is AddStep.LineDirections -> LineDirectionsStep(step, state.lineStopsFailed, onSelectLineDirection, modifier)
+            is AddStep.LineStops -> LineStopsStep(step, onLineStopFilter, onSelectLineStop, modifier)
             is AddStep.StopPoints -> StopPointsStep(step, onSelectStopPoint, modifier)
             is AddStep.Lines -> LinesStep(step, onSelectLine, modifier)
             is AddStep.Directions -> DirectionsStep(step, onSelectDirection, onConfirm, onRetryDirections, onAcknowledgeChange, modifier)
+        }
+    }
+}
+
+/** Choix de la voie d'ajout : « Par arrêt » (recherche) ou « Par ligne » ; une seule cible à la fois, annoncée comme bouton radio. */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun ModeToggle(mode: AddMode, onSetMode: (AddMode) -> Unit) {
+    val description = stringResource(R.string.add_mode_description)
+    SingleChoiceSegmentedButtonRow(
+        modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp).semantics { contentDescription = description },
+    ) {
+        val entries = listOf(AddMode.ByStop to R.string.add_mode_by_stop, AddMode.ByLine to R.string.add_mode_by_line)
+        entries.forEachIndexed { index, (value, label) ->
+            SegmentedButton(
+                selected = mode == value,
+                onClick = { onSetMode(value) },
+                shape = SegmentedButtonDefaults.itemShape(index, entries.size),
+            ) { Text(stringResource(label)) }
+        }
+    }
+}
+
+/** Voie « par ligne », étape 1 : toutes les lignes qui desservent au moins un arrêt, en tri naturel. */
+@Composable
+private fun LineListStep(lines: LinesListState, onRetry: () -> Unit, onSelect: (LineSummary) -> Unit, modifier: Modifier = Modifier) {
+    Column(modifier = modifier) {
+        when (lines) {
+            LinesListState.Idle, LinesListState.Loading -> Row(
+                modifier = Modifier.fillMaxWidth().padding(16.dp),
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                CircularProgressIndicator()
+                Text(stringResource(R.string.add_by_line_loading))
+            }
+            LinesListState.Error -> {
+                Message(stringResource(R.string.add_by_line_error))
+                OutlinedButton(onClick = onRetry, modifier = Modifier.padding(horizontal = 16.dp)) {
+                    Text(stringResource(R.string.add_by_line_retry))
+                }
+            }
+            is LinesListState.Loaded -> {
+                Message(stringResource(R.string.add_by_line_lines_hint))
+                LazyColumn {
+                    items(lines.lines, key = { it.lineRef }) { line ->
+                        val description = stringResource(R.string.add_line_description, line.code)
+                        ListItem(
+                            leadingContent = { LineBadge(line.code) },
+                            headlineContent = { Text(description) },
+                            modifier = Modifier.clickable { onSelect(line) },
+                        )
+                        HorizontalDivider()
+                    }
+                }
+            }
+        }
+    }
+}
+
+/** Voie « par ligne », étape 2 : directions de la ligne (destinations lisibles). */
+@Composable
+private fun LineDirectionsStep(step: AddStep.LineDirections, failed: Boolean, onSelect: (DirectionOption) -> Unit, modifier: Modifier = Modifier) {
+    Column(modifier = modifier) {
+        Row(
+            modifier = Modifier.fillMaxWidth().padding(16.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            LineBadge(step.line.code)
+            Text(stringResource(R.string.add_line_directions_subtitle, step.line.code), style = MaterialTheme.typography.titleMedium)
+        }
+        if (failed) Message(stringResource(R.string.add_line_stops_failed))
+        LazyColumn {
+            items(step.options, key = { it.directionRef }) { option ->
+                ListItem(
+                    headlineContent = { Text(stringResource(R.string.add_line_direction_option, option.label)) },
+                    modifier = Modifier.clickable { onSelect(option) },
+                )
+                HorizontalDivider()
+            }
+        }
+    }
+}
+
+/** Voie « par ligne », étape 3 : arrêts de la ligne par ordre alphabétique (ordre du parcours et sens non disponibles). */
+@Composable
+private fun LineStopsStep(step: AddStep.LineStops, onFilter: (String) -> Unit, onSelect: (LineStop) -> Unit, modifier: Modifier = Modifier) {
+    // Plusieurs arrêts physiques portent le même nom (un par sens, souvent) : on les numérote pour les distinguer.
+    val numbered = remember(step.stops) {
+        val counts = step.stops.groupingBy { it.name }.eachCount()
+        val seen = mutableMapOf<String, Int>()
+        step.stops.map { stop -> Triple(stop, seen.merge(stop.name, 1, Int::plus)!!, counts.getValue(stop.name)) }
+    }
+    val visibleRefs = step.visibleStops.map { it.stopPointRef }.toSet()
+    val visible = numbered.filter { (stop, _, _) -> stop.stopPointRef in visibleRefs }
+    Column(modifier = modifier.imePadding()) {
+        Row(
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            LineBadge(step.line.code)
+            Text(stringResource(R.string.add_line_stops_subtitle, step.line.code, step.direction.label), style = MaterialTheme.typography.titleMedium)
+        }
+        Text(
+            text = stringResource(R.string.add_line_stops_note),
+            modifier = Modifier.padding(horizontal = 16.dp),
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        OutlinedTextField(
+            value = step.filter,
+            onValueChange = onFilter,
+            modifier = Modifier.fillMaxWidth().padding(16.dp),
+            label = { Text(stringResource(R.string.add_line_stops_filter)) },
+            singleLine = true,
+        )
+        if (visible.isEmpty()) Message(stringResource(R.string.add_line_stops_none))
+        LazyColumn(contentPadding = PaddingValues(bottom = 16.dp)) {
+            items(visible, key = { it.first.stopPointRef }) { (stop, index, count) ->
+                val description = stringResource(R.string.add_line_stop_description, stop.name, step.line.code)
+                ListItem(
+                    headlineContent = { Text(stop.name, maxLines = 2, overflow = TextOverflow.Ellipsis) },
+                    supportingContent = if (count > 1) {
+                        { Text(stringResource(R.string.add_line_stop_same_name, index, count)) }
+                    } else {
+                        null
+                    },
+                    modifier = Modifier
+                        .clickable { onSelect(stop) }
+                        .semantics(mergeDescendants = true) { contentDescription = description },
+                )
+                HorizontalDivider()
+            }
         }
     }
 }
@@ -327,6 +489,15 @@ private fun DirectionsStep(
             is DirectionsState.Loaded -> {
                 val confirmed = directions.proposal.confirmed
                 Column(modifier = Modifier.weight(1f).verticalScroll(rememberScrollState())) {
+                    if (step.intendedMissing) {
+                        val wanted = step.intendedLabel
+                        Text(
+                            text = stringResource(R.string.add_intended_missing, wanted),
+                            modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.error,
+                        )
+                    }
                     Message(
                         stringResource(if (confirmed) R.string.add_directions_confirmed else R.string.add_directions_unconfirmed),
                     )

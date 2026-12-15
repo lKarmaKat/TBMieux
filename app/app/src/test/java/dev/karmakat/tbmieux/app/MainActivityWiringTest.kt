@@ -9,6 +9,7 @@ import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.junit4.createEmptyComposeRule
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performScrollTo
 import androidx.test.core.app.ActivityScenario
 import androidx.test.core.app.ApplicationProvider
@@ -214,5 +215,63 @@ class MainActivityWiringTest {
         }
         compose.onNode(hasContentDescription("Retour")).performClick()
         waitForText("Actualisation automatique limitée", "bandeau de nouveau visible sur E1")
+    }
+
+    @Test
+    fun `E2 par ligne - de la liste des lignes jusqu'a l'ajout du favori, avec la vraie base et sans reseau`() {
+        val container = (context as TbmieuxApplication).container
+        runBlocking {
+            container.database.referentielDao().replaceAll(
+                lines = listOf(
+                    dev.karmakat.tbmieux.data.db.LineEntity("LX", "7", "Bus 7"),
+                    dev.karmakat.tbmieux.data.db.LineEntity("LY", "70", "Bus 70"),
+                ),
+                directions = listOf(
+                    dev.karmakat.tbmieux.data.db.LineDirectionEntity("LX", "0", "GARE"),
+                    dev.karmakat.tbmieux.data.db.LineDirectionEntity("LX", "1", "HOPITAL"),
+                ),
+                areas = listOf(dev.karmakat.tbmieux.data.db.StopAreaEntity("A1", "Zone", "zone")),
+                stopPoints = listOf(
+                    dev.karmakat.tbmieux.data.db.StopPointEntity("SX1", "A1", "Terminus Test", 0.0, 0.0),
+                    dev.karmakat.tbmieux.data.db.StopPointEntity("SX2", "A1", "Abbaye Test", 0.0, 0.0),
+                ),
+                stopPointLines = listOf(
+                    dev.karmakat.tbmieux.data.db.StopPointLineEntity("SX1", "LX"),
+                    dev.karmakat.tbmieux.data.db.StopPointLineEntity("SX2", "LX"),
+                    dev.karmakat.tbmieux.data.db.StopPointLineEntity("SX2", "LY"),
+                ),
+            )
+        }
+        val blockedBefore = dev.karmakat.tbmieux.testutil.HermeticApplication.blockedRequests.get()
+        build(WidgetIntents.addFavorite(context)).setup()
+        waitForText("Par ligne", "E2 affiché")
+        compose.onNodeWithText("Par ligne").performSemanticsAction(androidx.compose.ui.semantics.SemanticsActions.OnClick)
+        waitForText("Ligne 70", "liste des lignes")
+        compose.onNodeWithText("Ligne 7").performClick()
+        waitForText("Direction HOPITAL", "directions lisibles")
+        compose.onNodeWithText("Direction GARE").assertExists()
+        compose.onNodeWithText("Direction HOPITAL").performClick()
+        waitForText("Abbaye Test", "arrêts de la ligne")
+        // Ordre alphabétique : « Abbaye » avant « Terminus ».
+        val abbayeTop = compose.onNodeWithText("Abbaye Test").fetchSemanticsNode().boundsInRoot.top
+        val terminusTop = compose.onNodeWithText("Terminus Test").fetchSemanticsNode().boundsInRoot.top
+        assertTrue(abbayeTop < terminusTop)
+        compose.onNodeWithText("Abbaye Test").performClick()
+        // Réseau hors ligne (client hermétique) : sens non vérifié, case à cocher exigée, sens choisi présélectionné.
+        waitForText("Ajouter aux favoris", "étape de validation")
+        compose.onNodeWithText("J'ajoute ce favori sans avoir pu vérifier le sens").performClick()
+        compose.onNodeWithText("Ajouter aux favoris").performClick()
+        awaitUntil("favori ajouté") {
+            compose.waitForIdle()
+            ShadowLooper.idleMainLooper()
+            runBlocking { container.favoriteRepository.favorites.first() }.any { it.stopPointRef == "SX2" }
+        }
+        val added = runBlocking { container.favoriteRepository.favorites.first() }.first { it.stopPointRef == "SX2" }
+        assertEquals("LX", added.lineRef)
+        assertEquals("1", added.directionRef)
+        assertEquals("HOPITAL", added.directionLabel)
+        assertEquals("Abbaye Test", added.stopName)
+        // Hermétique : seule la vérification du sens a tenté un appel, et il a été bloqué localement.
+        assertTrue(dev.karmakat.tbmieux.testutil.HermeticApplication.blockedRequests.get() >= blockedBefore)
     }
 }

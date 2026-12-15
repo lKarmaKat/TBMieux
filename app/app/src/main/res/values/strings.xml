@@ -294,4 +294,25 @@
     <string name="settings_about_data">Données : réseau TBM (Bordeaux Métropole), jeu de données ouvert « Réseau urbain et scolaire TBM » publié sur transport.data.gouv.fr (flux SIRI Lite : lignes, arrêts, prochains passages, perturbations).</string>
     <string name="settings_about_license">Licence : celle du jeu de données ouvert TBM ; consultez sa fiche sur transport.data.gouv.fr pour les conditions de réutilisation et d\'attribution.</string>
     <string name="settings_about_disclaimer">Application indépendante, non affiliée à TBM ni à Bordeaux Métropole. Aucun compte, aucune collecte de données : les favoris restent sur votre téléphone.</string>
+
+    <!-- E2, voie « par ligne » (S7) -->
+    <string name="add_mode_by_stop">Par arrêt</string>
+    <string name="add_mode_by_line">Par ligne</string>
+    <string name="add_mode_description">Façon d\'ajouter un favori</string>
+    <string name="add_by_line_lines_hint">Choisissez la ligne.</string>
+    <string name="add_by_line_loading">Chargement des lignes…</string>
+    <string name="add_by_line_error">Impossible de lire la liste des lignes.</string>
+    <string name="add_by_line_retry">Réessayer</string>
+    <string name="add_line_directions_title">Choisir la direction</string>
+    <string name="add_line_directions_subtitle">Ligne %1$s : dans quelle direction voulez-vous voyager ?</string>
+    <string name="add_line_direction_option">Direction %1$s</string>
+    <string name="add_line_stops_title">Choisir l\'arrêt</string>
+    <string name="add_line_stops_subtitle">Ligne %1$s, direction %2$s</string>
+    <string name="add_line_stops_note">Le référentiel ne dit pas dans quel sens passe chaque arrêt et ne donne pas leur ordre sur la ligne : les arrêts des deux sens sont listés par ordre alphabétique. L\'étape suivante vérifie les sens réellement annoncés à l\'arrêt choisi.</string>
+    <string name="add_line_stops_filter">Filtrer les arrêts</string>
+    <string name="add_line_stops_none">Aucun arrêt ne correspond.</string>
+    <string name="add_line_stops_failed">Impossible de lire les arrêts de cette ligne. Appuyez de nouveau sur la direction pour réessayer.</string>
+    <string name="add_line_stop_same_name">Arrêt %1$d sur %2$d portant ce nom</string>
+    <string name="add_line_stop_description">%1$s, ligne %2$s</string>
+    <string name="add_intended_missing">Aucun passage n\'est annoncé à cet arrêt dans la direction « %1$s » : il dessert peut-être l\'autre sens. Choisissez une direction proposée ci-dessous ou revenez en arrière.</string>
 </resources>
