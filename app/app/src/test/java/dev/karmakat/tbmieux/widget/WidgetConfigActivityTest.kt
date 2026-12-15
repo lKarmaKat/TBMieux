@@ -5,6 +5,8 @@ import android.appwidget.AppWidgetManager
 import android.content.Context
 import android.content.Intent
 import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.assertIsNotSelected
+import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.junit4.createEmptyComposeRule
 import androidx.compose.ui.test.onNodeWithText
@@ -182,7 +184,10 @@ class WidgetConfigActivityTest {
         deps.widgetConfig.put(7, listOf(1))
         val scenario = launch(7)
         compose.waitForIdle()
-        compose.onNode(hasContentDescription("Arrêt S1, direction Direction S1, sélectionné", substring = true)).assertExistsCompat()
+        compose.onNode(row("S1")).assertIsSelected()
+        compose.onNode(row("S2")).assertIsNotSelected()
+        // Pas de suffixe « sélectionné » dans la description : l'état est annoncé par `selectable`, une seule fois.
+        compose.onNode(hasContentDescription("sélectionné", substring = true)).assertDoesNotExist()
         compose.onNode(row("S2")).performClick()
         compose.waitForIdle()
         compose.onNodeWithText("Valider").performClick()

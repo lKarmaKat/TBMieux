@@ -253,15 +253,13 @@ private fun FavoriteChoices(state: WidgetConfigUiState, onSelect: (Long) -> Unit
 @Composable
 internal fun FavoriteChoiceRow(favorite: Favorite, selected: Boolean, onSelect: () -> Unit) {
     val description = stringResource(R.string.widget_config_item_description, favorite.lineCode, favorite.stopName, favorite.directionLabel)
-    val selectedLabel = stringResource(R.string.widget_config_item_selected)
     Row(
         modifier = Modifier
             .fillMaxWidth()
             .selectable(selected = selected, onClick = onSelect, role = Role.RadioButton)
             .padding(horizontal = 16.dp, vertical = 8.dp)
-            .clearAndSetSemantics {
-                contentDescription = if (selected) "$description, $selectedLabel" else description
-            },
+            // L'état « sélectionné » est annoncé par `selectable` : pas de suffixe, il serait lu en double.
+            .clearAndSetSemantics { contentDescription = description },
         verticalAlignment = Alignment.CenterVertically,
     ) {
         RadioButton(selected = selected, onClick = null)

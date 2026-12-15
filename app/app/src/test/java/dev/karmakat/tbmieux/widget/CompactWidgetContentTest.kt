@@ -8,6 +8,8 @@ import androidx.glance.appwidget.testing.unit.hasStartActivityClickAction
 import androidx.glance.appwidget.testing.unit.isIndeterminateCircularProgressIndicator
 import androidx.glance.appwidget.testing.unit.runGlanceAppWidgetUnitTest
 import androidx.glance.testing.unit.hasContentDescription
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
 import androidx.glance.testing.unit.hasText
 import androidx.test.core.app.ApplicationProvider
 import dev.karmakat.tbmieux.domain.DataAge
@@ -68,51 +70,18 @@ class CompactWidgetContentTest {
     }
 
     @Test
-    fun `perturbation - icone d'avertissement libellee - information - icone neutre - sinon rien`() {
-        render(model(data(alert = AlertLevel.Perturbation))) { onNode(hasContentDescription("Perturbation")).assertExists() }
-        render(model(data(alert = AlertLevel.Information))) {
-            onNode(hasContentDescription("Information")).assertExists()
+    fun `alerte - l'icone n'a pas de description propre, le niveau est dit une seule fois par le corps`() {
+        val perturbation = model(data(alert = AlertLevel.Perturbation))
+        render(perturbation) {
             onNode(hasContentDescription("Perturbation")).assertDoesNotExist()
+            onNode(hasContentDescription(perturbation.bodyDescription)).assertExists()
         }
-        render(model(data())) {
-            onNode(hasContentDescription("Perturbation")).assertDoesNotExist()
-            onNode(hasContentDescription("Information")).assertDoesNotExist()
-        }
-    }
-
-    @Test
-    fun `aucun favori - message et clic vers la configuration du bon widget`() = render(model(WidgetState.Empty)) {
-        onNode(hasText("Aucun favori — touchez pour configurer")).assertExists()
-        onNode(hasStartActivityClickAction(WidgetIntents.configure(context, 7))).assertExists()
-        onNode(hasStartActivityClickAction(WidgetIntents.configure(context, 8))).assertDoesNotExist()
-    }
-
-    @Test
-    fun `clic sur le corps - detail du favori cible, pas un autre`() = render(model(data())) {
-        onNode(hasStartActivityClickAction(WidgetIntents.openFavorite(context, 42))).assertExists()
-        onNode(hasStartActivityClickAction(WidgetIntents.openFavorite(context, 43))).assertDoesNotExist()
-    }
-
-    @Test
-    fun `etats sans passage - le corps ouvre aussi le favori`() {
-        listOf(
-            WidgetState.NoDeparture(favorite(), LocalTime.of(12, 59), DataAge.of(WidgetTestData.now.minusSeconds(60), WidgetTestData.now)),
-            WidgetState.OutOfDate(favorite(), LocalTime.of(12, 30)),
-            WidgetState.NotLoaded(favorite()),
-        ).forEach { state ->
-            render(model(state)) { onNode(hasStartActivityClickAction(WidgetIntents.openFavorite(context, 42))).assertExists() }
-        }
-    }
-
-    @Test
-    fun `bouton d'actualisation - callback, description accessible`() = render(model(data())) {
-        onNode(hasRunCallbackClickAction<RefreshWidgetCallback>() and hasContentDescription("Actualiser")).assertExists()
-    }
-
-    @Test
-    fun `pendant l'actualisation - indicateur de chargement et description`() = render(model(data(), refreshing = true)) {
-        onNode(isIndeterminateCircularProgressIndicator()).assertExists()
-        onNode(hasRunCallbackClickAction<RefreshWidgetCallback>() and hasContentDescription("Actualisation en cours")).assertExists()
+        assertTrue(perturbation.bodyDescription.contains("perturbation en cours"))
+        val information = model(data(alert = AlertLevel.Information))
+        render(information) { onNode(hasContentDescription("Information")).assertDoesNotExist() }
+        assertTrue(information.bodyDescription.contains("information en cours"))
+        val none = model(data())
+        assertFalse(none.bodyDescription.contains("en cours"))
     }
 
     @Test

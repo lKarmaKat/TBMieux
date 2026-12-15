@@ -220,7 +220,6 @@
     <string name="widget_config_no_favorites_message">Un widget affiche un de vos favoris. Ajoutez d\'abord un favori dans l\'application, puis reconfigurez le widget.</string>
     <string name="widget_config_add_favorite">Ajouter un favori</string>
     <string name="widget_config_item_description">Ligne %1$s, %2$s, direction %3$s</string>
-    <string name="widget_config_item_selected">sélectionné</string>
 
     <!-- Xiaomi / HyperOS : actualisation automatique des widgets -->
     <string name="battery_banner_title">Actualisation automatique limitée</string>

@@ -116,7 +116,7 @@ private fun CompactLayout(model: WidgetUiModel, bodyIntent: Intent) {
                         ),
                         maxLines = if (model.isDeparture) 1 else 2,
                     )
-                    AlertIcon(model.alert, model.alertLabel)
+                    AlertIcon(model.alert)
                 }
                 if (showUpdated) {
                     Text(text = checkNotNull(model.updatedText), style = TextStyle(color = secondaryColor, fontSize = 11.sp), maxLines = 1)
@@ -128,17 +128,18 @@ private fun CompactLayout(model: WidgetUiModel, bodyIntent: Intent) {
 }
 
 @Composable
-private fun AlertIcon(level: AlertLevel, label: String?) {
+private fun AlertIcon(level: AlertLevel) {
     val (icon, tint) = when (level) {
         AlertLevel.None -> return
         AlertLevel.Perturbation -> R.drawable.ic_widget_warning to GlanceTheme.colors.error
         AlertLevel.Information -> R.drawable.ic_widget_info to GlanceTheme.colors.onSurfaceVariant
     }
     Spacer(modifier = GlanceModifier.width(4.dp))
-    // Jamais la couleur seule : le libellé est porté par l'icône (et repris dans la description du corps).
+    // Jamais la couleur seule : la forme de l'icône distingue les niveaux, et le texte (« perturbation en cours ») est dans la
+    // description du corps, seule cible TalkBack : une description ici serait lue en double.
     Image(
         provider = ImageProvider(icon),
-        contentDescription = label,
+        contentDescription = null,
         modifier = GlanceModifier.size(18.dp),
         colorFilter = ColorFilter.tint(tint),
     )
