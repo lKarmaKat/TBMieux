@@ -90,7 +90,7 @@ class WidgetScheduler(private val workManager: WorkManager) : WidgetWorkSchedule
         val request = OneTimeWorkRequestBuilder<WidgetRedrawWorker>()
             .setInitialDelay(delay.toMillis().coerceAtLeast(1_000), TimeUnit.MILLISECONDS)
             .build()
-        workManager.enqueueUniqueWork(REDRAW_NAME, ExistingWorkPolicy.APPEND_OR_REPLACE, request)
+        workManager.enqueueUniqueWork(REDRAW_NAME, ExistingWorkPolicy.REPLACE, request)
     }
 
     override fun cancelRedraw() {

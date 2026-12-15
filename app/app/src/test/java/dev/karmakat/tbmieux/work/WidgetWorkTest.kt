@@ -96,15 +96,12 @@ class WidgetWorkTest {
     }
 
     @Test
-    fun `un nouveau redessin est ajoute apres le precedent, qui n'est jamais annule en cours d'execution`() {
+    fun `le redessin est remplace, jamais empile`() {
         scheduler.scheduleRedraw(Duration.ofMinutes(5))
         val first = active(WidgetScheduler.REDRAW_NAME).single().id
         scheduler.scheduleRedraw(Duration.ofMinutes(3))
-        val all = infos(WidgetScheduler.REDRAW_NAME)
-        assertEquals(2, all.size)
-        assertTrue("le premier n'est pas annulé (APPEND_OR_REPLACE)", all.none { it.state == WorkInfo.State.CANCELLED })
-        assertTrue(all.any { it.id == first })
-        assertNotEquals(first, all.first { it.id != first }.id)
+        val second = active(WidgetScheduler.REDRAW_NAME).single().id
+        assertNotEquals(first, second)
     }
 
     @Test
