@@ -332,4 +332,125 @@
     <string name="add_line_stop_description">%1$s, ligne %2$s</string>
     <string name="add_line_stop_description_numbered">%1$s, ligne %2$s, arrêt %3$d sur %4$d portant ce nom</string>
     <string name="add_intended_missing">Aucun passage n\'est annoncé à cet arrêt dans la direction « %1$s » : il dessert peut-être l\'autre sens. Choisissez une direction proposée ci-dessous ou revenez en arrière.</string>
+
+    <!-- Trajets (S9a) -->
+    <string name="trips_entry">Mes trajets</string>
+    <string name="trips_entry_description">Mes trajets : ouvrir la liste</string>
+    <string name="trips_title">Mes trajets</string>
+    <string name="trips_help">Un trajet regroupe jusqu\'à trois itinéraires pour un même but, avec les jours et heures où il est prioritaire. L\'ordre de la liste est fixe : c\'est celui du futur widget.</string>
+    <string name="trips_empty_title">Aucun trajet pour l\'instant</string>
+    <string name="trips_empty_message">Créez un trajet pour décrire vos itinéraires habituels, par exemple « Aller travail ».</string>
+    <string name="trips_create">+ Créer un trajet</string>
+    <string name="trips_failed">Impossible de lire vos trajets.</string>
+    <plurals name="trips_itinerary_count">
+        <item quantity="one">%d itinéraire</item>
+        <item quantity="other">%d itinéraires</item>
+    </plurals>
+    <string name="trips_card_description">%1$s, %2$s, %3$s, lignes %4$s. Appuyez pour modifier.</string>
+    <string name="trips_card_lines_none">aucune étape</string>
+    <string name="trips_card_range">%1$s, de %2$s à %3$s</string>
+    <string name="trips_move_up_description">Monter le trajet %1$s</string>
+    <string name="trips_move_down_description">Descendre le trajet %1$s</string>
+
+    <string name="trip_edit_title_new">Créer un trajet</string>
+    <string name="trip_edit_title_edit">Modifier le trajet</string>
+    <string name="trip_missing">Ce trajet n\'existe plus.</string>
+    <string name="trip_name_label">Nom du trajet</string>
+    <string name="trip_name_hint">Par exemple : Aller travail</string>
+    <string name="trip_itineraries_title">Itinéraires (1 à 3)</string>
+    <string name="trip_itinerary_title">Itinéraire %1$d</string>
+    <string name="trip_itinerary_remove">Supprimer</string>
+    <string name="trip_itinerary_remove_description">Supprimer l\'itinéraire %1$d</string>
+    <string name="trip_itinerary_add">+ Ajouter un itinéraire</string>
+    <string name="trip_itinerary_no_step">Aucune étape pour l\'instant.</string>
+    <string name="trip_step_summary">sens %1$s · descendre à %2$s</string>
+    <string name="trip_step_margin">Marge de marche avant l\'étape : %1$d min</string>
+    <string name="trip_step_description">Étape %1$d, ligne %2$s, monter à %3$s, sens %4$s, descendre à %5$s</string>
+    <string name="trip_step_description_margin">%1$s, marge de marche %2$d minutes</string>
+    <string name="trip_step_remove">Supprimer l\'étape</string>
+    <string name="trip_step_remove_description">Supprimer l\'étape %1$d de l\'itinéraire %2$d</string>
+    <string name="trip_step_add">+ Ajouter une étape</string>
+    <string name="trip_form_title">Nouvelle étape</string>
+    <string name="trip_form_line">Ligne</string>
+    <string name="trip_form_board">Monter à</string>
+    <string name="trip_form_direction">Sens</string>
+    <string name="trip_form_alight">Descendre à</string>
+    <string name="trip_form_margin">Marge de marche avant cette étape</string>
+    <string name="trip_form_choose">Choisir</string>
+    <string name="trip_form_field_description">%1$s : %2$s</string>
+    <string name="trip_form_margin_value">%1$d min</string>
+    <string name="trip_form_choose_line_first">Choisissez d\'abord la ligne</string>
+    <string name="trip_form_loading">Chargement…</string>
+    <string name="trip_form_lines_failed">Impossible de lire les lignes du référentiel.</string>
+    <string name="trip_form_stops_failed">Impossible de lire les arrêts de cette ligne.</string>
+    <string name="trip_form_incomplete">Choisissez la ligne, les deux arrêts et le sens.</string>
+    <string name="trip_form_same_stop">L\'arrêt de descente doit être différent de l\'arrêt de montée.</string>
+    <string name="trip_form_add">Ajouter l\'étape</string>
+    <string name="trip_form_retry">Réessayer</string>
+    <string name="trip_form_cancel">Annuler</string>
+    <string name="trip_form_note">Le référentiel ne donne pas l\'ordre des arrêts sur la ligne : l\'application ne vérifie pas que la descente est après la montée dans le sens choisi.</string>
+    <string name="trip_picker_filter">Filtrer</string>
+    <string name="trip_picker_none">Aucun résultat.</string>
+    <string name="trip_picker_close">Fermer</string>
+    <string name="trip_picker_lines">Choisir la ligne</string>
+    <string name="trip_picker_board">Choisir l\'arrêt de montée</string>
+    <string name="trip_picker_alight">Choisir l\'arrêt de descente</string>
+    <string name="trip_picker_direction">Choisir le sens</string>
+    <string name="trip_picker_same_name">%1$s (%2$d sur %3$d)</string>
+    <string name="trip_picker_margin">Choisir la marge de marche</string>
+
+    <string name="trip_range_title">Quand ce trajet est prioritaire</string>
+    <string name="trip_range_shortcuts">Raccourcis</string>
+    <string name="trip_range_morning">Matin</string>
+    <string name="trip_range_evening">Soir</string>
+    <string name="trip_range_all_day">Toute la journée</string>
+    <string name="trip_range_days">Jours</string>
+    <string name="trip_range_start">Début</string>
+    <string name="trip_range_end">Fin</string>
+    <string name="trip_range_start_description">Heure de début : %1$s</string>
+    <string name="trip_range_end_description">Heure de fin : %1$s</string>
+    <string name="trip_range_day_on">sélectionné</string>
+    <string name="trip_range_day_off">non sélectionné</string>
+    <string name="trip_range_summary">Prioritaire %1$s de %2$s à %3$s. Hors plage, le trajet reste à sa place, atténué.</string>
+    <string name="trip_range_summary_no_day">Choisissez au moins un jour : sans jour, le trajet ne serait jamais prioritaire.</string>
+    <string name="trip_range_summary_bad_hours">L\'heure de début doit être avant l\'heure de fin. Une plage qui passe minuit n\'est pas gérée : créez deux trajets.</string>
+    <string name="trip_time_dialog_start">Heure de début</string>
+    <string name="trip_time_dialog_end">Heure de fin</string>
+    <string name="trip_time_ok">Valider</string>
+    <string name="trip_days_all">tous les jours</string>
+    <string name="trip_days_from_to">du %1$s au %2$s</string>
+    <string name="trip_days_and">et</string>
+    <string-array name="trip_day_names">
+        <item>lundi</item>
+        <item>mardi</item>
+        <item>mercredi</item>
+        <item>jeudi</item>
+        <item>vendredi</item>
+        <item>samedi</item>
+        <item>dimanche</item>
+    </string-array>
+    <string-array name="trip_day_initials">
+        <item>L</item>
+        <item>M</item>
+        <item>M</item>
+        <item>J</item>
+        <item>V</item>
+        <item>S</item>
+        <item>D</item>
+    </string-array>
+
+    <string name="trip_save">Enregistrer le trajet</string>
+    <string name="trip_saving">Enregistrement…</string>
+    <string name="trip_save_failed">Le trajet n\'a pas pu être enregistré. Réessayez.</string>
+    <string name="trip_errors_title">À corriger avant d\'enregistrer</string>
+    <string name="trip_error_name">Donnez un nom au trajet.</string>
+    <string name="trip_error_no_itinerary">Ajoutez au moins un itinéraire.</string>
+    <string name="trip_error_too_many">Trois itinéraires au plus.</string>
+    <string name="trip_error_itinerary_empty">L\'itinéraire %1$d n\'a aucune étape.</string>
+    <string name="trip_error_same_stop">L\'étape %2$d de l\'itinéraire %1$d monte et descend au même arrêt.</string>
+    <string name="trip_error_margin">La marge de l\'étape %2$d de l\'itinéraire %1$d n\'est pas valide.</string>
+    <string name="trip_delete">Supprimer ce trajet</string>
+    <string name="trip_delete_title">Supprimer ce trajet ?</string>
+    <string name="trip_delete_message">Le trajet « %1$s » et ses itinéraires seront supprimés.</string>
+    <string name="trip_delete_confirm">Supprimer</string>
 </resources>

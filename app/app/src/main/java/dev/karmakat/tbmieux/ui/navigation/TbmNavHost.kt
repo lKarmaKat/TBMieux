@@ -29,6 +29,10 @@ import dev.karmakat.tbmieux.ui.favorites.BatteryBannerViewModel
 import dev.karmakat.tbmieux.ui.favorites.FavoritesViewModel
 import dev.karmakat.tbmieux.ui.settings.SettingsRoute
 import dev.karmakat.tbmieux.ui.settings.SettingsViewModel
+import dev.karmakat.tbmieux.ui.trips.TripEditRoute
+import dev.karmakat.tbmieux.ui.trips.TripEditViewModel
+import dev.karmakat.tbmieux.ui.trips.TripsRoute
+import dev.karmakat.tbmieux.ui.trips.TripsViewModel
 import dev.karmakat.tbmieux.widget.WidgetIntents
 
 object Routes {
@@ -36,6 +40,12 @@ object Routes {
     const val ADD_FAVORITE = "add-favorite"
     const val ALERTS = "alerts"
     const val SETTINGS = "settings"
+    const val TRIPS = "trips"
+    const val TRIP_NEW = "trip-new"
+    const val TRIP_ID_ARG = "tripId"
+    const val TRIP_EDIT = "trip/{$TRIP_ID_ARG}"
+
+    fun tripEdit(id: Long) = "trip/$id"
     const val FAVORITE_ID_ARG = "favoriteId"
     const val FAVORITE_DETAIL = "favorite/{$FAVORITE_ID_ARG}"
 
@@ -80,7 +90,7 @@ fun NavController.openAddFavorite() {
     }
 }
 
-/** Graphe de navigation de l'application : E1 (favoris, écran d'accueil), E2 (ajout), E3 (détail d'un favori), E4 (perturbations) et E5 (réglages). */
+/** Graphe de navigation de l'application : E1 (favoris, écran d'accueil), E2 (ajout), E3 (détail d'un favori), E4 (perturbations), E5 (réglages) et, depuis S9a, la liste des trajets et leur édition. */
 @Composable
 fun TbmNavHost(
     container: AppContainer,
@@ -141,6 +151,7 @@ fun TbmNavHost(
                 onOpenFavorite = { id -> navController.navigate(Routes.favoriteDetail(id)) },
                 onOpenAlerts = { navController.navigate(Routes.ALERTS) { launchSingleTop = true } },
                 onOpenSettings = { navController.navigate(Routes.SETTINGS) { launchSingleTop = true } },
+                onOpenTrips = { navController.navigate(Routes.TRIPS) { launchSingleTop = true } },
             )
         }
         composable(
@@ -199,6 +210,27 @@ fun TbmNavHost(
             )
             SettingsRoute(viewModel = viewModel, versionName = BuildConfig.VERSION_NAME, onBack = { navController.popBackStack() })
         }
+        composable(Routes.TRIPS) {
+            val viewModel: TripsViewModel = viewModel(
+                factory = viewModelFactory { initializer { TripsViewModel(container.tripRepository) } },
+            )
+            TripsRoute(
+                viewModel = viewModel,
+                onBack = { navController.popBackStack() },
+                onCreate = { navController.navigate(Routes.TRIP_NEW) { launchSingleTop = true } },
+                onOpenTrip = { id -> navController.navigate(Routes.tripEdit(id)) { launchSingleTop = true } },
+            )
+        }
+        composable(Routes.TRIP_NEW) {
+            TripEditDestination(container, tripId = null, onClose = { navController.popBackStack() })
+        }
+        composable(
+            route = Routes.TRIP_EDIT,
+            arguments = listOf(navArgument(Routes.TRIP_ID_ARG) { type = NavType.LongType }),
+        ) { entry ->
+            val tripId = checkNotNull(entry.arguments?.getLong(Routes.TRIP_ID_ARG))
+            TripEditDestination(container, tripId = tripId, onClose = { navController.popBackStack() })
+        }
         composable(Routes.ADD_FAVORITE) {
             val viewModel: AddFavoriteViewModel = viewModel(
                 factory = viewModelFactory {
@@ -226,4 +258,21 @@ fun TbmNavHost(
             )
         }
     }
+}
+
+@Composable
+private fun TripEditDestination(container: AppContainer, tripId: Long?, onClose: () -> Unit) {
+    val viewModel: TripEditViewModel = viewModel(
+        factory = viewModelFactory {
+            initializer {
+                TripEditViewModel(
+                    tripId = tripId,
+                    trips = container.tripRepository,
+                    catalog = container.stopCatalog,
+                    directions = container.directionResolver,
+                )
+            }
+        },
+    )
+    TripEditRoute(viewModel = viewModel, onClose = onClose)
 }

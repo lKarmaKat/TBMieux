@@ -1,0 +1,349 @@
+package dev.karmakat.tbmieux.ui.trips
+
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.viewModelScope
+import dev.karmakat.tbmieux.domain.ActivationRange
+import dev.karmakat.tbmieux.domain.DEFAULT_WALK_MARGIN_MINUTES
+import dev.karmakat.tbmieux.domain.DirectionOption
+import dev.karmakat.tbmieux.domain.DirectionResolver
+import dev.karmakat.tbmieux.domain.Itinerary
+import dev.karmakat.tbmieux.domain.LineStop
+import dev.karmakat.tbmieux.domain.LineSummary
+import dev.karmakat.tbmieux.domain.MAX_ITINERARIES
+import dev.karmakat.tbmieux.domain.StopCatalog
+import dev.karmakat.tbmieux.domain.Step
+import dev.karmakat.tbmieux.domain.Trip
+import dev.karmakat.tbmieux.domain.TripError
+import dev.karmakat.tbmieux.domain.TripRepository
+import dev.karmakat.tbmieux.domain.WALK_MARGIN_CHOICES
+import dev.karmakat.tbmieux.domain.validateTrip
+import java.time.DayOfWeek
+import java.time.LocalTime
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.receiveAsFlow
+import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.launch
+
+enum class StepFormError { Incomplete, SameStop }
+
+/**
+ * Formulaire d'ajout d'une étape (ouvert en ligne sous l'itinéraire [itineraryIndex]). [lines], [directions] et [stops]
+ * viennent du référentiel ; `null` = en cours de lecture.
+ */
+data class StepForm(
+    val itineraryIndex: Int,
+    val lines: List<LineSummary>? = null,
+    val linesFailed: Boolean = false,
+    val line: LineSummary? = null,
+    val directions: List<DirectionOption> = emptyList(),
+    val direction: DirectionOption? = null,
+    val stops: List<LineStop>? = null,
+    val stopsFailed: Boolean = false,
+    val board: LineStop? = null,
+    val alight: LineStop? = null,
+    val margin: Int = DEFAULT_WALK_MARGIN_MINUTES,
+    val error: StepFormError? = null,
+)
+
+data class TripEditUiState(
+    val loading: Boolean = false,
+    /** Le trajet à modifier n'existe plus. */
+    val missing: Boolean = false,
+    val isNew: Boolean = true,
+    val name: String = "",
+    val itineraries: List<List<Step>> = listOf(emptyList()),
+    val days: Set<DayOfWeek> = emptySet(),
+    val start: LocalTime = LocalTime.of(6, 30),
+    val end: LocalTime = LocalTime.of(12, 0),
+    val form: StepForm? = null,
+    /** Les erreurs de validation ne s'affichent qu'après un premier essai d'enregistrement. */
+    val showErrors: Boolean = false,
+    val saving: Boolean = false,
+    val saveFailed: Boolean = false,
+) {
+    val range: ActivationRange get() = ActivationRange(days, start, end)
+
+    fun toTrip(id: Long = 0, position: Int = 0) = Trip(id, name, position, itineraries.map(::Itinerary), range)
+
+    val errors: List<TripError> get() = validateTrip(toTrip())
+}
+
+sealed interface TripEditEvent {
+    data object Saved : TripEditEvent
+    data object Deleted : TripEditEvent
+}
+
+/**
+ * Création ou modification d'un trajet ([tripId] `null` = création). Les listes de lignes, de sens et d'arrêts sont celles du
+ * référentiel (aucun appel réseau). Limite connue : le référentiel ne donne pas le rang des arrêts, la cohérence « descente après
+ * montée dans le sens » n'est donc pas vérifiée (seulement descente ≠ montée).
+ */
+class TripEditViewModel(
+    private val tripId: Long?,
+    private val trips: TripRepository,
+    private val catalog: StopCatalog,
+    private val directions: DirectionResolver,
+) : ViewModel() {
+
+    private val _state = MutableStateFlow(TripEditUiState(loading = tripId != null, isNew = tripId == null))
+    val state: StateFlow<TripEditUiState> = _state
+
+    private val _events = Channel<TripEditEvent>(Channel.BUFFERED)
+    val events: Flow<TripEditEvent> = _events.receiveAsFlow()
+
+    private var position = 0
+    private var formJob: Job? = null
+    private var saveJob: Job? = null
+    private var cachedLines: List<LineSummary>? = null
+
+    init {
+        if (tripId != null) {
+            viewModelScope.launch {
+                val trip = try {
+                    trips.get(tripId)
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: Exception) {
+                    null
+                }
+                if (trip == null) {
+                    _state.update { it.copy(loading = false, missing = true) }
+                } else {
+                    position = trip.position
+                    val range = trip.range ?: ActivationRange.allDay()
+                    _state.update {
+                        it.copy(
+                            loading = false,
+                            name = trip.name,
+                            itineraries = trip.itineraries.map { itinerary -> itinerary.steps },
+                            days = range.days,
+                            start = range.start,
+                            end = range.end,
+                        )
+                    }
+                }
+            }
+        }
+    }
+
+    fun onNameChange(name: String) = _state.update { it.copy(name = name, saveFailed = false) }
+
+    // --- Itinéraires et étapes -----------------------------------------------------------------------------------
+
+    fun addItinerary() = _state.update {
+        if (it.itineraries.size >= MAX_ITINERARIES) it else it.copy(itineraries = it.itineraries + listOf(emptyList()))
+    }
+
+    fun removeItinerary(index: Int) = _state.update { state ->
+        if (state.itineraries.size <= 1 || index !in state.itineraries.indices) return@update state
+        val form = state.form?.let { form ->
+            when {
+                form.itineraryIndex == index -> null
+                form.itineraryIndex > index -> form.copy(itineraryIndex = form.itineraryIndex - 1)
+                else -> form
+            }
+        }
+        if (form == null) formJob?.cancel()
+        state.copy(itineraries = state.itineraries.filterIndexed { i, _ -> i != index }, form = form)
+    }
+
+    fun removeStep(itineraryIndex: Int, stepIndex: Int) = _state.update { state ->
+        val steps = state.itineraries.getOrNull(itineraryIndex) ?: return@update state
+        if (stepIndex !in steps.indices) return@update state
+        state.copy(
+            itineraries = state.itineraries.mapIndexed { i, s -> if (i == itineraryIndex) s.filterIndexed { j, _ -> j != stepIndex } else s },
+        )
+    }
+
+    /** Ouvre le formulaire d'étape ; l'arrêt de montée est présélectionné : arrêt de descente de l'étape précédente. */
+    fun openStepForm(itineraryIndex: Int) {
+        val state = _state.value
+        val steps = state.itineraries.getOrNull(itineraryIndex) ?: return
+        formJob?.cancel()
+        val previous = steps.lastOrNull()
+        val board = previous?.let { LineStop(it.alightStopRef, it.alightStopName) }
+        _state.update { it.copy(form = StepForm(itineraryIndex, lines = cachedLines, board = board)) }
+        if (cachedLines == null) loadLines()
+    }
+
+    fun cancelStepForm() {
+        formJob?.cancel()
+        _state.update { it.copy(form = null) }
+    }
+
+    fun retryLines() {
+        _state.update { state -> state.copy(form = state.form?.copy(linesFailed = false, lines = null)) }
+        loadLines()
+    }
+
+    private fun loadLines() {
+        formJob?.cancel()
+        formJob = viewModelScope.launch {
+            val lines = try {
+                catalog.linesWithStops()
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                _state.update { state -> state.copy(form = state.form?.copy(linesFailed = true)) }
+                return@launch
+            }
+            cachedLines = lines
+            _state.update { state -> state.copy(form = state.form?.copy(lines = lines, linesFailed = false)) }
+        }
+    }
+
+    fun selectLine(line: LineSummary) {
+        val form = _state.value.form ?: return
+        if (form.lines?.none { it.lineRef == line.lineRef } != false) return
+        formJob?.cancel()
+        _state.update {
+            it.copy(
+                form = form.copy(
+                    line = line, directions = emptyList(), direction = null, stops = null, stopsFailed = false,
+                    alight = null, error = null,
+                ),
+            )
+        }
+        formJob = viewModelScope.launch {
+            val options = directions.optionsForLine(line.lineRef)
+            _state.update { state ->
+                state.copy(form = state.form?.takeIf { it.line == line }?.copy(directions = options, direction = options.singleOrNull()))
+            }
+            val stops = try {
+                catalog.stopsOfLine(line.lineRef)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                _state.update { state -> state.copy(form = state.form?.takeIf { it.line == line }?.copy(stopsFailed = true)) }
+                return@launch
+            }
+            _state.update { state -> state.copy(form = state.form?.takeIf { it.line == line }?.copy(stops = stops)) }
+        }
+    }
+
+    fun retryStops() {
+        _state.value.form?.line?.let(::selectLine)
+    }
+
+    fun selectDirection(option: DirectionOption) = updateForm { form ->
+        if (form.directions.none { it.directionRef == option.directionRef }) form else form.copy(direction = option, error = null)
+    }
+
+    fun selectBoard(stop: LineStop) = updateForm { form ->
+        if (form.stops?.none { it.stopPointRef == stop.stopPointRef } != false) form else form.copy(board = stop, error = null)
+    }
+
+    fun selectAlight(stop: LineStop) = updateForm { form ->
+        if (form.stops?.none { it.stopPointRef == stop.stopPointRef } != false) form else form.copy(alight = stop, error = null)
+    }
+
+    fun selectMargin(minutes: Int) = updateForm { form ->
+        if (minutes !in WALK_MARGIN_CHOICES) form else form.copy(margin = minutes)
+    }
+
+    private fun updateForm(transform: (StepForm) -> StepForm) = _state.update { state ->
+        state.copy(form = state.form?.let(transform))
+    }
+
+    /** Ajoute l'étape à la fin de l'itinéraire si le formulaire est complet et si descente ≠ montée. */
+    fun confirmStep() {
+        val state = _state.value
+        val form = state.form ?: return
+        val line = form.line
+        val direction = form.direction
+        val board = form.board
+        val alight = form.alight
+        if (line == null || direction == null || board == null || alight == null) {
+            _state.update { it.copy(form = form.copy(error = StepFormError.Incomplete)) }
+            return
+        }
+        if (board.stopPointRef == alight.stopPointRef) {
+            _state.update { it.copy(form = form.copy(error = StepFormError.SameStop)) }
+            return
+        }
+        val step = Step(
+            lineRef = line.lineRef,
+            lineCode = line.code,
+            boardStopRef = board.stopPointRef,
+            boardStopName = board.name,
+            directionRef = direction.directionRef,
+            directionLabel = direction.label,
+            alightStopRef = alight.stopPointRef,
+            alightStopName = alight.name,
+            walkMarginMinutes = form.margin,
+        )
+        _state.update {
+            it.copy(
+                itineraries = it.itineraries.mapIndexed { i, steps -> if (i == form.itineraryIndex) steps + step else steps },
+                form = null,
+            )
+        }
+    }
+
+    // --- Plage d'activation --------------------------------------------------------------------------------------
+
+    fun toggleDay(day: DayOfWeek) = _state.update { it.copy(days = if (day in it.days) it.days - day else it.days + day) }
+
+    fun setStart(time: LocalTime) = _state.update { it.copy(start = time) }
+
+    fun setEnd(time: LocalTime) = _state.update { it.copy(end = time) }
+
+    fun applyShortcut(shortcut: RangeShortcut) = _state.update {
+        val range = when (shortcut) {
+            RangeShortcut.Morning -> ActivationRange.morning(it.days)
+            RangeShortcut.Evening -> ActivationRange.evening(it.days)
+            RangeShortcut.AllDay -> ActivationRange.allDay(it.days)
+        }
+        it.copy(days = range.days, start = range.start, end = range.end)
+    }
+
+    // --- Enregistrement ------------------------------------------------------------------------------------------
+
+    fun save() {
+        val state = _state.value
+        if (state.saving || state.loading || state.missing) return
+        if (state.errors.isNotEmpty()) {
+            _state.update { it.copy(showErrors = true) }
+            return
+        }
+        _state.update { it.copy(saving = true, saveFailed = false, showErrors = false) }
+        saveJob = viewModelScope.launch {
+            val id = try {
+                trips.save(state.toTrip(id = tripId ?: 0, position = position))
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                _state.update { it.copy(saving = false, saveFailed = true) }
+                return@launch
+            }
+            if (id == null) {
+                _state.update { it.copy(saving = false, missing = true) }
+            } else {
+                _state.update { it.copy(saving = false) }
+                _events.send(TripEditEvent.Saved)
+            }
+        }
+    }
+
+    fun delete() {
+        val id = tripId ?: return
+        viewModelScope.launch {
+            try {
+                trips.delete(id)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                _state.update { it.copy(saveFailed = true) }
+                return@launch
+            }
+            _events.send(TripEditEvent.Deleted)
+        }
+    }
+}
+
+enum class RangeShortcut { Morning, Evening, AllDay }

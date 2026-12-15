@@ -8,6 +8,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.navigationBarsPadding
@@ -19,6 +20,7 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.layout.size
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Menu
@@ -107,6 +109,7 @@ fun FavoritesRoute(
     onOpenAlerts: () -> Unit,
     batteryBanner: BatteryBannerViewModel? = null,
     onOpenSettings: () -> Unit = {},
+    onOpenTrips: () -> Unit = {},
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     val snackbarHostState = remember { SnackbarHostState() }
@@ -183,19 +186,24 @@ fun FavoritesScreen(
     banner: @Composable () -> Unit = {},
     /** Ouvre les réglages (E5) : action de la barre supérieure. */
     onOpenSettings: () -> Unit = {},
+    /** Ouvre la liste des trajets (S9a). */
+    onOpenTrips: () -> Unit = {},
 ) {
     val screenState = state.toScreenState()
     Scaffold(
         topBar = {
-            TopAppBar(
-                title = { Text(stringResource(R.string.favorites_title)) },
-                actions = {
-                    AlertsAction(state.perturbationCount, alertFormatter, onOpenAlerts)
-                    IconButton(onClick = onOpenSettings) {
-                        Icon(Icons.Default.Settings, contentDescription = stringResource(R.string.settings_open))
-                    }
-                },
-            )
+            Column {
+                TopAppBar(
+                    title = { Text(stringResource(R.string.favorites_title)) },
+                    actions = {
+                        AlertsAction(state.perturbationCount, alertFormatter, onOpenAlerts)
+                        IconButton(onClick = onOpenSettings) {
+                            Icon(Icons.Default.Settings, contentDescription = stringResource(R.string.settings_open))
+                        }
+                    },
+                )
+                TripsEntry(onOpenTrips)
+            }
         },
         snackbarHost = { SnackbarHost(snackbarHostState) },
         floatingActionButton = {
@@ -242,6 +250,37 @@ fun FavoritesScreen(
                     )
                 }
             }
+        }
+    }
+}
+
+/** Ligne d'entrée vers « Mes trajets » (S9a), visible dans tous les états de E1. */
+@Composable
+private fun TripsEntry(onClick: () -> Unit) {
+    val description = stringResource(R.string.trips_entry_description)
+    Surface(
+        modifier = Modifier
+            .fillMaxWidth()
+            .defaultMinSize(minHeight = 48.dp)
+            .testTag("trips_entry")
+            .clickable(role = Role.Button, onClick = onClick)
+            .clearAndSetSemantics {
+                contentDescription = description
+                role = Role.Button
+                onClick { onClick(); true }
+            },
+        color = MaterialTheme.colorScheme.secondaryContainer,
+    ) {
+        Row(
+            modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text(
+                stringResource(R.string.trips_entry),
+                modifier = Modifier.weight(1f),
+                style = MaterialTheme.typography.titleSmall,
+            )
+            Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, contentDescription = null)
         }
     }
 }
