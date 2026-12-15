@@ -192,7 +192,7 @@ fun FavoritesScreen(
             }
             FavoritesScreenState.Empty -> EmptyFavorites(onAddFavorite, Modifier.padding(innerPadding))
             is FavoritesScreenState.Content -> Column(modifier = Modifier.fillMaxSize().padding(top = innerPadding.calculateTopPadding())) {
-                StatusHeader(state, formatter)
+                StatusHeader(state, formatter, alertFormatter)
                 PullToRefreshBox(
                     isRefreshing = state.refreshing,
                     onRefresh = onRefresh,
@@ -503,7 +503,7 @@ internal fun AlertsAction(perturbationCount: Int, formatter: AlertTextFormatter,
 
 /** « màj il y a 2 min » et, après un échec d'actualisation, bandeau non bloquant (dernières données conservées). */
 @Composable
-private fun StatusHeader(state: FavoritesUiState, formatter: DepartureTextFormatter) {
+private fun StatusHeader(state: FavoritesUiState, formatter: DepartureTextFormatter, alertFormatter: AlertTextFormatter) {
     val age = state.oldestAge
     val problem = state.problem
     Column(modifier = Modifier.fillMaxWidth()) {
@@ -520,6 +520,21 @@ private fun StatusHeader(state: FavoritesUiState, formatter: DepartureTextFormat
                     style = MaterialTheme.typography.bodySmall,
                 )
             }
+        }
+        state.alertAge?.takeIf { it.dimmed }?.let { alertAge ->
+            // Messages de plus de 15 min : l'indicateur (ou son absence) peut être périmé, on l'écrit, grisé.
+            val spoken = alertFormatter.messagesUpdatedSpoken(alertAge)
+            Text(
+                text = alertFormatter.messagesUpdated(alertAge),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .alpha(DIMMED_ALPHA)
+                    .padding(horizontal = 16.dp, vertical = 2.dp)
+                    .semantics { contentDescription = spoken },
+                style = MaterialTheme.typography.labelMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                textAlign = TextAlign.End,
+            )
         }
         if (age != null) {
             val spokenUpdate = formatter.updatedSpoken(age)

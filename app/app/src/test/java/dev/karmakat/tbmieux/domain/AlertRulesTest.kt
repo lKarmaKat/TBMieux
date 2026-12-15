@@ -1,5 +1,6 @@
 package dev.karmakat.tbmieux.domain
 
+import java.time.Duration
 import java.time.Instant
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -112,5 +113,24 @@ class AlertRulesTest {
         assertNull(alert(short = "Court", long = null).details)
         assertNull("sans court, le long sert de titre", alert(short = null, long = "Un seul mot").details)
         assertEquals("Première\nSuite", alert(short = null, long = "Première\nSuite").details)
+    }
+
+    // --- Données anciennes : messages sans fin de validité ---------------------------------------------
+
+    @Test
+    fun `displayable - sans fin de validite ecarte seulement si le cache a plus de 24 h (strictement)`() {
+        val open = alert("ouvert", validUntil = null)
+        val dated = alert("date", validUntil = now.plusSeconds(60))
+        val all = listOf(open, dated)
+        assertEquals(listOf("ouvert", "date"), all.displayable(now, now.minus(Duration.ofHours(24))).map { it.id }) // exactement 24 h
+        assertEquals(listOf("date"), all.displayable(now, now.minus(Duration.ofHours(24)).minusMillis(1)).map { it.id })
+        assertEquals(listOf("ouvert", "date"), all.displayable(now, now.minus(Duration.ofHours(23))).map { it.id })
+        assertEquals(listOf("ouvert", "date"), all.displayable(now, null).map { it.id })
+        assertEquals("cache daté du futur (horloge reculée)", listOf("ouvert", "date"), all.displayable(now, now.plus(Duration.ofDays(3))).map { it.id })
+    }
+
+    @Test
+    fun `displayable - un message echu reste ecarte dans tous les cas`() {
+        assertEquals(emptyList<Alert>(), listOf(alert(validUntil = now)).displayable(now, now))
     }
 }

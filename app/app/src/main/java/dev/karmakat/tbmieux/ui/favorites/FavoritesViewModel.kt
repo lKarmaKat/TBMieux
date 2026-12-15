@@ -7,7 +7,7 @@ import dev.karmakat.tbmieux.domain.AlertCache
 import dev.karmakat.tbmieux.domain.AlertRefreshLauncher
 import dev.karmakat.tbmieux.domain.AlertLevel
 import dev.karmakat.tbmieux.domain.RefreshAlerts
-import dev.karmakat.tbmieux.domain.active
+import dev.karmakat.tbmieux.domain.displayable
 import dev.karmakat.tbmieux.domain.levelByLine
 import dev.karmakat.tbmieux.domain.perturbationCount
 import dev.karmakat.tbmieux.domain.DataAge
@@ -66,6 +66,8 @@ data class FavoritesUiState(
     val alertLevels: Map<String, AlertLevel> = emptyMap(),
     /** Perturbations actives (messages distincts) sur les lignes des favoris : compteur de l'action « Perturbations ». */
     val perturbationCount: Int = 0,
+    /** Âge de la dernière récupération réussie des messages ; `null` : jamais récupérés. Grisé au-delà de 15 min. */
+    val alertAge: DataAge? = null,
 ) {
     fun departuresOf(favorite: Favorite): FavoriteDepartures = departures[favorite.id] ?: FavoriteDepartures.NoData
 
@@ -126,6 +128,7 @@ class FavoritesViewModel(
         val departures: Map<Long, FavoriteDepartures>,
         val alertLevels: Map<String, AlertLevel>,
         val perturbationCount: Int,
+        val alertAge: DataAge?,
     )
 
     private data class RefreshState(val refreshing: Boolean = false, val problem: RefreshProblem? = null)
@@ -164,10 +167,11 @@ class FavoritesViewModel(
         val byStop = cached.associateBy { it.stopPointRef }
         // Messages actifs d'après l'horloge de l'appareil, restreints aux lignes des favoris.
         val favoriteLines = list.map { it.lineRef }.toSet()
-        val activeAlerts = alertState.alerts.active(now).filter { it.lineRef in favoriteLines }
+        val activeAlerts = alertState.alerts.displayable(now, alertState.fetchedAt).filter { it.lineRef in favoriteLines }
         Board(
             alertLevels = activeAlerts.levelByLine(),
             perturbationCount = activeAlerts.perturbationCount(favoriteLines),
+            alertAge = alertState.fetchedAt?.let { DataAge.of(it, now) },
             favorites = list,
             departures = list.associate { favorite ->
                 val stop = byStop[favorite.stopPointRef]
@@ -196,6 +200,7 @@ class FavoritesViewModel(
             problem = refresh.problem,
             alertLevels = board.alertLevels,
             perturbationCount = board.perturbationCount,
+            alertAge = board.alertAge,
         )
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), FavoritesUiState())
 

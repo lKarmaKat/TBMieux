@@ -178,4 +178,11 @@
     <string name="alerts_not_loaded">Perturbations non chargées</string>
     <string name="alerts_not_loaded_hint">Tirez vers le bas pour actualiser.</string>
     <string name="alerts_stale">Données anciennes, mises à jour %1$s.</string>
+    <string name="alerts_messages_updated">Messages mis à jour %1$s</string>
+    <string name="alerts_messages_updated_spoken">messages, %1$s</string>
+    <string name="detail_alerts_none_stale">Aucune perturbation connue (dernière mise à jour %1$s).</string>
+    <string name="alert_show_details_for">Voir le détail : %1$s</string>
+    <string name="alert_hide_details_for">Masquer le détail : %1$s</string>
+    <string name="alert_state_expanded">déplié</string>
+    <string name="alert_state_collapsed">replié</string>
 </resources>

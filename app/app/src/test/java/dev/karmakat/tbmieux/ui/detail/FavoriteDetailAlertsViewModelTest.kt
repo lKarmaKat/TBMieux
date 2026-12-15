@@ -157,4 +157,46 @@ class FavoriteDetailAlertsViewModelTest {
             cancelAndIgnoreRemainingEvents()
         }
     }
+
+    @Test
+    fun `age des messages expose et messages sans fin ecartes au-dela de 24 h`() = runTest(main.dispatcher) {
+        add("S1", "L1")
+        alertCache.put(
+            listOf(alert("ouvert", "L1"), alert("date", "L1", validUntil = clock.now.plusSeconds(3_600))),
+            fetchedAt = clock.now.minus(Duration.ofHours(30)),
+        )
+        viewModel(repo.current[0].id).uiState.test {
+            val state = content(this)
+            assertEquals(listOf("date"), state.alerts.map { it.id })
+            assertEquals(30L * 60, state.alertAge!!.minutes)
+            assertTrue(state.alertAge!!.dimmed)
+            assertTrue(state.alertsLoaded)
+            cancelAndIgnoreRemainingEvents()
+        }
+    }
+
+    @Test
+    fun `jamais recupere - pas d'age`() = runTest(main.dispatcher) {
+        add("S1", "L1")
+        viewModel(repo.current[0].id).uiState.test {
+            assertNull(content(this).alertAge)
+            cancelAndIgnoreRemainingEvents()
+        }
+    }
+
+    @Test
+    fun `rafale d'ouvertures et de tirer pour rafraichir - une seule requete de messages a la fois`() = runTest(main.dispatcher) {
+        add("S1", "L1")
+        val release = kotlinx.coroutines.CompletableDeferred<Unit>()
+        alertSource.beforeAnswer = { release.await() }
+        val vm = viewModel(repo.current[0].id)
+        vm.uiState.test {
+            repeat(4) { vm.onScreenStarted(); vm.refresh() }
+            runCurrent()
+            release.complete(Unit)
+            runCurrent()
+            assertEquals(1, alertSource.calls)
+            cancelAndIgnoreRemainingEvents()
+        }
+    }
 }

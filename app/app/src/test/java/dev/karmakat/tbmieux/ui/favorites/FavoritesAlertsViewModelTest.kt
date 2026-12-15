@@ -243,4 +243,56 @@ class FavoritesAlertsViewModelTest {
             cancelAndIgnoreRemainingEvents()
         }
     }
+
+    @Test
+    fun `age des messages expose, donnees anciennes au-dela de 15 min`() = runTest(main.dispatcher) {
+        add("S1", "L1")
+        alertCache.put(listOf(alert("a", "L1")), fetchedAt = clock.now.minus(Duration.ofMinutes(10)))
+        viewModel.uiState.test {
+            val recent = latest(this)
+            assertEquals(10L, recent.alertAge!!.minutes)
+            assertEquals(false, recent.alertAge!!.dimmed)
+            advance(Duration.ofMinutes(6))
+            val old = latest(this)
+            assertEquals(16L, old.alertAge!!.minutes)
+            assertTrue(old.alertAge!!.dimmed)
+            cancelAndIgnoreRemainingEvents()
+        }
+    }
+
+    @Test
+    fun `jamais recupere - pas d'age`() = runTest(main.dispatcher) {
+        add("S1", "L1")
+        viewModel.uiState.test {
+            assertNull(latest(this).alertAge)
+            cancelAndIgnoreRemainingEvents()
+        }
+    }
+
+    @Test
+    fun `cache de plus de 24 h - les messages sans fin de validite ne comptent plus, ceux avec fin oui`() = runTest(main.dispatcher) {
+        add("S1", "L1"); add("S2", "L2")
+        alertCache.put(
+            listOf(alert("ouvert", "L1"), alert("date", "L2", validUntil = clock.now.plus(Duration.ofDays(30)))),
+            fetchedAt = clock.now.minus(Duration.ofHours(25)),
+        )
+        viewModel.uiState.test {
+            val state = latest(this)
+            assertEquals(setOf("L2"), state.alertLevels.keys)
+            assertEquals(1, state.perturbationCount)
+            cancelAndIgnoreRemainingEvents()
+        }
+    }
+
+    @Test
+    fun `le seuil de 24 h est franchi avec l'horloge injectee`() = runTest(main.dispatcher) {
+        add("S1", "L1")
+        alertCache.put(listOf(alert("ouvert", "L1")), fetchedAt = clock.now.minus(Duration.ofHours(23)).minus(Duration.ofMinutes(50)))
+        viewModel.uiState.test {
+            assertEquals(AlertLevel.Perturbation, latest(this).alertLevels["L1"])
+            advance(Duration.ofMinutes(15)) // 24 h 05 : le tick de 15 s passe le seuil
+            assertTrue(latest(this).alertLevels.isEmpty())
+            cancelAndIgnoreRemainingEvents()
+        }
+    }
 }

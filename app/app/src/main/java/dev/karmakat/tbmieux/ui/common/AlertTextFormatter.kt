@@ -9,6 +9,7 @@ import dev.karmakat.tbmieux.R
 import dev.karmakat.tbmieux.domain.Alert
 import dev.karmakat.tbmieux.domain.AlertChannel
 import dev.karmakat.tbmieux.domain.AlertLevel
+import dev.karmakat.tbmieux.domain.DataAge
 import dev.karmakat.tbmieux.domain.ParisZone
 import dev.karmakat.tbmieux.domain.title
 import java.time.Instant
@@ -17,6 +18,25 @@ import java.util.Locale
 
 /** Textes (français, `strings.xml`) des perturbations et informations. */
 class AlertTextFormatter(private val resources: Resources) {
+    // Paresseux : DepartureTextFormatter construit lui-même un AlertTextFormatter.
+    private val departureFormatter by lazy { DepartureTextFormatter(resources) }
+
+    /** « Messages mis à jour il y a 20 min » (affiché grisé quand les messages ont plus de 15 min). */
+    fun messagesUpdated(age: DataAge): String = resources.getString(R.string.alerts_messages_updated, departureFormatter.age(age))
+
+    /** Lecture vocale de [messagesUpdated] : « messages, mis à jour il y a 20 minutes ». */
+    fun messagesUpdatedSpoken(age: DataAge): String =
+        resources.getString(R.string.alerts_messages_updated_spoken, departureFormatter.updatedSpoken(age))
+
+    /** « Aucune perturbation connue (dernière mise à jour il y a 20 min). » : le « rien à signaler » d'une donnée ancienne. */
+    fun noneKnownStale(age: DataAge): String = resources.getString(R.string.detail_alerts_none_stale, departureFormatter.age(age))
+
+    fun showDetailsLabel(alert: Alert): String = resources.getString(R.string.alert_show_details_for, title(alert))
+
+    fun hideDetailsLabel(alert: Alert): String = resources.getString(R.string.alert_hide_details_for, title(alert))
+
+    fun expandedState(expanded: Boolean): String =
+        resources.getString(if (expanded) R.string.alert_state_expanded else R.string.alert_state_collapsed)
 
     fun channelLabel(channel: AlertChannel): String = resources.getString(
         if (channel == AlertChannel.Perturbation) R.string.alert_channel_perturbation else R.string.alert_channel_information,

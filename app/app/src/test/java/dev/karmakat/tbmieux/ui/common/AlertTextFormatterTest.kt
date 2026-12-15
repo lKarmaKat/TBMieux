@@ -87,4 +87,20 @@ class AlertTextFormatterTest {
         assertEquals("perturbation en cours", formatter.levelSpoken(AlertLevel.Perturbation))
         assertEquals("information en cours", formatter.levelSpoken(AlertLevel.Information))
     }
+
+    @Test
+    fun `age des messages - texte, lecture vocale et rien-a-signaler perime`() {
+        val age = dev.karmakat.tbmieux.domain.DataAge.of(now.minusSeconds(20 * 60), now)
+        assertEquals("Messages mis à jour il y a 20 min", formatter.messagesUpdated(age))
+        assertEquals("messages, mis à jour il y a 20 minutes", formatter.messagesUpdatedSpoken(age))
+        assertEquals("Aucune perturbation connue (dernière mise à jour il y a 20 min).", formatter.noneKnownStale(age))
+    }
+
+    @Test
+    fun `bouton de detail - libelle avec le titre et etat replie ou deplie`() {
+        assertEquals("Voir le détail : Déviation secteur Paludate", formatter.showDetailsLabel(alert()))
+        assertEquals("Masquer le détail : Déviation secteur Paludate", formatter.hideDetailsLabel(alert()))
+        assertEquals("replié", formatter.expandedState(false))
+        assertEquals("déplié", formatter.expandedState(true))
+    }
 }

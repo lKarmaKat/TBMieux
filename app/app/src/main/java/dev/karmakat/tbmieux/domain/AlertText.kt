@@ -6,13 +6,13 @@ import java.text.Normalizer
 const val ALERT_SHORT_TEXT_MAX = 300
 const val ALERT_LONG_TEXT_MAX = 4_000
 
-private val CommentRegex = Regex("<!--.*?-->", RegexOption.DOT_MATCHES_ALL)
-private val ScriptStyleRegex = Regex("<(script|style)\\b[^>]*>.*?</\\1\\s*>", setOf(RegexOption.DOT_MATCHES_ALL, RegexOption.IGNORE_CASE))
-private val ParagraphEndRegex = Regex("<\\s*/p\\b[^>]*>", RegexOption.IGNORE_CASE)
-private val LineBreakTagRegex = Regex("<\\s*(br|/div|/li)\\b[^>]*>", RegexOption.IGNORE_CASE)
+private val CommentRegex = Regex("<!--.{0,2000}?-->", RegexOption.DOT_MATCHES_ALL)
+private val ScriptStyleRegex = Regex("<(script|style)\\b[^>]{0,300}>.{0,4000}?</\\1\\s*>", setOf(RegexOption.DOT_MATCHES_ALL, RegexOption.IGNORE_CASE))
+private val ParagraphEndRegex = Regex("<\\s*/p\\b[^>]{0,300}>", RegexOption.IGNORE_CASE)
+private val LineBreakTagRegex = Regex("<\\s*(br|/div|/li)\\b[^>]{0,300}>", RegexOption.IGNORE_CASE)
 // Seules les balises HTML connues sont retirées : « <Quinconces> » ou « x<y et z>w » restent du texte.
 private const val KNOWN_TAGS = "b|i|u|br|p|a|div|span|ul|li|strong|em"
-private val TagRegex = Regex("</?($KNOWN_TAGS)\\b[^>]*>", RegexOption.IGNORE_CASE)
+private val TagRegex = Regex("</?($KNOWN_TAGS)\\b[^>]{0,300}>", RegexOption.IGNORE_CASE)
 private val EntityRegex = Regex("&(#[0-9]{1,7}|#[xX][0-9A-Fa-f]{1,6}|amp|lt|gt|quot|apos|nbsp);")
 private val SpaceRunRegex = Regex("[ \\t\\u000B\\u000C\\u1680\\u2000-\\u200A\\u205F\\u3000]+")
 private val BlankLinesRegex = Regex("\\n{3,}")

@@ -27,7 +27,11 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.onClick
+import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
@@ -96,7 +100,18 @@ fun AlertCard(alert: Alert, now: Instant, formatter: AlertTextFormatter, modifie
             }
             if (details != null) {
                 if (expanded) Text(text = details, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.padding(top = 4.dp))
-                TextButton(onClick = { expanded = !expanded }, modifier = Modifier.fillMaxWidth()) {
+                // Libellé complet (avec le titre du message), état replié/déplié et action : une seule cible pour TalkBack.
+                val label = if (expanded) formatter.hideDetailsLabel(alert) else formatter.showDetailsLabel(alert)
+                val state = formatter.expandedState(expanded)
+                TextButton(
+                    onClick = { expanded = !expanded },
+                    modifier = Modifier.fillMaxWidth().clearAndSetSemantics {
+                        contentDescription = label
+                        stateDescription = state
+                        role = Role.Button
+                        onClick { expanded = !expanded; true }
+                    },
+                ) {
                     Icon(
                         imageVector = if (expanded) Icons.Default.KeyboardArrowUp else Icons.Default.KeyboardArrowDown,
                         contentDescription = null,

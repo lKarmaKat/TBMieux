@@ -7,7 +7,8 @@ import dev.karmakat.tbmieux.domain.AlertCache
 import dev.karmakat.tbmieux.domain.AlertRefreshLauncher
 import dev.karmakat.tbmieux.domain.DepartureCache
 import dev.karmakat.tbmieux.domain.RefreshAlerts
-import dev.karmakat.tbmieux.domain.active
+import dev.karmakat.tbmieux.domain.DataAge
+import dev.karmakat.tbmieux.domain.displayable
 import dev.karmakat.tbmieux.domain.alertComparator
 import dev.karmakat.tbmieux.domain.DeparturePresenter
 import dev.karmakat.tbmieux.domain.Favorite
@@ -61,6 +62,8 @@ sealed interface FavoriteDetailUiState {
         val alerts: List<Alert> = emptyList(),
         /** Au moins une récupération des messages a réussi : « aucun message » est alors une information fiable. */
         val alertsLoaded: Boolean = false,
+        /** Âge de la dernière récupération réussie des messages ; `null` : jamais. Plus de 15 min : « données anciennes ». */
+        val alertAge: DataAge? = null,
         /** Instant du calcul (horloge injectée) : année de référence des dates de fin de validité. */
         val now: Instant = Instant.EPOCH,
     ) : FavoriteDetailUiState
@@ -125,8 +128,9 @@ class FavoriteDetailViewModel(
                 },
                 refreshing = false,
                 problem = null,
-                alerts = alertState.alerts.filter { it.lineRef == favorite.lineRef }.active(now).sortedWith(AlertOrder),
+                alerts = alertState.alerts.filter { it.lineRef == favorite.lineRef }.displayable(now, alertState.fetchedAt).sortedWith(AlertOrder),
                 alertsLoaded = alertState.fetchedAt != null,
+                alertAge = alertState.fetchedAt?.let { DataAge.of(it, now) },
                 now = now,
             )
         }

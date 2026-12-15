@@ -47,6 +47,7 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.karmakat.tbmieux.R
+import dev.karmakat.tbmieux.domain.AlertChannel
 import dev.karmakat.tbmieux.domain.DepartureDisplay
 import dev.karmakat.tbmieux.domain.EmptyReason
 import dev.karmakat.tbmieux.domain.Favorite
@@ -165,9 +166,12 @@ private fun DetailContent(
                 }
             }
         }
+        // Une perturbation active passe avant les passages (elle peut les rendre caducs) ; sinon la section vient après.
+        val perturbed = state.alerts.any { it.channel == AlertChannel.Perturbation }
+        if (perturbed) AlertsSection(state, alertFormatter)
         Text(stringResource(R.string.detail_next_departures), style = MaterialTheme.typography.titleMedium)
         DepartureList(departures, formatter)
-        AlertsSection(state, alertFormatter)
+        if (!perturbed) AlertsSection(state, alertFormatter)
         OutlinedButton(
             onClick = { confirming = true },
             modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
@@ -204,8 +208,20 @@ private fun DetailContent(
 /** Messages actifs sur la ligne du favori (une ligne entière : un message peut toucher un autre tronçon). */
 @Composable
 private fun AlertsSection(state: FavoriteDetailUiState.Content, formatter: AlertTextFormatter) {
+    val age = state.alertAge
+    val stale = age?.dimmed == true
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         SectionTitle(stringResource(R.string.detail_alerts_title))
+        // Messages de plus de 15 min : âge affiché, grisé ; « rien à signaler » n'est plus présenté comme à jour.
+        if (stale && age != null && state.alerts.isNotEmpty()) {
+            val spoken = formatter.messagesUpdatedSpoken(age)
+            Text(
+                text = formatter.messagesUpdated(age),
+                modifier = Modifier.alpha(0.6f).semantics { contentDescription = spoken },
+                style = MaterialTheme.typography.labelMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
         when {
             state.alerts.isNotEmpty() -> {
                 state.alerts.forEach { alert -> AlertCard(alert, state.now, formatter) }
@@ -216,7 +232,7 @@ private fun AlertsSection(state: FavoriteDetailUiState.Content, formatter: Alert
                 )
             }
             state.alertsLoaded -> Text(
-                text = stringResource(R.string.detail_alerts_none),
+                text = if (stale && age != null) formatter.noneKnownStale(age) else stringResource(R.string.detail_alerts_none),
                 style = MaterialTheme.typography.bodyLarge,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )

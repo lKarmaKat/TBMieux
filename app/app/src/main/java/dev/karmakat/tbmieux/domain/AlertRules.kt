@@ -1,5 +1,6 @@
 package dev.karmakat.tbmieux.domain
 
+import java.time.Duration
 import java.time.Instant
 
 /** Gravité à signaler pour une ligne : la plus forte des messages actifs qui la concernent. */
@@ -20,6 +21,18 @@ enum class AlertLevel {
 fun Alert.isActive(now: Instant): Boolean = validUntil == null || validUntil > now
 
 fun List<Alert>.active(now: Instant): List<Alert> = filter { it.isActive(now) }
+
+/** Un message sans fin de validité n'est plus crédible quand la dernière récupération réussie a plus de 24 h. */
+val ALERT_NO_END_MAX_AGE: Duration = Duration.ofHours(24)
+
+/**
+ * Messages à signaler (indicateurs E1, section E3) : actifs à [now], sauf ceux SANS fin de validité quand le cache date
+ * de plus de 24 h (strictement) à [fetchedAt] ; un cache daté du futur (horloge reculée) n'est pas considéré comme vieux.
+ */
+fun List<Alert>.displayable(now: Instant, fetchedAt: Instant?): List<Alert> {
+    val tooOldForOpenEnded = fetchedAt != null && Duration.between(fetchedAt, now) > ALERT_NO_END_MAX_AGE
+    return filter { it.isActive(now) && !(tooOldForOpenEnded && it.validUntil == null) }
+}
 
 /**
  * Tri d'affichage : Perturbation avant Information, puis par ligne (tri naturel des codes, [codeOf] donne le code d'une
