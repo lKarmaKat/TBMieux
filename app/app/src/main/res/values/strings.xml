@@ -94,6 +94,9 @@
     <!-- E3 : Détail d'un favori -->
     <string name="detail_title">Détail du favori</string>
     <string name="detail_next_departures">Prochains passages</string>
+    <string name="detail_add_widget">Ajouter un widget</string>
+    <string name="detail_add_widget_unsupported">Votre écran d\'accueil ne permet pas d\'ajouter un widget depuis l\'application. Utilisez le sélecteur de widgets (appui long sur l\'écran d\'accueil).</string>
+    <string name="detail_add_widget_failed">Impossible de demander l\'ajout du widget. Réessayez ou utilisez le sélecteur de widgets.</string>
     <string name="detail_delete">Supprimer ce favori</string>
     <string name="detail_delete_confirm_title">Supprimer ce favori ?</string>
     <string name="detail_delete_confirm_message">Ligne %1$s, %2$s, direction %3$s sera retiré de vos favoris.</string>
@@ -196,12 +199,13 @@
 
     <!-- Widget (S5) -->
     <string name="widget_name">Prochain passage</string>
-    <string name="widget_description">Prochain passage d\'un de vos favoris TBM, avec actualisation.</string>
+    <string name="widget_description">Prochains passages de vos favoris TBM (de un à six), avec actualisation.</string>
     <string name="widget_loading">Chargement…</string>
     <string name="widget_empty">Aucun favori — touchez pour configurer</string>
     <string name="widget_empty_spoken">Aucun favori. Touchez pour configurer le widget.</string>
     <string name="widget_not_loaded">Non chargé</string>
     <string name="widget_out_of_date">Données anciennes</string>
+    <string name="widget_open_app">Ouvrir TBMieux</string>
     <string name="widget_refresh">Actualiser</string>
     <string name="widget_refreshing">Actualisation en cours</string>
     <string name="widget_updated">màj %1$s</string>
@@ -212,12 +216,18 @@
 
     <!-- Configuration du widget -->
     <string name="widget_config_title">Configurer le widget</string>
-    <string name="widget_config_hint">Choisissez le favori que ce widget affichera.</string>
+    <string name="widget_config_hint">Cochez les favoris que ce widget affichera (jusqu\'à %1$d). Leur ordre ici est celui du widget.</string>
+    <string name="widget_config_limit">Un widget affiche au plus %1$d favoris. Décochez-en un pour en choisir un autre.</string>
+    <string name="widget_config_section_selected">Affichés dans le widget</string>
+    <string name="widget_config_section_others">Autres favoris</string>
+    <string name="widget_config_item_position">%1$s, position %2$d sur %3$d</string>
+    <string name="widget_config_move_up">Monter : %1$s</string>
+    <string name="widget_config_move_down">Descendre : %1$s</string>
     <string name="widget_config_confirm">Valider</string>
     <string name="widget_config_error">Impossible d\'enregistrer la configuration. Réessayez.</string>
     <string name="widget_config_loading">Chargement des favoris…</string>
     <string name="widget_config_no_favorites_title">Aucun favori à afficher</string>
-    <string name="widget_config_no_favorites_message">Un widget affiche un de vos favoris. Ajoutez d\'abord un favori dans l\'application, puis reconfigurez le widget.</string>
+    <string name="widget_config_no_favorites_message">Un widget affiche vos favoris. Ajoutez d\'abord un favori dans l\'application, puis reconfigurez le widget.</string>
     <string name="widget_config_add_favorite">Ajouter un favori</string>
     <string name="widget_config_item_description">Ligne %1$s, %2$s, direction %3$s</string>
 

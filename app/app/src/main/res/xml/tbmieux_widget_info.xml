@@ -1,6 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!--
-  Widget compact 2x1 (S5). La mise en page s'adapte déjà à la taille ; les formats moyen et grand arrivent en S6.
+  Widget à tailles réactives (SizeMode.Responsive) : compact 2x1 (un favori), moyen 3x2/4x2 et grand 4x3 et plus (liste de favoris,
+  deux passages chacun, défilement). Taille de pose par défaut 3x2 ; redimensionnable jusqu'au compact.
   widgetFeatures : « reconfigurable » seul (appui long pour reconfigurer). « configuration_optional » n'est PAS
   déclaré : il ferait sauter l'écran de configuration à la pose (Android 12+), alors que specs/03 et la liste de
   contrôle exigent qu'il s'ouvre et que « Annuler » ne pose aucun widget.
@@ -15,8 +16,8 @@
     android:minResizeHeight="48dp"
     android:previewLayout="@layout/widget_preview"
     android:resizeMode="horizontal|vertical"
-    android:targetCellWidth="2"
-    android:targetCellHeight="1"
+    android:targetCellWidth="3"
+    android:targetCellHeight="2"
     android:updatePeriodMillis="0"
     android:widgetCategory="home_screen"
     android:widgetFeatures="reconfigurable" />
