@@ -75,8 +75,37 @@ val MIGRATION_4_5: Migration = object : Migration(4, 5) {
 }
 
 /**
+ * 5 -> 6 : ajoute les trajets (S9a) : `trip`, `trip_itinerary` et `trip_step`, reliées par des clés étrangères ON DELETE CASCADE
+ * (supprimer un trajet supprime ses itinéraires puis leurs étapes). Migration purement additive : `favorite`, `widget_config`,
+ * les référentiels et les caches ne sont pas touchés. Doit rester identique à `schemas/6.json`.
+ */
+val MIGRATION_5_6: Migration = object : Migration(5, 6) {
+    override fun migrate(db: SupportSQLiteDatabase) {
+        db.execSQL(
+            "CREATE TABLE IF NOT EXISTS `trip` (`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, `name` TEXT NOT NULL, " +
+                "`position` INTEGER NOT NULL, `rangeDays` INTEGER, `rangeStartMinute` INTEGER, `rangeEndMinute` INTEGER)",
+        )
+        db.execSQL(
+            "CREATE TABLE IF NOT EXISTS `trip_itinerary` (`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, " +
+                "`tripId` INTEGER NOT NULL, `position` INTEGER NOT NULL, " +
+                "FOREIGN KEY(`tripId`) REFERENCES `trip`(`id`) ON UPDATE NO ACTION ON DELETE CASCADE )",
+        )
+        db.execSQL("CREATE INDEX IF NOT EXISTS `index_trip_itinerary_tripId` ON `trip_itinerary` (`tripId`)")
+        db.execSQL(
+            "CREATE TABLE IF NOT EXISTS `trip_step` (`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, " +
+                "`itineraryId` INTEGER NOT NULL, `position` INTEGER NOT NULL, `lineRef` TEXT NOT NULL, `lineCode` TEXT NOT NULL, " +
+                "`boardStopRef` TEXT NOT NULL, `boardStopName` TEXT NOT NULL, `directionRef` TEXT NOT NULL, " +
+                "`directionLabel` TEXT NOT NULL, `alightStopRef` TEXT NOT NULL, `alightStopName` TEXT NOT NULL, " +
+                "`walkMarginMinutes` INTEGER NOT NULL, " +
+                "FOREIGN KEY(`itineraryId`) REFERENCES `trip_itinerary`(`id`) ON UPDATE NO ACTION ON DELETE CASCADE )",
+        )
+        db.execSQL("CREATE INDEX IF NOT EXISTS `index_trip_step_itineraryId` ON `trip_step` (`itineraryId`)")
+    }
+}
+
+/**
  * Base locale. Version 1 = référentiels (lignes, arrêts) ; version 2 = table des favoris (S2) ;
- * version 3 = cache des passages (S3) ; version 4 = cache des perturbations (S4) ; version 5 = configuration des widgets (S5).
+ * version 3 = cache des passages (S3) ; version 4 = cache des perturbations (S4) ; version 5 = configuration des widgets (S5) ; version 6 = trajets (S9a).
  * Jamais de `fallbackToDestructiveMigration` (les favoris de l'utilisateur ne doivent pas être perdus).
  * Les schémas exportés sont versionnés dans `app/app/schemas`.
  */
@@ -93,6 +122,9 @@ val MIGRATION_4_5: Migration = object : Migration(4, 5) {
         AlertCacheEntity::class,
         AlertFetchEntity::class,
         WidgetConfigEntity::class,
+        TripEntity::class,
+        TripItineraryEntity::class,
+        TripStepEntity::class,
     ],
     version = TbmDatabase.VERSION,
     exportSchema = true,
@@ -108,14 +140,16 @@ abstract class TbmDatabase : RoomDatabase() {
 
     abstract fun widgetConfigDao(): WidgetConfigDao
 
+    abstract fun tripDao(): TripDao
+
     companion object {
         const val NAME = "tbmieux.db"
 
         /** Doit être égale à `version` de [Database]. */
-        const val VERSION = 5
+        const val VERSION = 6
 
         /** Migrations successives, à compléter à chaque changement de version du schéma. */
-        val MIGRATIONS: Array<Migration> = arrayOf(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5)
+        val MIGRATIONS: Array<Migration> = arrayOf(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6)
 
         fun create(context: Context): TbmDatabase =
             Room.databaseBuilder(context.applicationContext, TbmDatabase::class.java, NAME)

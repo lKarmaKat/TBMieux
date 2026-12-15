@@ -15,6 +15,8 @@ import dev.karmakat.tbmieux.data.repository.RoomAlertCache
 import dev.karmakat.tbmieux.data.repository.RoomDepartureCache
 import dev.karmakat.tbmieux.data.repository.RoomLineDirectory
 import dev.karmakat.tbmieux.data.repository.RoomFavoriteRepository
+import dev.karmakat.tbmieux.data.repository.RoomTripRepository
+import dev.karmakat.tbmieux.domain.TripRepository
 import dev.karmakat.tbmieux.data.repository.StopCatalogRepository
 import dev.karmakat.tbmieux.domain.AlertCache
 import dev.karmakat.tbmieux.domain.DepartureCache
@@ -110,6 +112,9 @@ class AppContainer(
     val lineDirectory: LineDirectory by lazy { RoomLineDirectory(database.referentielDao()) }
 
     override val favoriteRepository: FavoriteRepository by lazy { RoomFavoriteRepository(database.favoriteDao()) }
+
+    /** Trajets (S9a) : table distincte des favoris, qui restent la source de E1 et des widgets. */
+    val tripRepository: TripRepository by lazy { RoomTripRepository(database.tripDao()) }
 
     val stopCatalog: StopCatalog by lazy { StopCatalogRepository(database.referentielDao()) }
 
