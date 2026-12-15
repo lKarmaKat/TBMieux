@@ -48,6 +48,8 @@ class ReferentielDaoTest {
                 area("A2", "Gare Saint-Jean"),
                 area("A3", "Le Manège Nord"),
                 area("A4", "100% Vélo_Parc"),
+                area("A5", "Cimetière d’Eysines"),
+                area("A6", "Cœur de Bastide"),
             ),
             stopPoints = listOf(
                 StopPointEntity("S1", "A1", "Manège", 44.0, -0.5),
@@ -74,6 +76,17 @@ class ReferentielDaoTest {
     }
 
     @Test
+    fun `recherche insensible aux separateurs et ligatures`() = runBlocking {
+        seed()
+        assertEquals(listOf("A2"), dao.searchAreas("saint jean").map { it.areaRef })
+        assertEquals(listOf("A2"), dao.searchAreas("Gare  Saint-Jean").map { it.areaRef })
+        assertEquals(listOf("A5"), dao.searchAreas("d'eysines").map { it.areaRef })
+        assertEquals(listOf("A5"), dao.searchAreas("d’eysines").map { it.areaRef })
+        assertEquals(listOf("A6"), dao.searchAreas("cœur").map { it.areaRef })
+        assertEquals(listOf("A6"), dao.searchAreas("coeur").map { it.areaRef })
+    }
+
+    @Test
     fun `recherche prefixe avant contenu`() = runBlocking {
         seed()
         // « Le Manège Nord » contient « manege » mais ne commence pas par : il vient après « Manège ».
@@ -88,7 +101,7 @@ class ReferentielDaoTest {
         assertTrue(dao.searchAreas("zzz").isEmpty())
         assertEquals(listOf("A4"), dao.searchAreas("100%").map { it.areaRef })
         assertEquals(listOf("A4"), dao.searchAreas("velo_p").map { it.areaRef })
-        assertTrue(dao.searchAreas("%").size == 1) // « % » littéral, pas un joker
+        assertEquals(listOf("A4"), dao.searchAreas("%").map { it.areaRef }) // « % » littéral, pas un joker
         assertEquals(1, dao.searchAreas("manege", limit = 1).size)
     }
 
@@ -120,7 +133,7 @@ class ReferentielDaoTest {
         seed()
         assertEquals(2, dao.countLines())
         assertEquals(4, dao.countStopPoints())
-        assertEquals(4, dao.countAreas())
+        assertEquals(6, dao.countAreas())
         assertEquals(2, dao.observeLineCount().first())
         // Un second remplacement change le contenu sans le cumuler.
         seed(suffix = " bis")
