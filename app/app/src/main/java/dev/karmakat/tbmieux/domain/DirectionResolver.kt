@@ -1,6 +1,6 @@
 package dev.karmakat.tbmieux.domain
 
-import java.util.concurrent.CancellationException
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.TimeoutCancellationException
 import kotlinx.coroutines.withTimeout
 
