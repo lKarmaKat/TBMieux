@@ -10,6 +10,8 @@ import dev.karmakat.tbmieux.data.api.TbmApiFactory
 import dev.karmakat.tbmieux.data.db.TbmDatabase
 import dev.karmakat.tbmieux.data.repository.AlertRepository
 import dev.karmakat.tbmieux.data.repository.DepartureRepository
+import dev.karmakat.tbmieux.data.repository.EstimatedTimetableRepository
+import dev.karmakat.tbmieux.domain.ComputeTripResults
 import dev.karmakat.tbmieux.data.repository.ReferentielRepository
 import dev.karmakat.tbmieux.data.repository.RoomAlertCache
 import dev.karmakat.tbmieux.data.repository.RoomDepartureCache
@@ -97,6 +99,14 @@ class AppContainer(
     /** Une seule instance : deux actualisations simultanées (écrans, plus tard widgets) s'exécutent l'une après l'autre. */
     override val refreshDepartures: RefreshDepartures by lazy {
         RefreshDepartures(departureRepository.asRefreshSource(), departureCache, favoriteRepository, clock)
+    }
+
+    /** Horaires de course (S9b) : cache mémoire de 60 s, requête mutualisée, chargé à la demande seulement. */
+    val estimatedTimetableRepository: EstimatedTimetableRepository by lazy { EstimatedTimetableRepository(tbmApi, clock) }
+
+    /** Calcul des résultats de trajets (S9b), à la demande ; une seule instance pour partager le plafond de 3 requêtes. */
+    val computeTripResults: ComputeTripResults by lazy {
+        ComputeTripResults(departureRepository.asRefreshSource(), estimatedTimetableRepository, clock)
     }
 
     /** Compteur en mémoire du « sens à vérifier », partagé par la liste (E1) et le détail (E3). */
