@@ -156,3 +156,11 @@ Chaque escalade est **signalée explicitement** dans la PR (raison, tâche conce
 - `UnlockReceiver` : meurt avec le processus (à valider sur HyperOS). Tests faibles : enregistrement du récepteur, rendu de l'icône « pas de suivi », cibles 48 dp du widget.
 - Lint non exécuté (dépendances absentes hors ligne).
 - Spec S9 : voir `specs/08-trajets-itineraires.md` (marge de marche réglable par étape, décidée le 15/12).
+
+## Constats de S9a (15/12/2026) — v0.9.0
+
+- Fait : modèle (`trip`, `trip_itinerary`, `trip_step`, plage), Room 6 (migration 5→6 additive, testée), dépôt, `isActive`, écrans « Mes trajets » et édition, accès depuis E1. 768 tests, 0 échec, 3 ignorés ; lint 0 erreur (61 avertissements de versions). Favoris et widgets inchangés.
+- Écarts : cohérence « descente après montée » non vérifiable (pas de rang d'arrêt) ; plage passant minuit refusée ; « Toute la journée » = 00:00–24:00 ; un trajet sans plage (« toujours actif ») n'est pas éditable (à traiter en S9b avec la conversion des favoris) ; état d'édition perdu à la rotation, pas de confirmation en quittant (points restants dans `app/README.md`).
+- Environnement : Maven Central répond 429 durablement ; miroir `https://maven-central.storage-download.googleapis.com/maven2/` utilisable (script d'init Gradle réécrivant l'URL de repo.maven.apache.org ; JAR Robolectric posés dans `~/.m2`).
+- Leçon de revue : un callback ajouté à un `…Route` doit être transmis à l'écran ; `TripsNavigationWiringTest` passe par le vrai `TbmNavHost`.
+- Reste : S9b (estimated-timetable, calcul, détail, widget, conversion des favoris).
