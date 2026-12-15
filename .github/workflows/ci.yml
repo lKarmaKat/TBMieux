@@ -27,6 +27,12 @@ jobs:
         with:
           validate-wrappers: true
 
+      # Évite de retélécharger les jars android-all de Robolectric (~150 Mo chacun) depuis Maven Central.
+      - uses: actions/cache@v4
+        with:
+          path: ~/.m2/repository/org/robolectric
+          key: robolectric-${{ hashFiles('app/gradle/libs.versions.toml') }}
+
       - name: Compiler, tester et lancer le lint
         run: cd app && ./gradlew assembleDebug assembleRelease testDebugUnitTest lintDebug
 
