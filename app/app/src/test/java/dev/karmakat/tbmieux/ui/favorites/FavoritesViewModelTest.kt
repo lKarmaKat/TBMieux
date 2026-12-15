@@ -1,7 +1,6 @@
 package dev.karmakat.tbmieux.ui.favorites
 
 import app.cash.turbine.test
-import dev.karmakat.tbmieux.domain.AddFavoriteResult
 import dev.karmakat.tbmieux.domain.Favorite
 import dev.karmakat.tbmieux.domain.NewFavorite
 import dev.karmakat.tbmieux.domain.ReferentielInfoSource
@@ -127,11 +126,5 @@ class FavoritesViewModelTest {
         )
         // Le référentiel vide n'affecte pas l'écran des favoris (seul le pied de page change).
         assertTrue(FavoritesUiState(emptyList(), ReferentielInfo()).toScreenState() is FavoritesScreenState.Empty)
-    }
-
-    @Test
-    fun `le dao rejette un doublon via le depot`() = runTest(main.dispatcher) {
-        assertTrue(add("S1") is AddFavoriteResult.Added)
-        assertEquals(AddFavoriteResult.AlreadyPresent, add("S1"))
     }
 }

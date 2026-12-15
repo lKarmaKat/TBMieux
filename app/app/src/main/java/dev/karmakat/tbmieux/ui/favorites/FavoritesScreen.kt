@@ -49,6 +49,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.CustomAccessibilityAction
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.customActions
 import androidx.compose.ui.semantics.semantics
@@ -81,6 +82,7 @@ fun FavoritesRoute(viewModel: FavoritesViewModel, onAddFavorite: () -> Unit) {
             when (event) {
                 is FavoritesEvent.Removed -> {
                     val message = context.getString(R.string.favorites_removed, event.favorite.lineCode, event.favorite.stopName)
+                    snackbarHostState.currentSnackbarData?.dismiss()
                     val result = snackbarHostState.showSnackbar(
                         message = message,
                         actionLabel = undoLabel,
@@ -88,7 +90,10 @@ fun FavoritesRoute(viewModel: FavoritesViewModel, onAddFavorite: () -> Unit) {
                     )
                     if (result == SnackbarResult.ActionPerformed) viewModel.undoRemove(event.favorite)
                 }
-                FavoritesEvent.RestoreFailed -> snackbarHostState.showSnackbar(restoreFailed)
+                FavoritesEvent.RestoreFailed -> {
+                    snackbarHostState.currentSnackbarData?.dismiss()
+                    snackbarHostState.showSnackbar(restoreFailed)
+                }
             }
         }
     }
@@ -249,7 +254,6 @@ private fun FavoriteRow(
     val moveUp = stringResource(R.string.favorites_move_up)
     val moveDown = stringResource(R.string.favorites_move_down)
     val delete = stringResource(R.string.favorites_delete)
-    val handleDescription = stringResource(R.string.favorites_drag_handle, favorite.stopName)
 
     SwipeToDismissBox(
         state = dismissState,
@@ -260,7 +264,12 @@ private fun FavoriteRow(
                 shape = MaterialTheme.shapes.medium,
                 color = MaterialTheme.colorScheme.errorContainer,
             ) {
-                Box(contentAlignment = Alignment.CenterEnd, modifier = Modifier.padding(horizontal = 20.dp)) {
+                // L'icône apparaît du côté d'où part le balayage.
+                val alignment = when (dismissState.dismissDirection) {
+                    SwipeToDismissBoxValue.StartToEnd -> Alignment.CenterStart
+                    else -> Alignment.CenterEnd
+                }
+                Box(contentAlignment = alignment, modifier = Modifier.fillMaxSize().padding(horizontal = 20.dp)) {
                     Icon(Icons.Default.Delete, contentDescription = null, tint = MaterialTheme.colorScheme.onErrorContainer)
                 }
             }
@@ -306,12 +315,13 @@ private fun FavoriteRow(
                     }
                 }
                 Box(
-                    modifier = Modifier.size(48.dp).then(handleModifier),
+                    // Sans sémantique propre : TalkBack passe par les actions personnalisées de la ligne.
+                    modifier = Modifier.size(48.dp).clearAndSetSemantics { }.then(handleModifier),
                     contentAlignment = Alignment.Center,
                 ) {
                     Icon(
                         Icons.Default.Menu,
-                        contentDescription = handleDescription,
+                        contentDescription = null,
                         tint = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                 }
