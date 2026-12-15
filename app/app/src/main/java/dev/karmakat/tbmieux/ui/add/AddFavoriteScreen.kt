@@ -293,7 +293,12 @@ private fun LineStopsStep(step: AddStep.LineStops, onFilter: (String) -> Unit, o
         if (visible.isEmpty()) Message(stringResource(R.string.add_line_stops_none))
         LazyColumn(contentPadding = PaddingValues(bottom = 16.dp)) {
             items(visible, key = { it.first.stopPointRef }) { (stop, index, count) ->
-                val description = stringResource(R.string.add_line_stop_description, stop.name, step.line.code)
+                // Le contentDescription remplace le texte fusionné : la numérotation des homonymes doit y figurer pour TalkBack.
+                val description = if (count > 1) {
+                    stringResource(R.string.add_line_stop_description_numbered, stop.name, step.line.code, index, count)
+                } else {
+                    stringResource(R.string.add_line_stop_description, stop.name, step.line.code)
+                }
                 ListItem(
                     headlineContent = { Text(stop.name, maxLines = 2, overflow = TextOverflow.Ellipsis) },
                     supportingContent = if (count > 1) {

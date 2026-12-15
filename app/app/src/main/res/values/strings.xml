@@ -325,5 +325,6 @@
         <item quantity="other">Arrêt %1$d sur %2$d portant ce nom</item>
     </plurals>
     <string name="add_line_stop_description">%1$s, ligne %2$s</string>
+    <string name="add_line_stop_description_numbered">%1$s, ligne %2$s, arrêt %3$d sur %4$d portant ce nom</string>
     <string name="add_intended_missing">Aucun passage n\'est annoncé à cet arrêt dans la direction « %1$s » : il dessert peut-être l\'autre sens. Choisissez une direction proposée ci-dessous ou revenez en arrière.</string>
 </resources>

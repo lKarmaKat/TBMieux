@@ -2,6 +2,7 @@ package dev.karmakat.tbmieux.ui.add
 
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.semantics.SemanticsActions
@@ -115,5 +116,15 @@ class AddByLineUiTest {
         compose.onNodeWithText("Quinconces").assertIsDisplayed()
         compose.onNodeWithText("Filtrer les arrêts").performTextInput("x")
         assertEquals("xquin", calls.filter)
+    }
+
+    @Test
+    fun `arrets - la description TalkBack des homonymes porte la numerotation`() {
+        val calls = Calls()
+        val step = AddStep.LineStops(l1, east, stops)
+        show(AddFavoriteUiState(referentielEmpty = false, mode = AddMode.ByLine, stack = listOf(AddStep.Search, step)), calls)
+        compose.onNodeWithContentDescription("Manège, ligne 1, arrêt 1 sur 2 portant ce nom").assertIsDisplayed()
+        compose.onNodeWithContentDescription("Manège, ligne 1, arrêt 2 sur 2 portant ce nom").assertIsDisplayed()
+        compose.onNodeWithContentDescription("Quinconces, ligne 1").assertIsDisplayed()
     }
 }
