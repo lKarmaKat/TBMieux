@@ -65,7 +65,7 @@ class AddFavoriteViewModelTest {
         directionResolver = DirectionResolver(
             departureSource = source,
             catalog = catalog,
-            genericLabel = { "Sens $it" },
+            genericLabel = { ref -> if (ref == "0") "Aller" else if (ref == "1") "Retour" else "Sens $ref" },
         ),
         favorites = favorites,
         requestReferentielDownload = { downloadRequests++ },

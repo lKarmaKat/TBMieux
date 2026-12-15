@@ -119,7 +119,20 @@ class AppContainer(
                 departureRepository.fetchDepartures(stopPointRef, lineRef)
             },
             catalog = stopCatalog,
-            genericLabel = { directionRef -> appContext.getString(R.string.direction_generic, directionRef) },
+            genericLabel = { directionRef ->
+                when (directionRef) {
+                    "0" -> appContext.getString(R.string.direction_generic_0)
+                    "1" -> appContext.getString(R.string.direction_generic_1)
+                    else -> appContext.getString(R.string.direction_generic, directionRef)
+                }
+            },
+            genericSpoken = { directionRef ->
+                when (directionRef) {
+                    "0" -> appContext.getString(R.string.direction_generic_spoken_0)
+                    "1" -> appContext.getString(R.string.direction_generic_spoken_1)
+                    else -> appContext.getString(R.string.direction_generic_spoken, directionRef)
+                }
+            },
         )
     }
 

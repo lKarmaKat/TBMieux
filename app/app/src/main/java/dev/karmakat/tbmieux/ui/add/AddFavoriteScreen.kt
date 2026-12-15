@@ -248,7 +248,13 @@ private fun LineDirectionsStep(step: AddStep.LineDirections, failed: Boolean, on
         LazyColumn {
             items(step.options, key = { it.directionRef }) { option ->
                 ListItem(
-                    headlineContent = { Text(stringResource(R.string.add_line_direction_option, option.label)) },
+                    headlineContent = {
+                        val spoken = option.spokenLabel
+                        Text(
+                            text = stringResource(R.string.add_line_direction_option, option.label),
+                            modifier = if (spoken != null) Modifier.semantics { contentDescription = spoken } else Modifier,
+                        )
+                    },
                     modifier = Modifier.clickable { onSelect(option) },
                 )
                 HorizontalDivider()
@@ -518,7 +524,12 @@ private fun DirectionsStep(
                         val label = if (confirmed) option.label else stringResource(R.string.add_direction_unconfirmed_suffix, option.label)
                         ListItem(
                             leadingContent = { RadioButton(selected = selected, onClick = null) },
-                            headlineContent = { Text(label) },
+                            headlineContent = {
+                                val spoken = option.spokenLabel?.let {
+                                    if (confirmed) it else stringResource(R.string.add_direction_unconfirmed_suffix, it)
+                                }
+                                Text(label, modifier = if (spoken != null) Modifier.semantics { contentDescription = spoken } else Modifier)
+                            },
                             modifier = Modifier.selectable(
                                 selected = selected,
                                 role = Role.RadioButton,

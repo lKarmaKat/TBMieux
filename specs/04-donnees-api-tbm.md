@@ -89,7 +89,7 @@ Exemple observé : heure prévue `12:05:46Z` pour une heure théorique `12:06:36
 Ordre de résolution :
 1. `DirectionName` d'une visite de `stop-monitoring` correspondant à la ligne et à la direction (source la plus fiable, disponible dès qu'un passage est prévu) ;
 2. à défaut, `Destinations` de `lines-discovery` pour le `DirectionRef` ;
-3. à défaut, libellé générique « Sens 0 / Sens 1 » (cas à documenter si rencontré).
+3. à défaut, libellé générique « Aller » (direction 0) / « Retour » (direction 1), lu « sens aller, destination inconnue » par TalkBack.
 
 Le libellé trouvé à la création du favori est **mis en cache** dans le favori. *(Cohérence 0/1 entre `lines-discovery` et `stop-monitoring` vérifiée sur la ligne 1 ; à vérifier sur d'autres lignes.)*
 

@@ -20,7 +20,10 @@ class DirectionResolverTest {
         aimedAt = Instant.EPOCH,
     )
 
-    private val generic: (String) -> String = { "Sens $it" }
+    private val generic: (String) -> String = { ref -> when (ref) { "0" -> "Aller"; "1" -> "Retour"; else -> "Sens $ref" } }
+    private val genericSpoken: (String) -> String = { ref -> "Sens ${generic(ref).lowercase()}, destination inconnue" }
+    private fun aller() = DirectionOption("0", "Aller", "Sens aller, destination inconnue")
+    private fun retour() = DirectionOption("1", "Retour", "Sens retour, destination inconnue")
     private val known = listOf(
         LineDirection("L1", "0", "MERIGNAC BEAUDESERT"),
         LineDirection("L1", "1", "ARTIGUES BLANCHERIE"),
@@ -39,17 +42,21 @@ class DirectionResolverTest {
     }
 
     @Test
-    fun `repli sur les destinations puis sur Sens N`() {
+    fun `repli sur les destinations puis sur Aller Retour puis Sens N`() {
         assertEquals("MERIGNAC BEAUDESERT", resolveDirectionLabel("L1", "0", emptyList(), known, generic))
-        assertEquals("Sens 1", resolveDirectionLabel("L9", "1", emptyList(), emptyList(), generic))
-        assertEquals("Sens 1", resolveDirectionLabel("L1", "1", emptyList(), listOf(LineDirection("L1", "1", " ")), generic))
+        assertEquals("Retour", resolveDirectionLabel("L9", "1", emptyList(), emptyList(), generic))
+        assertEquals("Aller", resolveDirectionLabel("L9", "0", emptyList(), emptyList(), generic))
+        assertEquals("Retour", resolveDirectionLabel("L1", "1", emptyList(), listOf(LineDirection("L1", "1", " ")), generic))
+        assertEquals("Sens 2", resolveDirectionLabel("L9", "2", emptyList(), emptyList(), generic))
+        // Un DirectionName observé reste prioritaire sur Aller / Retour.
+        assertEquals("GARE", resolveDirectionLabel("L9", "1", listOf(visit("L9", "1", "GARE")), emptyList(), generic))
     }
 
     private fun resolver(
         catalog: FakeStopCatalog = FakeStopCatalog(directions = mapOf("L1" to known)),
         timeout: Long = 8_000,
         source: suspend (String, String?) -> DepartureBatch,
-    ) = DirectionResolver({ s, l -> source(s, l) }, catalog, generic, timeout)
+    ) = DirectionResolver({ s, l -> source(s, l) }, catalog, generic, timeout, genericSpoken)
 
     private fun batch(vararg visits: Departure) = DepartureBatch("S1", null, visits.toList())
 
@@ -80,13 +87,13 @@ class DirectionResolverTest {
     fun `voie par ligne - une seule destination connue, l'autre sens est generique`() = runTest {
         val catalog = FakeStopCatalog(directions = mapOf("L7" to listOf(LineDirection("L7", "1", "GARE"))))
         val options = resolver(catalog) { _, _ -> batch() }.optionsForLine("L7")
-        assertEquals(listOf(DirectionOption("0", "Sens 0"), DirectionOption("1", "GARE")), options)
+        assertEquals(listOf(aller(), DirectionOption("1", "GARE")), options)
     }
 
     @Test
-    fun `voie par ligne - aucune destination, deux sens generiques, erreur du catalogue sans plantage`() = runTest {
+    fun `voie par ligne - aucune destination, deux sens generiques Aller et Retour, erreur du catalogue sans plantage`() = runTest {
         val none = resolver(FakeStopCatalog()) { _, _ -> batch() }.optionsForLine("L9")
-        assertEquals(listOf(DirectionOption("0", "Sens 0"), DirectionOption("1", "Sens 1")), none)
+        assertEquals(listOf(aller(), retour()), none)
         val broken = FakeStopCatalog().also { it.directionsError = IOException("disque") }
         assertEquals(2, resolver(broken) { _, _ -> batch() }.optionsForLine("L1").size)
     }
@@ -113,10 +120,10 @@ class DirectionResolverTest {
     }
 
     @Test
-    fun `ligne sans destination - Sens 0 et Sens 1`() = runTest {
+    fun `ligne sans destination - Aller et Retour avec libelle d'accessibilite`() = runTest {
         val proposal = resolver(FakeStopCatalog()) { _, _ -> batch() }.propose("S1", "L9")
         assertFalse(proposal.confirmed)
-        assertEquals(listOf(DirectionOption("0", "Sens 0"), DirectionOption("1", "Sens 1")), proposal.options)
+        assertEquals(listOf(aller(), retour()), proposal.options)
     }
 
     @Test
@@ -131,10 +138,10 @@ class DirectionResolverTest {
     fun `une exception du catalogue ne plante pas et donne un repli non confirme`() = runTest {
         val catalog = FakeStopCatalog().apply { directionsError = IllegalStateException("base fermee") }
         val proposal = resolver(catalog) { _, _ -> batch(visit("L1", "1", "ARTIGUES")) }.propose("S1", "L1")
-        // Les passages observés restent utilisables ; sans eux, le repli est « Sens 0 / Sens 1 ».
+        // Les passages observés restent utilisables ; sans eux, le repli est « Aller / Retour ».
         assertTrue(proposal.confirmed)
         val fallback = resolver(catalog) { _, _ -> batch() }.propose("S1", "L1")
         assertFalse(fallback.confirmed)
-        assertEquals(listOf(DirectionOption("0", "Sens 0"), DirectionOption("1", "Sens 1")), fallback.options)
+        assertEquals(listOf(aller(), retour()), fallback.options)
     }
 }

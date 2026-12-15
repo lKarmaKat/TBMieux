@@ -4,7 +4,11 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.TimeoutCancellationException
 import kotlinx.coroutines.withTimeout
 
-data class DirectionOption(val directionRef: String, val label: String)
+/**
+ * @property spokenLabel libellé d'accessibilité quand [label] est générique (« Aller », « Retour » : destination inconnue) ;
+ * `null` quand [label] est une vraie destination, que TalkBack lit telle quelle.
+ */
+data class DirectionOption(val directionRef: String, val label: String, val spokenLabel: String? = null)
 
 /**
  * Directions proposées pour un (arrêt, ligne).
@@ -17,7 +21,8 @@ data class DirectionProposal(val options: List<DirectionOption>, val confirmed: 
  * Règle de libellé de direction (specs/04) :
  * 1. `DirectionName` d'une visite stop-monitoring pour (ligne, direction) ;
  * 2. `Destinations` de lines-discovery ;
- * 3. libellé générique « Sens N » ([genericLabel]).
+ * 3. libellé générique ([genericLabel]) : « Aller » (direction 0), « Retour » (direction 1), « Sens N » pour une autre valeur.
+ * Les `DirectionName` observés restent toujours prioritaires.
  */
 fun resolveDirectionLabel(
     lineRef: String,
@@ -37,10 +42,12 @@ class DirectionResolver(
     private val catalog: StopCatalog,
     private val genericLabel: (String) -> String,
     private val timeoutMillis: Long = DEFAULT_TIMEOUT_MILLIS,
+    /** Lecture vocale du libellé générique (« sens aller, destination inconnue »). */
+    private val genericSpoken: (String) -> String = genericLabel,
 ) {
     /**
      * Appel réseau à l'étape de choix. Timeout, erreurs réseau et erreurs du catalogue : repli silencieux
-     * sur les directions connues de la ligne, avec `confirmed = false`. « Sens 0 » / « Sens 1 » n'est proposé
+     * sur les directions connues de la ligne, avec `confirmed = false`. « Aller » / « Retour » n'est proposé
      * que si la ligne n'a aucune destination connue.
      */
     suspend fun propose(stopPointRef: String, lineRef: String): DirectionProposal {
@@ -64,7 +71,7 @@ class DirectionResolver(
         if (observed.isNotEmpty()) {
             return DirectionProposal(
                 options = observed.map { ref ->
-                    DirectionOption(ref, resolveDirectionLabel(lineRef, ref, departures, known, genericLabel))
+                    option(ref, resolveDirectionLabel(lineRef, ref, departures, known, genericLabel))
                 },
                 confirmed = true,
             )
@@ -73,7 +80,7 @@ class DirectionResolver(
         val fallbackRefs = knownRefs.ifEmpty { listOf("0", "1") }
         return DirectionProposal(
             options = fallbackRefs.map { ref ->
-                DirectionOption(ref, resolveDirectionLabel(lineRef, ref, emptyList(), known, genericLabel))
+                option(ref, resolveDirectionLabel(lineRef, ref, emptyList(), known, genericLabel))
             },
             confirmed = false,
         )
@@ -82,7 +89,7 @@ class DirectionResolver(
     /**
      * Directions proposées pour une ligne seule (voie « par ligne » de E2), sans appel réseau : libellés de destination de
      * lines-discovery, complétés par les deux sens « 0 » et « 1 » (74 lignes sur 202 n'ont aucune destination, 11 une seule),
-     * dont le libellé inconnu est générique (« Sens N »). L'étape suivante, par arrêt, confirme les sens réellement observés.
+     * dont le libellé inconnu est générique (« Aller » / « Retour »). L'étape suivante, par arrêt, confirme les sens réellement observés.
      */
     suspend fun optionsForLine(lineRef: String): List<DirectionOption> {
         val known = try {
@@ -93,8 +100,11 @@ class DirectionResolver(
             emptyList()
         }
         val refs = (known.map { it.directionRef } + listOf("0", "1")).distinct().sorted()
-        return refs.map { ref -> DirectionOption(ref, resolveDirectionLabel(lineRef, ref, emptyList(), known, genericLabel)) }
+        return refs.map { ref -> option(ref, resolveDirectionLabel(lineRef, ref, emptyList(), known, genericLabel)) }
     }
+
+    private fun option(ref: String, label: String) =
+        DirectionOption(ref, label, spokenLabel = if (label == genericLabel(ref)) genericSpoken(ref) else null)
 
     companion object {
         const val DEFAULT_TIMEOUT_MILLIS = 8_000L

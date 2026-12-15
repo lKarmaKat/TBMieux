@@ -5,7 +5,13 @@
     <!-- Général -->
     <string name="action_back">Retour</string>
     <string name="action_cancel">Annuler</string>
+    <!-- Ligne sans destination connue : « Aller » / « Retour » (direction 0 / 1) ; les noms observés restent prioritaires -->
+    <string name="direction_generic_0">Aller</string>
+    <string name="direction_generic_1">Retour</string>
     <string name="direction_generic">Sens %1$s</string>
+    <string name="direction_generic_spoken_0">Sens aller, destination inconnue</string>
+    <string name="direction_generic_spoken_1">Sens retour, destination inconnue</string>
+    <string name="direction_generic_spoken">Sens %1$s, destination inconnue</string>
 
     <!-- E1 : Mes favoris -->
     <string name="favorites_title">Mes favoris</string>
