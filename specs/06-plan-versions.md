@@ -98,3 +98,12 @@ Chaque escalade est **signalée explicitement** dans la PR (raison, tâche conce
 - Configuration en choix unique (multi-sélection en S6) ; retour automatique à la configuration après « Ajouter un favori ».
 - Bandeau Xiaomi dans E1 seulement ; E5 (S7) devra l'héberger et permettre de le révoquer. État « Données indisponibles » à faire en S7.
 - Dette : les tests `MainActivity` utilisent le vrai conteneur et tentent des appels réseau vers l'API TBM (refusés) : à rendre hermétiques.
+
+## Constats de S6 (15/12/2026)
+
+- Widgets moyen et grand : liste de favoris à 2 passages (défilement), appui sur une ligne → E3, sur l'en-tête → E1. Pas de calcul du nombre de favoris selon la taille : limite de 6 par widget. Taille de pose par défaut 3×2.
+- Configuration multi-favoris (cases à cocher, ordre par boutons Monter/Descendre). Pas de migration Room : `widget_config` portait déjà la position.
+- Bouton « Ajouter un widget » dans E3 (`requestPinAppWidget`) ; le favori d'origine est gardé 10 min en mémoire (perdu si le processus est tué). L'option dans E2 n'est pas faite.
+- Tests hermétiques (client OkHttp local qui échoue, `HermeticApplication`).
+- Correctif de pose : redessins différés (500 ms, 2 s) après la fin de la configuration, car le widget restait sur « Aucun favori » à la première validation. Cause supposée, à confirmer sur appareil.
+- À faire en S7 : état « Données indisponibles », bandeau Xiaomi révocable (E5), favoris obsolètes, ajout par ligne.
