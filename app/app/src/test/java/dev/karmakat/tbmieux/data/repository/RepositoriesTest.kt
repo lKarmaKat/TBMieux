@@ -112,6 +112,10 @@ class RepositoriesTest {
             runBlocking { DepartureRepository(api).asRefreshSource().fetch("s", null) }
         }
         assertEquals(dev.karmakat.tbmieux.domain.RefreshFailure.Server, e.failure)
+    }
+
+    @Test
+    fun `source de rafraichissement - coupure reseau classee reseau`() {
         repeat(4) { server.enqueue(MockResponse().setSocketPolicy(SocketPolicy.DISCONNECT_AT_START)) }
         val n = assertThrows(dev.karmakat.tbmieux.domain.DepartureFetchException::class.java) {
             runBlocking { DepartureRepository(api).asRefreshSource().fetch("s", null) }
