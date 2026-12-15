@@ -53,6 +53,10 @@ android {
         unitTests {
             // Requis par Robolectric (tests DAO Room sur JVM).
             isIncludeAndroidResources = true
+            all {
+                // Réponses d'exemple de specs/exemples/ lues directement (aucune copie à maintenir).
+                it.systemProperty("tbmieux.examples.dir", rootProject.file("../specs/exemples").absolutePath)
+            }
         }
     }
 }
@@ -62,15 +66,6 @@ ksp {
     arg("room.schemaLocation", "$projectDir/schemas")
     arg("room.generateKotlin", "true")
 }
-
-// Copie les réponses d'exemple de specs/exemples/ vers les ressources de test (aucune duplication versionnée).
-val syncApiExamples by tasks.registering(Sync::class) {
-    from(rootProject.file("../specs/exemples"))
-    into(layout.buildDirectory.dir("generated/apiExamples/examples"))
-}
-android.sourceSets.getByName("test").resources.srcDir(
-    files(layout.buildDirectory.dir("generated/apiExamples")).builtBy(syncApiExamples),
-)
 
 dependencies {
     implementation(platform(libs.androidx.compose.bom))
@@ -94,6 +89,9 @@ dependencies {
     testImplementation(libs.kotlinx.coroutines.test)
     testImplementation(libs.okhttp.mockwebserver)
     testImplementation(libs.turbine)
-    testImplementation(libs.robolectric)
+    testImplementation(libs.robolectric) {
+        // Bibliothèque native du mode graphique NATIVE, inutile pour les tests DAO (mode LEGACY par défaut).
+        exclude(group = "org.robolectric", module = "nativeruntime-dist-compat")
+    }
     testImplementation(libs.androidx.test.core)
 }
