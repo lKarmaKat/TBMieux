@@ -6,4 +6,7 @@ Application Android personnelle qui complète l'application officielle des trans
 
 ## Statut
 
-Phase de spécification. Voir [`specs/`](specs/README.md).
+- Spécifications : [`specs/`](specs/README.md).
+- Code : [`app/`](app/README.md) (projet Gradle Android, module `:app`).
+- Avancement : tranche S0 (socle : projet Compose minimal, CI, APK debug) terminée, en attente de validation ; voir [`specs/06-plan-versions.md`](specs/06-plan-versions.md).
+- Build : `cd app && ./gradlew assembleDebug` (APK dans `app/app/build/outputs/apk/debug/`).
