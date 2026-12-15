@@ -60,6 +60,12 @@ class ReferentielRepository(
     }
 
     /**
+     * Recoupe les favoris avec le référentiel en place (après une mise à jour de l'application, par exemple) ; sans effet
+     * si le référentiel est vide. Les favoris ne sont jamais supprimés.
+     */
+    suspend fun reconcileFavorites() = withContext(ioDispatcher) { dao.reconcileFavoriteObsolescence() }
+
+    /**
      * Télécharge lignes et arrêts, puis remplace la base en une transaction.
      * @throws TbmApiException en cas d'erreur réseau/HTTP/réponse illisible ou vide ; la base reste alors inchangée.
      */

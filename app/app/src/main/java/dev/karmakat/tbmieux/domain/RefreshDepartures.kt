@@ -127,7 +127,8 @@ class RefreshDepartures(
     suspend operator fun invoke(only: Set<String>? = null, force: Boolean = false): RefreshResult {
         val generationAtCall = generation.get()
         return lock.withLock {
-            val all = favorites.favorites.first()
+            // Un favori obsolète (arrêt ou ligne disparu du réseau) n'est jamais interrogé : aucune requête réseau pour lui.
+            val all = favorites.favorites.first().filter { !it.obsolete }
             val byStop = all.groupBy { it.stopPointRef }
             var storageFailure = false
             try {

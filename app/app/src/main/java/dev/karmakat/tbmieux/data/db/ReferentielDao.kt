@@ -64,7 +64,24 @@ abstract class ReferentielDao {
         insertAreas(areas)
         insertStopPoints(stopPoints)
         insertStopPointLines(stopPointLines)
+        // Même transaction : les favoris dont l'arrêt ou la ligne a disparu sont marqués au moment où le référentiel change.
+        reconcileFavoriteObsolescence()
     }
+
+    /**
+     * Marque « obsolète » (jamais supprimé) tout favori dont l'arrêt ou la ligne n'est plus dans le référentiel, et lève la
+     * marque si l'un et l'autre y sont de nouveau. Sans effet tant que les lignes ou les arrêts sont vides (premier lancement,
+     * référentiel non chargé) : un référentiel vide ne doit jamais rendre tous les favoris obsolètes.
+     */
+    @Query(
+        """
+        UPDATE favorite SET obsolete = CASE
+            WHEN stopPointRef NOT IN (SELECT stopPointRef FROM stop_point) OR lineRef NOT IN (SELECT lineRef FROM line) THEN 1
+            ELSE 0 END
+        WHERE (SELECT COUNT(*) FROM line) > 0 AND (SELECT COUNT(*) FROM stop_point) > 0
+        """,
+    )
+    abstract suspend fun reconcileFavoriteObsolescence()
 
     // --- Comptages ----------------------------------------------------------------------
 

@@ -177,7 +177,7 @@ class FavoritesViewModel(
                 val stop = byStop[favorite.stopPointRef]
                 // Arrêt déjà actualisé, mais jamais pour cette ligne (favori ajouté depuis) : pas de « Aucun passage prévu ».
                 val neverFetched = coverage[favorite.stopPointRef]?.let { favorite.lineRef !in it } ?: false
-                favorite.id to if (neverFetched) {
+                favorite.id to if (neverFetched || favorite.obsolete) {
                     FavoriteDepartures.NoData
                 } else {
                     suspectTracker.apply(favorite, stop, presenter.presentFavorite(favorite, stop, now, FAVORITE_ROW_DEPARTURES))
@@ -250,7 +250,7 @@ class FavoritesViewModel(
     }
 
     private suspend fun hasUnfetchedFavorite(): Boolean {
-        val current = favorites.favorites.first()
+        val current = favorites.favorites.first().filter { !it.obsolete }
         if (current.isEmpty()) return false
         val coverage = refreshDepartures.coverage.value
         val cachedStops = departureCache.observe(current.map { it.stopPointRef }.distinct()).first().map { it.stopPointRef }.toSet()

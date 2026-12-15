@@ -132,7 +132,7 @@ class FavoriteDetailViewModel(
             val neverFetched = coverage[favorite.stopPointRef]?.let { favorite.lineRef !in it } ?: false
             FavoriteDetailUiState.Content(
                 favorite = favorite,
-                departures = if (neverFetched) {
+                departures = if (neverFetched || favorite.obsolete) {
                     FavoriteDepartures.NoData
                 } else {
                     suspectTracker.apply(favorite, stop, presenter.presentFavorite(favorite, stop, now, DETAIL_DEPARTURES))
@@ -160,6 +160,8 @@ class FavoriteDetailViewModel(
         alertRefresh.launch(viewModelScope, force = false)
         viewModelScope.launch {
             val content = uiState.first { it !is FavoriteDetailUiState.Loading } as? FavoriteDetailUiState.Content ?: return@launch
+            // Favori obsolète : aucune requête réseau (l'arrêt ou la ligne n'existe plus).
+            if (content.favorite.obsolete) return@launch
             val age = content.departures.age?.age
             if (age == null || age >= staleAfter) refreshStop(content.favorite, force = false)
         }
@@ -170,7 +172,7 @@ class FavoriteDetailViewModel(
         alertRefresh.launch(viewModelScope, force = true)
         viewModelScope.launch {
             val content = uiState.first { it !is FavoriteDetailUiState.Loading } as? FavoriteDetailUiState.Content ?: return@launch
-            refreshStop(content.favorite, force = true)
+            if (!content.favorite.obsolete) refreshStop(content.favorite, force = true)
         }
     }
 

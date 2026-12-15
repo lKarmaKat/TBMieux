@@ -68,7 +68,7 @@ class WidgetRefresher(
                 if (configured.isEmpty()) {
                     emptySet()
                 } else {
-                    deps.favoriteRepository.favorites.first().filter { it.id in configured }.map { it.stopPointRef }.toSet()
+                    deps.favoriteRepository.favorites.first().filter { it.id in configured && !it.obsolete }.map { it.stopPointRef }.toSet()
                 }
             } catch (e: CancellationException) {
                 throw e

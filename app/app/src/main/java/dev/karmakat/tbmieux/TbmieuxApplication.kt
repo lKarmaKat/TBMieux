@@ -8,6 +8,7 @@ import dev.karmakat.tbmieux.work.ReferentielWorkerDependenciesProvider
 import dev.karmakat.tbmieux.widget.WidgetDependencies
 import dev.karmakat.tbmieux.widget.WidgetDependenciesProvider
 import dev.karmakat.tbmieux.widget.WidgetRedrawObserver
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -38,6 +39,14 @@ open class TbmieuxApplication : Application(), ReferentielWorkerDependenciesProv
                 ReferentielScheduler(this@TbmieuxApplication).schedule(container.referentielRepository.needsRefresh())
             } catch (e: Exception) {
                 Log.e(TAG, "Planification de la mise à jour des référentiels impossible", e)
+            }
+            try {
+                // Favoris dont l'arrêt ou la ligne n'existe plus dans le référentiel déjà en place (jamais supprimés, seulement marqués).
+                container.referentielRepository.reconcileFavorites()
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                Log.e(TAG, "Recoupement des favoris obsolètes impossible", e)
             }
             try {
                 // Après une mise à jour de l'application ou une restauration : la périodique doit exister tant qu'un widget est posé.
