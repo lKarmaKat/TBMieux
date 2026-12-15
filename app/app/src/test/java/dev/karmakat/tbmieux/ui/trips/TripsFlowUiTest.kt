@@ -120,6 +120,7 @@ class TripsFlowUiTest {
     private fun click(text: String) = compose.onNodeWithText(text).performSemanticsAction(SemanticsActions.OnClick)
 
     private fun waitFor(text: String) = compose.waitUntil(5_000) {
+        compose.waitForIdle()
         compose.onAllNodesWithTextCount(text) > 0
     }
 
@@ -174,7 +175,7 @@ class TripsFlowUiTest {
         click("+ Ajouter une étape")
         waitFor("Nouvelle étape")
         click("Ligne"); waitFor("Choisir la ligne"); click("1")
-        compose.waitUntil(5_000) { compose.onAllNodesWithTextCount("Chargement…") == 0 }
+        compose.waitUntil(5_000) { compose.waitForIdle(); compose.onAllNodesWithTextCount("Chargement…") == 0 }
         click("Monter à"); waitFor("Choisir l'arrêt de montée"); click("Manège")
         click("Descendre à"); waitFor("Choisir l'arrêt de descente"); click("Quinconces")
         click("Sens"); waitFor("Choisir le sens"); click("MERIGNAC")

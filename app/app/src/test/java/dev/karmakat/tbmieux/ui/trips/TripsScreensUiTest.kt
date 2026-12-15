@@ -1,7 +1,9 @@
 package dev.karmakat.tbmieux.ui.trips
 
 import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.hasTestTag
+import androidx.compose.ui.unit.dp
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
@@ -81,6 +83,30 @@ class TripsScreensUiTest {
         compose.onNodeWithContentDescription(
             "Aller travail, 1 itinéraire, du lundi au vendredi, de 06:30 à 12:00, lignes 1. Appuyez pour modifier.",
         ).assertExists()
+    }
+
+    @Test
+    fun `la description sans etape est grammaticale et plusieurs itineraires sont separes par un point-virgule`() {
+        val empty = Trip(3, "Vide", 0, listOf(Itinerary(emptyList())), ActivationRange.morning())
+        val two = trip(4, "Double").copy(
+            itineraries = listOf(
+                Itinerary(listOf(Step("L1", "1", "A", "Manège", "0", "X", "B", "Quinconces", 0), Step("L2", "2", "B", "Quinconces", "0", "X", "C", "Gambetta", 0))),
+                Itinerary(listOf(Step("L3", "3", "A", "Manège", "0", "X", "C", "Gambetta", 0))),
+            ),
+        )
+        show(TripsUiState(loading = false, trips = listOf(empty, two)), Calls())
+        compose.onNodeWithContentDescription(
+            "Vide, 1 itinéraire, du lundi au vendredi, de 06:30 à 12:00, aucune étape. Appuyez pour modifier.",
+        ).assertExists()
+        compose.onNodeWithContentDescription(
+            "Double, 2 itinéraires, du lundi au vendredi, de 06:30 à 12:00, lignes 1, 2; 3. Appuyez pour modifier.",
+        ).assertExists()
+    }
+
+    @Test
+    fun `le bouton Creer un trajet fait au moins 48 dp`() {
+        show(TripsUiState(loading = false), Calls())
+        compose.onNodeWithText("+ Créer un trajet").assertHeightIsAtLeast(48.dp)
     }
 
     @Test
