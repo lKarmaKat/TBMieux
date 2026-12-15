@@ -1,0 +1,146 @@
+package dev.karmakat.tbmieux.domain
+
+import java.io.IOException
+import java.time.Clock
+import java.time.Duration
+import java.time.Instant
+import java.util.concurrent.CancellationException
+import kotlinx.coroutines.async
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.Semaphore
+import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.sync.withPermit
+
+/** Cache des passages : l'application (et plus tard les widgets) lit ici, seul [RefreshDepartures] écrit. */
+interface DepartureCache {
+    /** Arrêts déjà actualisés parmi [stopPointRefs], réémis à chaque écriture. Un arrêt jamais actualisé est absent. */
+    fun observe(stopPointRefs: Collection<String>): Flow<List<StopDepartures>>
+
+    /** Remplace atomiquement les passages de l'arrêt et enregistre l'actualisation (même sans passage). */
+    suspend fun replaceStop(stopPointRef: String, responseAt: Instant?, fetchedAt: Instant, departures: List<Departure>)
+
+    /** Supprime les passages dont l'heure est antérieure à [before]. */
+    suspend fun purgeExpired(before: Instant)
+
+    /** Ne conserve que les données des arrêts donnés. */
+    suspend fun retainStops(stopPointRefs: Collection<String>)
+}
+
+enum class RefreshFailure {
+    /** Pas de réseau, délai dépassé, connexion coupée. */
+    Network,
+
+    /** Réponse HTTP d'erreur ou réponse illisible. */
+    Server,
+
+    /** Écriture en base impossible. */
+    Storage,
+}
+
+/** Erreur de récupération des passages déjà classée ; la source ([DepartureSource]) la lève à la place de l'erreur brute. */
+class DepartureFetchException(val failure: RefreshFailure, message: String, cause: Throwable? = null) : Exception(message, cause)
+
+data class RefreshResult(
+    /** Arrêts actualisés avec succès. */
+    val succeeded: Set<String>,
+    /** Arrêts en échec (leur cache précédent est conservé) et la nature de l'échec. */
+    val failed: Map<String, RefreshFailure>,
+) {
+    /** Rien à actualiser (aucun favori ou arrêts demandés inconnus). */
+    val isEmpty: Boolean get() = succeeded.isEmpty() && failed.isEmpty()
+    val hasFailures: Boolean get() = failed.isNotEmpty()
+
+    /** Tous les arrêts ont échoué. */
+    val allFailed: Boolean get() = succeeded.isEmpty() && failed.isNotEmpty()
+
+    /** Nature de l'échec à signaler : réseau en priorité (le plus parlant pour l'utilisateur). */
+    val dominantFailure: RefreshFailure?
+        get() = failed.values.let { values -> values.firstOrNull { it == RefreshFailure.Network } ?: values.firstOrNull() }
+}
+
+/**
+ * Actualise les passages de tous les favoris (specs/04 « Mutualisation des requêtes ») :
+ * - une seule requête `stop-monitoring` par arrêt physique distinct ; `LineRef` envoyé seulement si l'arrêt n'a
+ *   qu'une ligne favorite (sinon la réponse complète est filtrée côté client) ;
+ * - seuls les passages des lignes favorites de l'arrêt sont conservés, **toutes directions confondues** : l'autre
+ *   direction sert à détecter un favori « sens à vérifier » ; le filtrage par direction se fait à l'affichage ;
+ * - un échec n'affecte que son arrêt (cache précédent conservé) ; les arrêts s'exécutent en parallèle, au plus
+ *   [maxParallel] à la fois ; l'annulation de l'appelant annule les requêtes en cours et se propage ;
+ * - chaque arrêt est écrit en une transaction ; les passages échus et les arrêts qui ne sont plus favoris sont purgés.
+ * Deux appels simultanés sont exécutés l'un après l'autre.
+ */
+class RefreshDepartures(
+    private val source: DepartureSource,
+    private val cache: DepartureCache,
+    private val favorites: FavoriteRepository,
+    private val clock: Clock,
+    private val maxParallel: Int = DEFAULT_PARALLELISM,
+) {
+    private val lock = Mutex()
+
+    init {
+        require(maxParallel >= 1) { "maxParallel doit être positif" }
+    }
+
+    /** @param only restreint l'actualisation à ces arrêts (écran de détail) ; `null` : tous les arrêts favoris. */
+    suspend operator fun invoke(only: Set<String>? = null): RefreshResult = lock.withLock {
+        val all = favorites.favorites.first()
+        val byStop = all.groupBy { it.stopPointRef }
+        cache.retainStops(byStop.keys)
+
+        val targets = byStop.filterKeys { only == null || it in only }
+        val semaphore = Semaphore(maxParallel)
+        val outcomes = coroutineScope {
+            targets.map { (stop, stopFavorites) ->
+                async { semaphore.withPermit { stop to refreshStop(stop, stopFavorites.map { it.lineRef }.toSet()) } }
+            }.awaitAll()
+        }
+
+        cache.purgeExpired(clock.instant().minus(EXPIRY_GRACE))
+        RefreshResult(
+            succeeded = outcomes.filter { it.second == null }.map { it.first }.toSet(),
+            failed = outcomes.mapNotNull { (stop, failure) -> failure?.let { stop to it } }.toMap(),
+        )
+    }
+
+    /** `null` si l'arrêt a été actualisé, sinon la nature de l'échec. Ne capture jamais l'annulation. */
+    private suspend fun refreshStop(stopPointRef: String, lineRefs: Set<String>): RefreshFailure? {
+        val batch = try {
+            source.fetch(stopPointRef, lineRefs.singleOrNull())
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            return classify(e)
+        }
+        return try {
+            val now = clock.instant()
+            val useful = batch.departures.filter { departure ->
+                departure.lineRef in lineRefs &&
+                    (departure.expectedAt ?: departure.aimedAt)?.let { it >= now.minus(EXPIRY_GRACE) } == true
+            }
+            cache.replaceStop(stopPointRef, batch.responseAt, now, useful)
+            null
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            RefreshFailure.Storage
+        }
+    }
+
+    private fun classify(e: Exception): RefreshFailure = when (e) {
+        is DepartureFetchException -> e.failure
+        is IOException -> RefreshFailure.Network
+        else -> RefreshFailure.Server
+    }
+
+    companion object {
+        const val DEFAULT_PARALLELISM = 3
+
+        /** Un passage reste en cache jusqu'à 2 min après son heure (marge d'affichage, puis purge). */
+        val EXPIRY_GRACE: Duration = Duration.ofMinutes(2)
+    }
+}

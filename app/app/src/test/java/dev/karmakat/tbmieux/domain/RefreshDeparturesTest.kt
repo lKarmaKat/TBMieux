@@ -1,0 +1,250 @@
+package dev.karmakat.tbmieux.domain
+
+import dev.karmakat.tbmieux.testutil.FakeDepartureCache
+import dev.karmakat.tbmieux.testutil.FakeDepartureSource
+import dev.karmakat.tbmieux.testutil.FakeFavoriteRepository
+import dev.karmakat.tbmieux.testutil.TestClock
+import java.io.IOException
+import java.time.Duration
+import java.time.Instant
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitCancellation
+import kotlinx.coroutines.cancelAndJoin
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.test.advanceTimeBy
+import kotlinx.coroutines.test.runCurrent
+import kotlinx.coroutines.test.runTest
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+@OptIn(ExperimentalCoroutinesApi::class)
+class RefreshDeparturesTest {
+    private val clock = TestClock()
+    private val now: Instant get() = clock.now
+    private val source = FakeDepartureSource()
+    private val cache = FakeDepartureCache()
+    private val favorites = FakeFavoriteRepository()
+
+    private fun useCase(maxParallel: Int = 3) = RefreshDepartures(source, cache, favorites, clock, maxParallel)
+
+    private suspend fun fav(stop: String, line: String = "L1", direction: String = "0") =
+        favorites.add(NewFavorite(stop, line, direction, "Arrêt $stop", line.removePrefix("L"), "Dir $direction"))
+
+    private fun dep(line: String, direction: String, secondsFromNow: Long, journey: String = "$line-$direction-$secondsFromNow") =
+        Departure(line, direction, "Dir $direction", journey, now.plusSeconds(secondsFromNow), now.plusSeconds(secondsFromNow))
+
+    private fun batch(stop: String, vararg deps: Departure) = DepartureBatch(stop, now.minusSeconds(3), deps.toList())
+
+    @Test
+    fun `cinq favoris sur deux arrets font deux requetes`() = runTest {
+        fav("S1", "L1", "0"); fav("S1", "L1", "1"); fav("S1", "L2", "0"); fav("S2", "L1", "0"); fav("S2", "L1", "1")
+        val result = useCase()()
+        assertEquals(2, source.calls.size)
+        assertEquals(setOf("S1", "S2"), source.calls.map { it.stopPointRef }.toSet())
+        assertEquals(setOf("S1", "S2"), result.succeeded)
+        assertTrue(result.failed.isEmpty())
+    }
+
+    @Test
+    fun `LineRef envoye seulement si l'arret n'a qu'une ligne favorite`() = runTest {
+        fav("S1", "L1", "0"); fav("S1", "L1", "1") // une seule ligne, deux directions
+        fav("S2", "L1", "0"); fav("S2", "L2", "0") // deux lignes
+        useCase()()
+        val byStop = source.calls.associate { it.stopPointRef to it.lineRef }
+        assertEquals("L1", byStop["S1"])
+        assertNull(byStop["S2"])
+    }
+
+    @Test
+    fun `seuls les passages des lignes favorites sont gardes, toutes directions confondues`() = runTest {
+        fav("S1", "L1", "0")
+        source.batches["S1"] = batch(
+            "S1",
+            dep("L1", "0", 60), dep("L1", "1", 120), dep("L9", "0", 180), // L9 : ligne non favorite
+            dep("L1", "0", -600, "trop-ancien"), // échu depuis plus de 2 min : non écrit
+            dep("L1", "0", -60, "recemment-echu"), // dans la marge de 2 min : conservé
+        )
+        useCase()()
+        val stop = cache.current.getValue("S1")
+        assertEquals(setOf("L1-0-60", "L1-1-120", "recemment-echu"), stop.departures.map { it.journeyRef }.toSet())
+        assertEquals(now, stop.fetchedAt)
+        assertEquals(now.minusSeconds(3), stop.responseAt)
+    }
+
+    @Test
+    fun `filtrage par direction a l'affichage, l'autre direction reste pour le controle du sens`() = runTest {
+        fav("S1", "L1", "0")
+        source.batches["S1"] = batch("S1", dep("L1", "1", 60), dep("L1", "1", 600))
+        useCase()()
+        val favorite = favorites.current.single()
+        val shown = DeparturePresenter().presentFavorite(favorite, cache.current["S1"], now, 3)
+        assertTrue(shown.departures.isEmpty())
+        assertTrue(shown.directionSuspect)
+    }
+
+    @Test
+    fun `un arret sans passage est quand meme enregistre comme actualise`() = runTest {
+        fav("S1")
+        source.batches["S1"] = batch("S1")
+        useCase()()
+        assertTrue(cache.current.getValue("S1").departures.isEmpty())
+    }
+
+    @Test
+    fun `un arret en echec conserve son cache et n'empeche pas les autres`() = runTest {
+        fav("S1"); fav("S2"); fav("S3")
+        val previous = StopDepartures("S2", now.minusSeconds(600), now.minusSeconds(600), listOf(dep("L1", "0", 30, "ancien")))
+        cache.put(previous)
+        source.batches["S1"] = batch("S1", dep("L1", "0", 100))
+        source.batches["S3"] = batch("S3", dep("L1", "0", 200))
+        source.errors["S2"] = IOException("hors ligne")
+
+        val result = useCase()()
+
+        assertEquals(setOf("S1", "S3"), result.succeeded)
+        assertEquals(mapOf("S2" to RefreshFailure.Network), result.failed)
+        assertEquals(previous, cache.current["S2"])
+        assertEquals(1, cache.current.getValue("S1").departures.size)
+        assertTrue(result.hasFailures)
+        assertFalse(result.allFailed)
+        assertEquals(RefreshFailure.Network, result.dominantFailure)
+    }
+
+    @Test
+    fun `classification des echecs reseau serveur et stockage`() = runTest {
+        fav("S1"); fav("S2"); fav("S3"); fav("S4")
+        source.errors["S1"] = IOException("délai")
+        source.errors["S2"] = DepartureFetchException(RefreshFailure.Server, "HTTP 500")
+        source.errors["S3"] = IllegalStateException("inattendu")
+        source.batches["S4"] = batch("S4", dep("L1", "0", 60))
+        cache.writeError = RuntimeException("disque plein")
+
+        val result = useCase()()
+
+        assertEquals(RefreshFailure.Network, result.failed["S1"])
+        assertEquals(RefreshFailure.Server, result.failed["S2"])
+        assertEquals(RefreshFailure.Server, result.failed["S3"])
+        assertEquals(RefreshFailure.Storage, result.failed["S4"])
+        assertTrue(result.allFailed)
+    }
+
+    @Test
+    fun `dominantFailure prefere le reseau`() {
+        val result = RefreshResult(emptySet(), mapOf("A" to RefreshFailure.Server, "B" to RefreshFailure.Network))
+        assertEquals(RefreshFailure.Network, result.dominantFailure)
+        assertNull(RefreshResult(setOf("A"), emptyMap()).dominantFailure)
+    }
+
+    @Test
+    fun `sans favori rien n'est demande et le cache est vide`() = runTest {
+        cache.put(StopDepartures("S9", now, now, emptyList()))
+        val result = useCase()()
+        assertTrue(result.isEmpty)
+        assertTrue(source.calls.isEmpty())
+        assertTrue(cache.current.isEmpty())
+    }
+
+    @Test
+    fun `les arrets qui ne sont plus favoris sont supprimes du cache`() = runTest {
+        fav("S1")
+        cache.put(StopDepartures("S1", now, now, emptyList()))
+        cache.put(StopDepartures("OLD", now, now, listOf(dep("L1", "0", 60))))
+        useCase()()
+        assertEquals(setOf("S1"), cache.current.keys)
+    }
+
+    @Test
+    fun `purge des passages echus au dela de deux minutes`() = runTest {
+        fav("S1")
+        cache.put(StopDepartures("S1", now, now, listOf(dep("L1", "0", -121, "vieux"), dep("L1", "0", 60, "futur"))))
+        source.errors["S1"] = IOException("hors ligne") // même sans réponse, la purge a lieu
+        useCase()()
+        assertEquals(now.minus(Duration.ofMinutes(2)), cache.purgedBefore)
+        assertEquals(listOf("futur"), cache.current.getValue("S1").departures.map { it.journeyRef })
+    }
+
+    @Test
+    fun `restriction a certains arrets`() = runTest {
+        fav("S1"); fav("S2")
+        val result = useCase()(only = setOf("S2"))
+        assertEquals(listOf("S2"), source.calls.map { it.stopPointRef })
+        assertEquals(setOf("S2"), result.succeeded)
+        assertEquals(setOf("S2"), cache.current.keys) // S1 n'a pas été actualisé
+    }
+
+    @Test
+    fun `parallelisme borne`() = runTest {
+        (1..7).forEach { fav("S$it") }
+        var running = 0
+        var peak = 0
+        source.beforeAnswer = {
+            running++
+            peak = maxOf(peak, running)
+            try { delay(100) } finally { running-- }
+        }
+        val result = useCase(maxParallel = 3)()
+        assertEquals(3, peak)
+        assertEquals(7, result.succeeded.size)
+        assertEquals(300L, testScheduler.currentTime) // 7 arrêts, 3 à la fois : 3 vagues de 100 ms
+    }
+
+    @Test
+    fun `annulation arrete les requetes en cours, n'ecrit rien et se propage`() = runTest {
+        fav("S1"); fav("S2"); fav("S3")
+        val started = CompletableDeferred<Unit>()
+        val cancelledStops = mutableListOf<String>()
+        source.beforeAnswer = { stop ->
+            started.complete(Unit)
+            try { awaitCancellation() } catch (e: Exception) { cancelledStops += stop; throw e }
+        }
+        val job = launch(start = CoroutineStart.UNDISPATCHED) { useCase()() }
+        started.await()
+        runCurrent()
+        job.cancelAndJoin()
+
+        assertTrue(job.isCancelled)
+        assertEquals(setOf("S1", "S2", "S3"), cancelledStops.toSet())
+        assertTrue(cache.writes.isEmpty())
+        assertTrue(cache.current.isEmpty())
+    }
+
+    @Test
+    fun `annulation en cours de route conserve les arrets deja ecrits`() = runTest {
+        fav("S1"); fav("S2")
+        source.batches["S1"] = batch("S1", dep("L1", "0", 60))
+        source.beforeAnswer = { stop -> if (stop == "S2") awaitCancellation() }
+        val job = launch { useCase()() }
+        runCurrent()
+        job.cancelAndJoin()
+        assertEquals(setOf("S1"), cache.current.keys)
+        // Le verrou est libéré : un nouvel appel s'exécute.
+        source.beforeAnswer = {}
+        assertEquals(setOf("S1", "S2"), useCase()().succeeded)
+    }
+
+    @Test
+    fun `deux appels simultanes de la meme instance s'executent l'un apres l'autre`() = runTest {
+        fav("S1")
+        val useCase = useCase()
+        var running = 0
+        var peak = 0
+        source.beforeAnswer = {
+            running++
+            peak = maxOf(peak, running)
+            try { delay(50) } finally { running-- }
+        }
+        val a = async { useCase() }
+        val b = async { useCase() }
+        a.await(); b.await()
+        advanceTimeBy(1)
+        assertEquals(1, peak)
+        assertEquals(2, source.calls.size)
+    }
+}
