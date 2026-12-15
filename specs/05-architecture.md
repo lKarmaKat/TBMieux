@@ -30,7 +30,7 @@ Ouvrir `app/` dans Android Studio ; la CI lance Gradle depuis `app/`.
 | Injection | Conteneur manuel dans la classe `Application` | Projet à un module : éviter la complexité de Hilt/Koin |
 | Tests | JUnit, Turbine, MockWebServer, jeux de données `specs/exemples/` | Voir ci-dessous |
 
-Cible : `minSdk = 35`, `targetSdk = 35`, `compileSdk = 35`. Chaîne validée dans l'environnement de travail cloud : Gradle 8.14, AGP 8.7.3, Kotlin 2.0.21 (un APK Compose minimal a été compilé avec succès le 2026-12-15). Les versions exactes seront figées dans `libs.versions.toml` et mises à jour à l'ouverture du projet.
+Cible : `compileSdk = 35`, `targetSdk = 35`, **`minSdk = 31`** (Android 12). Le téléphone du propriétaire est un Redmi Note 13 dont la version d'Android (13, 14 ou 15 selon la mise à jour HyperOS reçue) n'est pas confirmée : un `minSdk` à 35 pourrait empêcher l'installation. Les widgets Glance fonctionnent dès Android 12. Chaîne validée dans l'environnement de travail cloud : Gradle 8.14, AGP 8.7.3, Kotlin 2.0.21 (un APK Compose minimal a été compilé avec succès le 2026-12-15). Les versions exactes seront figées dans `libs.versions.toml` et mises à jour à l'ouverture du projet.
 
 Identifiant d'application provisoire : `dev.karmakat.tbmieux` (**à confirmer**, voir 07 : il ne pourra plus changer après une éventuelle publication).
 

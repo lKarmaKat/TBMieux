@@ -58,6 +58,12 @@ Un widget n'est pas « vivant » : « dans 4 min » calculé à 12:04 est faux �
 - Pas de rafraîchissement en boucle : une actualisation par déclenchement, avec délai d'attente de 10 s et une seule nouvelle tentative.
 - Si aucun widget n'est posé, la tâche périodique n'est pas planifiée.
 
+## Particularité Xiaomi / HyperOS (Redmi Note 13)
+
+Les surcouches Xiaomi (MIUI/HyperOS) **tuent agressivement les tâches d'arrière-plan** : sans réglage, le rafraîchissement automatique peut ne jamais s'exécuter. L'application doit :
+- détecter l'absence d'exemption d'optimisation de batterie et expliquer à l'utilisateur, dans les réglages (E5), comment l'accorder (« Économie de batterie : Aucune restriction », « Démarrage automatique : activé », application verrouillée dans les applications récentes) ;
+- ne jamais compter sur le rafraîchissement automatique seul : le **bouton du widget et l'ouverture de l'application restent les chemins fiables**.
+
 ## Cycle de vie
 
 - Suppression d'un widget → suppression de sa configuration.

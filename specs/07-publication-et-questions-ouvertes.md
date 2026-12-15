@@ -18,7 +18,7 @@
 
 À trancher avec le propriétaire du projet ou à valider par un essai :
 
-1. **Téléphone** : modèle exact (taille d'écran, lanceur) pour caler les tailles de widgets. *Non demandé jusqu'ici.*
+1. **Téléphone** : Redmi Note 13 (HyperOS). **Version d'Android à confirmer** (Réglages > À propos du téléphone) ; lanceur et tailles de grille de widgets à relever sur l'appareil.
 2. **Identifiant d'application** : `dev.karmakat.tbmieux` convient-il ?
 3. **Pastilles de lignes** : simples (code de ligne sur fond neutre) en v1, ou couleurs/pictos officiels des lignes ? Les couleurs sont absentes de SIRI-Lite ; il faudrait lire le GTFS statique (à étudier).
 4. **Distinction tram / bus / bateau** : utile à l'affichage ? Même source que ci-dessus.
