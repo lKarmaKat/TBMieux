@@ -1,5 +1,6 @@
 package dev.karmakat.tbmieux.ui.trips
 
+import app.cash.turbine.test
 import dev.karmakat.tbmieux.domain.ActivationRange
 import dev.karmakat.tbmieux.domain.DepartureBatch
 import dev.karmakat.tbmieux.domain.DepartureSource
@@ -303,6 +304,92 @@ class TripEditViewModelTest {
         testScheduler.advanceUntilIdle()
         assertEquals(TripEditEvent.Deleted, vm.events.first())
         assertNull(repo.get(1))
+    }
+
+    @Test
+    fun `un double appel a delete n'emet qu'un seul Deleted`() = runTest {
+        repo.save(existing().copy(id = 0))
+        val vm = vm(1)
+        testScheduler.advanceUntilIdle()
+        vm.delete()
+        vm.delete()
+        testScheduler.advanceUntilIdle()
+        assertEquals(1, repo.deleteCalls)
+        assertTrue(vm.state.value.saving)
+        vm.events.test {
+            assertEquals(TripEditEvent.Deleted, awaitItem())
+            expectNoEvents()
+        }
+    }
+
+    @Test
+    fun `delete pendant un enregistrement et save pendant une suppression sont ignores`() = runTest {
+        repo.save(existing().copy(id = 0))
+        val vm = vm(1)
+        testScheduler.advanceUntilIdle()
+        vm.save()
+        vm.delete()
+        testScheduler.advanceUntilIdle()
+        assertEquals(0, repo.deleteCalls)
+        assertEquals(TripEditEvent.Saved, vm.events.first())
+
+        val other = TripEditViewModel(1, repo, catalog, resolver)
+        testScheduler.advanceUntilIdle()
+        val savesBefore = repo.saved.size
+        other.delete()
+        other.save()
+        testScheduler.advanceUntilIdle()
+        assertEquals(savesBefore, repo.saved.size)
+    }
+
+    @Test
+    fun `un echec de suppression est signale et permet de reessayer`() = runTest {
+        repo.save(existing().copy(id = 0))
+        repo.failDelete = true
+        val vm = vm(1)
+        testScheduler.advanceUntilIdle()
+        vm.delete()
+        testScheduler.advanceUntilIdle()
+        assertTrue(vm.state.value.saveFailed)
+        assertFalse(vm.state.value.saving)
+        repo.failDelete = false
+        vm.delete()
+        testScheduler.advanceUntilIdle()
+        assertEquals(TripEditEvent.Deleted, vm.events.first())
+    }
+
+    @Test
+    fun `un double appel a save n'ecrit qu'une fois`() = runTest {
+        val vm = vm()
+        vm.onNameChange("A")
+        fill(vm, 0, l1, manege, quinconces)
+        vm.applyShortcut(RangeShortcut.Morning)
+        vm.save()
+        vm.save()
+        testScheduler.advanceUntilIdle()
+        assertEquals(1, repo.saved.size)
+    }
+
+    @Test
+    fun `une lecture en echec n'est pas un trajet inexistant et se reessaie`() = runTest {
+        repo.save(existing().copy(id = 0))
+        repo.failGet = true
+        val vm = vm(1)
+        testScheduler.advanceUntilIdle()
+        assertTrue(vm.state.value.loadFailed)
+        assertFalse(vm.state.value.missing)
+        assertFalse(vm.state.value.loading)
+        // Pas d'enregistrement ni de suppression tant que le trajet n'est pas lu.
+        vm.save()
+        vm.delete()
+        testScheduler.advanceUntilIdle()
+        assertTrue(repo.saved.size == 1 && repo.deleteCalls == 0)
+        repo.failGet = false
+        vm.retryLoad()
+        assertTrue(vm.state.value.loading)
+        testScheduler.advanceUntilIdle()
+        assertFalse(vm.state.value.loadFailed)
+        assertEquals("Aller travail", vm.state.value.name)
     }
 }
 

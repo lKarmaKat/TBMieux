@@ -12,10 +12,16 @@ class FakeTripRepository(initial: List<Trip> = emptyList()) : TripRepository {
     private val state = MutableStateFlow(initial.mapIndexed { i, t -> t.copy(position = i) })
     var failSave = false
     var failReorder = false
+    var failGet = false
+    var failDelete = false
+    var deleteCalls = 0
     val saved = mutableListOf<Trip>()
     override val trips: Flow<List<Trip>> = state.map { it }
 
-    override suspend fun get(id: Long): Trip? = state.value.firstOrNull { it.id == id }
+    override suspend fun get(id: Long): Trip? {
+        if (failGet) throw IllegalStateException("échec simulé")
+        return state.value.firstOrNull { it.id == id }
+    }
 
     override suspend fun save(trip: Trip): Long? {
         if (failSave) throw IllegalStateException("échec simulé")
@@ -33,7 +39,9 @@ class FakeTripRepository(initial: List<Trip> = emptyList()) : TripRepository {
     }
 
     override suspend fun delete(id: Long): Trip? {
-        val removed = get(id) ?: return null
+        if (failDelete) throw IllegalStateException("échec simulé")
+        deleteCalls++
+        val removed = state.value.firstOrNull { it.id == id } ?: return null
         state.value = state.value.filter { it.id != id }.mapIndexed { i, t -> t.copy(position = i) }
         return removed
     }

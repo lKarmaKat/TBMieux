@@ -355,6 +355,7 @@
     <string name="trip_edit_title_new">Créer un trajet</string>
     <string name="trip_edit_title_edit">Modifier le trajet</string>
     <string name="trip_missing">Ce trajet n\'existe plus.</string>
+    <string name="trip_load_failed">Impossible de lire ce trajet.</string>
     <string name="trip_name_label">Nom du trajet</string>
     <string name="trip_name_hint">Par exemple : Aller travail</string>
     <string name="trip_itineraries_title">Itinéraires (1 à 3)</string>

@@ -101,6 +101,7 @@ class TripEditActions(
     val applyShortcut: (RangeShortcut) -> Unit = {},
     val save: () -> Unit = {},
     val delete: () -> Unit = {},
+    val retryLoad: () -> Unit = {},
 ) {
     companion object {
         fun of(viewModel: TripEditViewModel, onBack: () -> Unit) = TripEditActions(
@@ -125,6 +126,7 @@ class TripEditActions(
             applyShortcut = viewModel::applyShortcut,
             save = viewModel::save,
             delete = viewModel::delete,
+            retryLoad = viewModel::retryLoad,
         )
     }
 }
@@ -163,6 +165,20 @@ fun TripEditScreen(state: TripEditUiState, actions: TripEditActions) {
                 val loading = stringResource(R.string.trip_form_loading)
                 CircularProgressIndicator(modifier = Modifier.semantics { contentDescription = loading })
             }
+            state.loadFailed -> Column(
+                Modifier.fillMaxSize().padding(innerPadding).padding(32.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.Center,
+            ) {
+                Text(
+                    stringResource(R.string.trip_load_failed),
+                    color = MaterialTheme.colorScheme.error,
+                    modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
+                )
+                OutlinedButton(onClick = actions.retryLoad, modifier = Modifier.padding(top = 16.dp).defaultMinSize(minHeight = 48.dp)) {
+                    Text(stringResource(R.string.trip_form_retry))
+                }
+            }
             state.missing -> Box(Modifier.fillMaxSize().padding(innerPadding).padding(32.dp), contentAlignment = Alignment.Center) {
                 Text(stringResource(R.string.trip_missing))
             }
@@ -197,7 +213,7 @@ private fun EditContent(state: TripEditUiState, actions: TripEditActions, modifi
             Text(stringResource(if (state.saving) R.string.trip_saving else R.string.trip_save))
         }
         if (!state.isNew) {
-            OutlinedButton(onClick = { confirmDelete = true }, modifier = Modifier.fillMaxWidth().defaultMinSize(minHeight = 48.dp)) {
+            OutlinedButton(onClick = { confirmDelete = true }, enabled = !state.saving, modifier = Modifier.fillMaxWidth().defaultMinSize(minHeight = 48.dp)) {
                 Text(stringResource(R.string.trip_delete))
             }
         }

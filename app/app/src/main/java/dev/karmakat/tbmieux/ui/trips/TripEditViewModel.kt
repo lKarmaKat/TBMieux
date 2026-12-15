@@ -55,6 +55,8 @@ data class TripEditUiState(
     val loading: Boolean = false,
     /** Le trajet à modifier n'existe plus. */
     val missing: Boolean = false,
+    /** La lecture du trajet a échoué (base illisible) : distinct de « n'existe plus », avec « Réessayer ». */
+    val loadFailed: Boolean = false,
     val isNew: Boolean = true,
     val name: String = "",
     val itineraries: List<List<Step>> = listOf(emptyList()),
@@ -64,6 +66,7 @@ data class TripEditUiState(
     val form: StepForm? = null,
     /** Les erreurs de validation ne s'affichent qu'après un premier essai d'enregistrement. */
     val showErrors: Boolean = false,
+    /** Enregistrement ou suppression en cours : un seul à la fois. */
     val saving: Boolean = false,
     val saveFailed: Boolean = false,
 ) {
@@ -99,38 +102,47 @@ class TripEditViewModel(
 
     private var position = 0
     private var formJob: Job? = null
-    private var saveJob: Job? = null
+    /** Écriture en cours (enregistrement ou suppression) : garde de ré-entrée commune. */
+    private var operationJob: Job? = null
     private var cachedLines: List<LineSummary>? = null
 
     init {
-        if (tripId != null) {
-            viewModelScope.launch {
-                val trip = try {
-                    trips.get(tripId)
-                } catch (e: CancellationException) {
-                    throw e
-                } catch (e: Exception) {
-                    null
-                }
-                if (trip == null) {
-                    _state.update { it.copy(loading = false, missing = true) }
-                } else {
-                    position = trip.position
-                    val range = trip.range ?: ActivationRange.allDay()
-                    _state.update {
-                        it.copy(
-                            loading = false,
-                            name = trip.name,
-                            itineraries = trip.itineraries.map { itinerary -> itinerary.steps },
-                            days = range.days,
-                            start = range.start,
-                            end = range.end,
-                        )
-                    }
+        load()
+    }
+
+    private fun load() {
+        if (tripId == null) return
+        _state.update { it.copy(loading = true, loadFailed = false) }
+        viewModelScope.launch {
+            val trip = try {
+                trips.get(tripId)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                // Lecture impossible : ce n'est pas « le trajet n'existe plus ».
+                _state.update { it.copy(loading = false, loadFailed = true) }
+                return@launch
+            }
+            if (trip == null) {
+                _state.update { it.copy(loading = false, missing = true) }
+            } else {
+                position = trip.position
+                val range = trip.range ?: ActivationRange.allDay()
+                _state.update {
+                    it.copy(
+                        loading = false,
+                        name = trip.name,
+                        itineraries = trip.itineraries.map { itinerary -> itinerary.steps },
+                        days = range.days,
+                        start = range.start,
+                        end = range.end,
+                    )
                 }
             }
         }
     }
+
+    fun retryLoad() = load()
 
     fun onNameChange(name: String) = _state.update { it.copy(name = name, saveFailed = false) }
 
@@ -328,13 +340,13 @@ class TripEditViewModel(
 
     fun save() {
         val state = _state.value
-        if (state.saving || state.loading || state.missing) return
+        if (isBusy() || state.loading || state.loadFailed || state.missing) return
         if (state.errors.isNotEmpty()) {
             _state.update { it.copy(showErrors = true) }
             return
         }
         _state.update { it.copy(saving = true, saveFailed = false, showErrors = false) }
-        saveJob = viewModelScope.launch {
+        operationJob = viewModelScope.launch {
             val id = try {
                 trips.save(state.toTrip(id = tripId ?: 0, position = position))
             } catch (e: CancellationException) {
@@ -346,26 +358,33 @@ class TripEditViewModel(
             if (id == null) {
                 _state.update { it.copy(saving = false, missing = true) }
             } else {
-                _state.update { it.copy(saving = false) }
+                // `saving` reste vrai : l'écran se referme, un second appui ne doit pas écrire une deuxième fois.
                 _events.send(TripEditEvent.Saved)
             }
         }
     }
 
+    /** Supprime le trajet ; partage la garde de ré-entrée de [save] (un double appel n'émet qu'un seul [TripEditEvent.Deleted]). */
     fun delete() {
         val id = tripId ?: return
-        viewModelScope.launch {
+        val state = _state.value
+        if (isBusy() || state.loading || state.loadFailed || state.missing) return
+        _state.update { it.copy(saving = true, saveFailed = false) }
+        operationJob = viewModelScope.launch {
             try {
                 trips.delete(id)
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
-                _state.update { it.copy(saveFailed = true) }
+                _state.update { it.copy(saving = false, saveFailed = true) }
                 return@launch
             }
             _events.send(TripEditEvent.Deleted)
         }
     }
+
+    /** Une écriture (enregistrement ou suppression) est en cours. */
+    private fun isBusy() = _state.value.saving || operationJob?.isActive == true
 }
 
 enum class RangeShortcut { Morning, Evening, AllDay }
