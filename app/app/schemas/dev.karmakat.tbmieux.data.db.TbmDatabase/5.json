@@ -1,0 +1,527 @@
+{
+  "formatVersion": 1,
+  "database": {
+    "version": 5,
+    "identityHash": "c40afd4e9df0cc8a2ddae4010f0e1e42",
+    "entities": [
+      {
+        "tableName": "line",
+        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`lineRef` TEXT NOT NULL, `code` TEXT NOT NULL, `name` TEXT NOT NULL, PRIMARY KEY(`lineRef`))",
+        "fields": [
+          {
+            "fieldPath": "lineRef",
+            "columnName": "lineRef",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "code",
+            "columnName": "code",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "name",
+            "columnName": "name",
+            "affinity": "TEXT",
+            "notNull": true
+          }
+        ],
+        "primaryKey": {
+          "autoGenerate": false,
+          "columnNames": [
+            "lineRef"
+          ]
+        },
+        "indices": [],
+        "foreignKeys": []
+      },
+      {
+        "tableName": "line_direction",
+        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`lineRef` TEXT NOT NULL, `directionRef` TEXT NOT NULL, `label` TEXT NOT NULL, PRIMARY KEY(`lineRef`, `directionRef`))",
+        "fields": [
+          {
+            "fieldPath": "lineRef",
+            "columnName": "lineRef",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "directionRef",
+            "columnName": "directionRef",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "label",
+            "columnName": "label",
+            "affinity": "TEXT",
+            "notNull": true
+          }
+        ],
+        "primaryKey": {
+          "autoGenerate": false,
+          "columnNames": [
+            "lineRef",
+            "directionRef"
+          ]
+        },
+        "indices": [],
+        "foreignKeys": []
+      },
+      {
+        "tableName": "stop_area",
+        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`areaRef` TEXT NOT NULL, `name` TEXT NOT NULL, `normalizedName` TEXT NOT NULL, PRIMARY KEY(`areaRef`))",
+        "fields": [
+          {
+            "fieldPath": "areaRef",
+            "columnName": "areaRef",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "name",
+            "columnName": "name",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "normalizedName",
+            "columnName": "normalizedName",
+            "affinity": "TEXT",
+            "notNull": true
+          }
+        ],
+        "primaryKey": {
+          "autoGenerate": false,
+          "columnNames": [
+            "areaRef"
+          ]
+        },
+        "indices": [
+          {
+            "name": "index_stop_area_normalizedName",
+            "unique": false,
+            "columnNames": [
+              "normalizedName"
+            ],
+            "orders": [],
+            "createSql": "CREATE INDEX IF NOT EXISTS `index_stop_area_normalizedName` ON `${TABLE_NAME}` (`normalizedName`)"
+          }
+        ],
+        "foreignKeys": []
+      },
+      {
+        "tableName": "stop_point",
+        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`stopPointRef` TEXT NOT NULL, `areaRef` TEXT, `name` TEXT NOT NULL, `latitude` REAL NOT NULL, `longitude` REAL NOT NULL, PRIMARY KEY(`stopPointRef`))",
+        "fields": [
+          {
+            "fieldPath": "stopPointRef",
+            "columnName": "stopPointRef",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "areaRef",
+            "columnName": "areaRef",
+            "affinity": "TEXT",
+            "notNull": false
+          },
+          {
+            "fieldPath": "name",
+            "columnName": "name",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "latitude",
+            "columnName": "latitude",
+            "affinity": "REAL",
+            "notNull": true
+          },
+          {
+            "fieldPath": "longitude",
+            "columnName": "longitude",
+            "affinity": "REAL",
+            "notNull": true
+          }
+        ],
+        "primaryKey": {
+          "autoGenerate": false,
+          "columnNames": [
+            "stopPointRef"
+          ]
+        },
+        "indices": [
+          {
+            "name": "index_stop_point_areaRef",
+            "unique": false,
+            "columnNames": [
+              "areaRef"
+            ],
+            "orders": [],
+            "createSql": "CREATE INDEX IF NOT EXISTS `index_stop_point_areaRef` ON `${TABLE_NAME}` (`areaRef`)"
+          }
+        ],
+        "foreignKeys": []
+      },
+      {
+        "tableName": "stop_point_line",
+        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`stopPointRef` TEXT NOT NULL, `lineRef` TEXT NOT NULL, PRIMARY KEY(`stopPointRef`, `lineRef`))",
+        "fields": [
+          {
+            "fieldPath": "stopPointRef",
+            "columnName": "stopPointRef",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "lineRef",
+            "columnName": "lineRef",
+            "affinity": "TEXT",
+            "notNull": true
+          }
+        ],
+        "primaryKey": {
+          "autoGenerate": false,
+          "columnNames": [
+            "stopPointRef",
+            "lineRef"
+          ]
+        },
+        "indices": [
+          {
+            "name": "index_stop_point_line_lineRef",
+            "unique": false,
+            "columnNames": [
+              "lineRef"
+            ],
+            "orders": [],
+            "createSql": "CREATE INDEX IF NOT EXISTS `index_stop_point_line_lineRef` ON `${TABLE_NAME}` (`lineRef`)"
+          }
+        ],
+        "foreignKeys": []
+      },
+      {
+        "tableName": "favorite",
+        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, `stopPointRef` TEXT NOT NULL, `lineRef` TEXT NOT NULL, `directionRef` TEXT NOT NULL, `stopName` TEXT NOT NULL, `lineCode` TEXT NOT NULL, `directionLabel` TEXT NOT NULL, `position` INTEGER NOT NULL, `createdAt` INTEGER NOT NULL, `obsolete` INTEGER NOT NULL)",
+        "fields": [
+          {
+            "fieldPath": "id",
+            "columnName": "id",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "stopPointRef",
+            "columnName": "stopPointRef",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "lineRef",
+            "columnName": "lineRef",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "directionRef",
+            "columnName": "directionRef",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "stopName",
+            "columnName": "stopName",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "lineCode",
+            "columnName": "lineCode",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "directionLabel",
+            "columnName": "directionLabel",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "position",
+            "columnName": "position",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "createdAt",
+            "columnName": "createdAt",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "obsolete",
+            "columnName": "obsolete",
+            "affinity": "INTEGER",
+            "notNull": true
+          }
+        ],
+        "primaryKey": {
+          "autoGenerate": true,
+          "columnNames": [
+            "id"
+          ]
+        },
+        "indices": [
+          {
+            "name": "index_favorite_stopPointRef_lineRef_directionRef",
+            "unique": true,
+            "columnNames": [
+              "stopPointRef",
+              "lineRef",
+              "directionRef"
+            ],
+            "orders": [],
+            "createSql": "CREATE UNIQUE INDEX IF NOT EXISTS `index_favorite_stopPointRef_lineRef_directionRef` ON `${TABLE_NAME}` (`stopPointRef`, `lineRef`, `directionRef`)"
+          }
+        ],
+        "foreignKeys": []
+      },
+      {
+        "tableName": "departure_cache",
+        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`stopPointRef` TEXT NOT NULL, `lineRef` TEXT NOT NULL, `directionRef` TEXT NOT NULL, `journeyRef` TEXT NOT NULL, `expectedAt` INTEGER, `aimedAt` INTEGER, `directionName` TEXT, PRIMARY KEY(`stopPointRef`, `lineRef`, `directionRef`, `journeyRef`))",
+        "fields": [
+          {
+            "fieldPath": "stopPointRef",
+            "columnName": "stopPointRef",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "lineRef",
+            "columnName": "lineRef",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "directionRef",
+            "columnName": "directionRef",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "journeyRef",
+            "columnName": "journeyRef",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "expectedAt",
+            "columnName": "expectedAt",
+            "affinity": "INTEGER",
+            "notNull": false
+          },
+          {
+            "fieldPath": "aimedAt",
+            "columnName": "aimedAt",
+            "affinity": "INTEGER",
+            "notNull": false
+          },
+          {
+            "fieldPath": "directionName",
+            "columnName": "directionName",
+            "affinity": "TEXT",
+            "notNull": false
+          }
+        ],
+        "primaryKey": {
+          "autoGenerate": false,
+          "columnNames": [
+            "stopPointRef",
+            "lineRef",
+            "directionRef",
+            "journeyRef"
+          ]
+        },
+        "indices": [],
+        "foreignKeys": []
+      },
+      {
+        "tableName": "stop_fetch",
+        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`stopPointRef` TEXT NOT NULL, `responseAt` INTEGER, `fetchedAt` INTEGER NOT NULL, PRIMARY KEY(`stopPointRef`))",
+        "fields": [
+          {
+            "fieldPath": "stopPointRef",
+            "columnName": "stopPointRef",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "responseAt",
+            "columnName": "responseAt",
+            "affinity": "INTEGER",
+            "notNull": false
+          },
+          {
+            "fieldPath": "fetchedAt",
+            "columnName": "fetchedAt",
+            "affinity": "INTEGER",
+            "notNull": true
+          }
+        ],
+        "primaryKey": {
+          "autoGenerate": false,
+          "columnNames": [
+            "stopPointRef"
+          ]
+        },
+        "indices": [],
+        "foreignKeys": []
+      },
+      {
+        "tableName": "alert_cache",
+        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`messageId` TEXT NOT NULL, `version` INTEGER NOT NULL, `channel` TEXT NOT NULL, `lineRef` TEXT NOT NULL, `shortText` TEXT, `longText` TEXT, `validUntil` INTEGER, `fetchedAt` INTEGER NOT NULL, PRIMARY KEY(`messageId`, `lineRef`))",
+        "fields": [
+          {
+            "fieldPath": "messageId",
+            "columnName": "messageId",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "version",
+            "columnName": "version",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "channel",
+            "columnName": "channel",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "lineRef",
+            "columnName": "lineRef",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "shortText",
+            "columnName": "shortText",
+            "affinity": "TEXT",
+            "notNull": false
+          },
+          {
+            "fieldPath": "longText",
+            "columnName": "longText",
+            "affinity": "TEXT",
+            "notNull": false
+          },
+          {
+            "fieldPath": "validUntil",
+            "columnName": "validUntil",
+            "affinity": "INTEGER",
+            "notNull": false
+          },
+          {
+            "fieldPath": "fetchedAt",
+            "columnName": "fetchedAt",
+            "affinity": "INTEGER",
+            "notNull": true
+          }
+        ],
+        "primaryKey": {
+          "autoGenerate": false,
+          "columnNames": [
+            "messageId",
+            "lineRef"
+          ]
+        },
+        "indices": [],
+        "foreignKeys": []
+      },
+      {
+        "tableName": "alert_fetch",
+        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`id` INTEGER NOT NULL, `fetchedAt` INTEGER NOT NULL, `responseAt` INTEGER, PRIMARY KEY(`id`))",
+        "fields": [
+          {
+            "fieldPath": "id",
+            "columnName": "id",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "fetchedAt",
+            "columnName": "fetchedAt",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "responseAt",
+            "columnName": "responseAt",
+            "affinity": "INTEGER",
+            "notNull": false
+          }
+        ],
+        "primaryKey": {
+          "autoGenerate": false,
+          "columnNames": [
+            "id"
+          ]
+        },
+        "indices": [],
+        "foreignKeys": []
+      },
+      {
+        "tableName": "widget_config",
+        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`appWidgetId` INTEGER NOT NULL, `favoriteId` INTEGER NOT NULL, `position` INTEGER NOT NULL, PRIMARY KEY(`appWidgetId`, `favoriteId`))",
+        "fields": [
+          {
+            "fieldPath": "appWidgetId",
+            "columnName": "appWidgetId",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "favoriteId",
+            "columnName": "favoriteId",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "position",
+            "columnName": "position",
+            "affinity": "INTEGER",
+            "notNull": true
+          }
+        ],
+        "primaryKey": {
+          "autoGenerate": false,
+          "columnNames": [
+            "appWidgetId",
+            "favoriteId"
+          ]
+        },
+        "indices": [
+          {
+            "name": "index_widget_config_appWidgetId",
+            "unique": false,
+            "columnNames": [
+              "appWidgetId"
+            ],
+            "orders": [],
+            "createSql": "CREATE INDEX IF NOT EXISTS `index_widget_config_appWidgetId` ON `${TABLE_NAME}` (`appWidgetId`)"
+          }
+        ],
+        "foreignKeys": []
+      }
+    ],
+    "views": [],
+    "setupQueries": [
+      "CREATE TABLE IF NOT EXISTS room_master_table (id INTEGER PRIMARY KEY,identity_hash TEXT)",
+      "INSERT OR REPLACE INTO room_master_table (id,identity_hash) VALUES(42, 'c40afd4e9df0cc8a2ddae4010f0e1e42')"
+    ]
+  }
+}

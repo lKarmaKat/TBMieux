@@ -194,3 +194,20 @@ data class AlertSnapshotRow(
     @Embedded(prefix = "fetch_") val fetch: AlertFetchEntity,
     @Embedded val alert: AlertCacheEntity?,
 )
+
+/**
+ * Favori affiché par un widget (S5). Un widget (`appWidgetId`) a une liste ordonnée de favoris ([position] : 0..n-1).
+ * **Volontairement sans clé étrangère CASCADE vers `favorite`** : « Annuler » après une suppression réinsère le favori avec
+ * le même identifiant et ne doit pas faire perdre la configuration d'un widget. Les lignes orphelines (favori supprimé
+ * pour de bon, widget disparu) sont nettoyées paresseusement par `WidgetConfigDao.purgeOrphans` (voir `WidgetRefreshWorker`).
+ */
+@Entity(
+    tableName = "widget_config",
+    primaryKeys = ["appWidgetId", "favoriteId"],
+    indices = [Index("appWidgetId")],
+)
+data class WidgetConfigEntity(
+    val appWidgetId: Int,
+    val favoriteId: Long,
+    val position: Int,
+)

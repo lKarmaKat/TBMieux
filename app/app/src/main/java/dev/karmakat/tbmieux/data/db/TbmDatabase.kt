@@ -61,10 +61,23 @@ val MIGRATION_3_4: Migration = object : Migration(3, 4) {
 }
 
 /**
+ * 4 -> 5 : ajoute la configuration des widgets (`widget_config`, sans clé étrangère : l'annulation d'une suppression de
+ * favori réinsère le même identifiant). Favoris, référentiels et caches ne sont pas touchés. Doit rester identique à `schemas/5.json`.
+ */
+val MIGRATION_4_5: Migration = object : Migration(4, 5) {
+    override fun migrate(db: SupportSQLiteDatabase) {
+        db.execSQL(
+            "CREATE TABLE IF NOT EXISTS `widget_config` (`appWidgetId` INTEGER NOT NULL, `favoriteId` INTEGER NOT NULL, " +
+                "`position` INTEGER NOT NULL, PRIMARY KEY(`appWidgetId`, `favoriteId`))",
+        )
+        db.execSQL("CREATE INDEX IF NOT EXISTS `index_widget_config_appWidgetId` ON `widget_config` (`appWidgetId`)")
+    }
+}
+
+/**
  * Base locale. Version 1 = référentiels (lignes, arrêts) ; version 2 = table des favoris (S2) ;
- * version 3 = cache des passages (S3) ; version 4 = cache des perturbations (S4).
- * La table WidgetConfig sera ajoutée par une migration explicite dans sa tranche :
- * jamais de `fallbackToDestructiveMigration` (les favoris de l'utilisateur ne doivent pas être perdus).
+ * version 3 = cache des passages (S3) ; version 4 = cache des perturbations (S4) ; version 5 = configuration des widgets (S5).
+ * Jamais de `fallbackToDestructiveMigration` (les favoris de l'utilisateur ne doivent pas être perdus).
  * Les schémas exportés sont versionnés dans `app/app/schemas`.
  */
 @Database(
@@ -79,6 +92,7 @@ val MIGRATION_3_4: Migration = object : Migration(3, 4) {
         StopFetchEntity::class,
         AlertCacheEntity::class,
         AlertFetchEntity::class,
+        WidgetConfigEntity::class,
     ],
     version = TbmDatabase.VERSION,
     exportSchema = true,
@@ -92,14 +106,16 @@ abstract class TbmDatabase : RoomDatabase() {
 
     abstract fun alertCacheDao(): AlertCacheDao
 
+    abstract fun widgetConfigDao(): WidgetConfigDao
+
     companion object {
         const val NAME = "tbmieux.db"
 
         /** Doit être égale à `version` de [Database]. */
-        const val VERSION = 4
+        const val VERSION = 5
 
         /** Migrations successives, à compléter à chaque changement de version du schéma. */
-        val MIGRATIONS: Array<Migration> = arrayOf(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4)
+        val MIGRATIONS: Array<Migration> = arrayOf(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5)
 
         fun create(context: Context): TbmDatabase =
             Room.databaseBuilder(context.applicationContext, TbmDatabase::class.java, NAME)

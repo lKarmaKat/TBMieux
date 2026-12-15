@@ -1,0 +1,29 @@
+package dev.karmakat.tbmieux.domain
+
+import kotlinx.coroutines.flow.Flow
+
+/** Configuration des widgets posés : pour chaque `appWidgetId`, la liste ordonnée des favoris affichés. */
+interface WidgetConfigRepository {
+    /** Favoris du widget, dans l'ordre ; vide si le widget n'est pas configuré. */
+    suspend fun favoriteIds(appWidgetId: Int): List<Long>
+
+    fun observe(appWidgetId: Int): Flow<List<Long>>
+
+    /** Remplace atomiquement la liste ; renvoie les identifiants réellement enregistrés (favoris inconnus et doublons écartés). */
+    suspend fun setFavorites(appWidgetId: Int, favoriteIds: List<Long>): List<Long>
+
+    suspend fun delete(appWidgetId: Int)
+
+    /** Identifiants des widgets ayant au moins un favori configuré. */
+    suspend fun configuredWidgetIds(): List<Int>
+
+    /** Toutes les configurations (`appWidgetId` vers favoris ordonnés). */
+    suspend fun all(): Map<Int, List<Long>>
+
+    /**
+     * Nettoyage paresseux des lignes orphelines : favoris supprimés, widgets qui ne sont plus dans [liveWidgetIds].
+     * Compromis : pas de clé étrangère CASCADE (l'annulation d'une suppression de favori réinsère le même identifiant et
+     * doit retrouver la configuration), donc on ne purge qu'au rafraîchissement du worker, jamais à la suppression.
+     */
+    suspend fun purgeOrphans(liveWidgetIds: Collection<Int>): Int
+}

@@ -20,7 +20,7 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.SQLiteMode
 
 /**
- * Migrations 1 -> 2, 2 -> 3 et 3 -> 4. Une base de l'ancienne version est fabriquée à partir du schéma exporté (`1.json`,
+ * Migrations 1 -> 2, 2 -> 3, 3 -> 4 et 4 -> 5. Une base de l'ancienne version est fabriquée à partir du schéma exporté (`1.json`,
  * `2.json` : DDL réel de la version publiée), remplie, puis ouverte par Room avec les migrations de production : Room valide
  * alors le schéma obtenu contre les entités actuelles (= `2.json`) et échoue en cas d'écart.
  * (`MigrationTestHelper` n'est pas utilisé : il lit les schémas dans les assets, que Robolectric ne fournit
@@ -185,7 +185,7 @@ class MigrationTest {
         val room = openCurrent()
         try {
             val db = room.openHelper.writableDatabase // migration puis validation du schéma par Room
-            assertEquals(4, db.version)
+            assertEquals(TbmDatabase.VERSION, db.version)
             runBlocking {
                 assertEquals(listOf("S1"), room.favoriteDao().getAll().map { it.stopPointRef })
                 assertEquals(1, room.referentielDao().countLines())
@@ -216,7 +216,7 @@ class MigrationTest {
         }
         val room = openCurrent()
         try {
-            assertEquals(4, room.openHelper.writableDatabase.version)
+            assertEquals(TbmDatabase.VERSION, room.openHelper.writableDatabase.version)
             runBlocking {
                 assertEquals(1, room.referentielDao().countLines())
                 room.alertCacheDao().replaceAll(AlertFetchEntity(fetchedAt = 1, responseAt = null), emptyList())
@@ -237,10 +237,73 @@ class MigrationTest {
     }
 
     @Test
+    fun `migration 4 vers 5 conserve favoris et caches et cree la configuration des widgets`() {
+        createVersion(4) { db ->
+            db.execSQL("INSERT INTO line (lineRef, code, name) VALUES ('L1', '1', 'Lianes 1')")
+            db.execSQL(
+                "INSERT INTO favorite (id, stopPointRef, lineRef, directionRef, stopName, lineCode, directionLabel, position, createdAt, obsolete) " +
+                    "VALUES (7, 'S1', 'L1', '0', 'Manège', '1', 'MERIGNAC', 0, 1234, 0)",
+            )
+            db.execSQL("INSERT INTO departure_cache (stopPointRef, lineRef, directionRef, journeyRef, expectedAt, aimedAt, directionName) VALUES ('S1', 'L1', '0', 'J1', 1000, 900, 'MERIGNAC')")
+            db.execSQL("INSERT INTO stop_fetch (stopPointRef, responseAt, fetchedAt) VALUES ('S1', 10, 20)")
+            db.execSQL("INSERT INTO alert_cache (messageId, version, channel, lineRef, shortText, longText, validUntil, fetchedAt) VALUES ('m1', 1, 'Perturbation', 'L1', 'court', 'long', NULL, 20)")
+            db.execSQL("INSERT INTO alert_fetch (id, fetchedAt, responseAt) VALUES (1, 20, 10)")
+        }
+
+        val room = openCurrent()
+        try {
+            val db = room.openHelper.writableDatabase // migration puis validation du schéma par Room
+            assertEquals(5, db.version)
+            runBlocking {
+                assertEquals(listOf(7L), room.favoriteDao().getAll().map { it.id })
+                assertEquals(1, room.referentielDao().countLines())
+                assertEquals(1, room.departureCacheDao().getAllDepartures().size)
+                assertEquals(1, room.alertCacheDao().getAll().size)
+
+                // La nouvelle table est vide au départ, puis utilisable, et l'index sur appWidgetId existe.
+                assertEquals(emptyList<WidgetConfigEntity>(), room.widgetConfigDao().getAll())
+                assertEquals(listOf(7L), room.widgetConfigDao().setFavorites(42, listOf(7L)))
+                assertEquals(listOf(42), room.widgetConfigDao().configuredWidgetIds())
+                db.query("SELECT name FROM sqlite_master WHERE type = 'index' AND name = 'index_widget_config_appWidgetId'")
+                    .use { assertEquals(1, it.count) }
+            }
+        } finally {
+            room.close()
+        }
+    }
+
+    @Test
+    fun `migration 1 vers 5 enchaine les quatre migrations`() {
+        createVersion(1) { db ->
+            db.execSQL("INSERT INTO line (lineRef, code, name) VALUES ('L1', '1', 'Lianes 1')")
+        }
+        val room = openCurrent()
+        try {
+            assertEquals(5, room.openHelper.writableDatabase.version)
+            runBlocking {
+                assertEquals(1, room.referentielDao().countLines())
+                assertEquals(emptyList<Int>(), room.widgetConfigDao().configuredWidgetIds())
+            }
+        } finally {
+            room.close()
+        }
+    }
+
+    @Test
+    fun `le schema 5 exporte contient la configuration des widgets sans cle etrangere`() {
+        val ddl = schemaDdl(5)
+        assertEquals(true, ddl.any { "widget_config" in it && "PRIMARY KEY(`appWidgetId`, `favoriteId`)" in it })
+        assertEquals(true, ddl.any { "index_widget_config_appWidgetId" in it })
+        assertEquals(false, ddl.any { "FOREIGN KEY" in it })
+        assertEquals(false, schemaDdl(4).any { "widget_config" in it })
+        assertEquals(5, TbmDatabase.VERSION)
+    }
+
+    @Test
     fun `aucune migration destructive en production`() {
         val source = java.io.File(System.getProperty("user.dir"), "src/main/java/dev/karmakat/tbmieux/data/db/TbmDatabase.kt").readText()
         assertEquals(false, "fallbackToDestructiveMigration" in source.lines().filterNot { it.trimStart().startsWith("*") || it.trimStart().startsWith("//") }.joinToString("\n"))
-        assertEquals(listOf(1 to 2, 2 to 3, 3 to 4), TbmDatabase.MIGRATIONS.map { it.startVersion to it.endVersion })
+        assertEquals(listOf(1 to 2, 2 to 3, 3 to 4, 4 to 5), TbmDatabase.MIGRATIONS.map { it.startVersion to it.endVersion })
     }
 
     @Test
