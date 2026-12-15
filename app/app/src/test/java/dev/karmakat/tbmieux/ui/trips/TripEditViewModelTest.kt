@@ -1,0 +1,266 @@
+package dev.karmakat.tbmieux.ui.trips
+
+import dev.karmakat.tbmieux.domain.ActivationRange
+import dev.karmakat.tbmieux.domain.DepartureBatch
+import dev.karmakat.tbmieux.domain.DepartureSource
+import dev.karmakat.tbmieux.domain.DirectionResolver
+import dev.karmakat.tbmieux.domain.Itinerary
+import dev.karmakat.tbmieux.domain.LineDirection
+import dev.karmakat.tbmieux.domain.LineStop
+import dev.karmakat.tbmieux.domain.LineSummary
+import dev.karmakat.tbmieux.domain.Step
+import dev.karmakat.tbmieux.domain.Trip
+import dev.karmakat.tbmieux.domain.TripError
+import dev.karmakat.tbmieux.testutil.FakeStopCatalog
+import dev.karmakat.tbmieux.testutil.MainDispatcherRule
+import java.io.IOException
+import java.time.DayOfWeek
+import java.time.LocalTime
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.test.runTest
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Rule
+import org.junit.Test
+
+@OptIn(ExperimentalCoroutinesApi::class)
+class TripEditViewModelTest {
+    @get:Rule
+    val main = MainDispatcherRule()
+
+    private val l1 = LineSummary("L1", "1")
+    private val l2 = LineSummary("L2", "2")
+    private val manege = LineStop("S1", "Manège")
+    private val quinconces = LineStop("S2", "Quinconces")
+    private val gambetta = LineStop("S3", "Gambetta")
+
+    private val catalog = FakeStopCatalog(
+        directions = mapOf("L1" to listOf(LineDirection("L1", "0", "MERIGNAC"), LineDirection("L1", "1", "ARTIGUES"))),
+    ).apply {
+        lineSummaries = listOf(l1, l2)
+        lineStops = mapOf("L1" to listOf(gambetta, manege, quinconces), "L2" to listOf(gambetta, manege))
+    }
+    private val resolver = DirectionResolver(
+        departureSource = DepartureSource { stop, _ -> DepartureBatch(stop, null, emptyList()) },
+        catalog = catalog,
+        genericLabel = { ref -> if (ref == "0") "Aller" else "Retour" },
+    )
+    private val repo = FakeTripRepository()
+
+    private fun vm(id: Long? = null) = TripEditViewModel(id, repo, catalog, resolver)
+
+    private fun TestScopeAlias.fill(vm: TripEditViewModel, itinerary: Int, line: LineSummary, board: LineStop, alight: LineStop, margin: Int? = null) {
+        vm.openStepForm(itinerary)
+        testScheduler.advanceUntilIdle()
+        vm.selectLine(line)
+        testScheduler.advanceUntilIdle()
+        vm.selectDirection(vm.state.value.form!!.directions.first())
+        vm.selectBoard(board)
+        vm.selectAlight(alight)
+        if (margin != null) vm.selectMargin(margin)
+        vm.confirmStep()
+    }
+
+    private fun existing(): Trip {
+        fun step(b: String, a: String, margin: Int) = Step("L1", "1", b, "B$b", "0", "MERIGNAC", a, "B$a", margin)
+        return Trip(
+            id = 5, name = "Aller travail", position = 0,
+            itineraries = listOf(Itinerary(listOf(step("1", "2", 0), step("2", "3", 5)))),
+            range = ActivationRange(setOf(DayOfWeek.MONDAY), LocalTime.of(7, 0), LocalTime.of(9, 0)),
+        )
+    }
+
+    @Test
+    fun `un nouveau trajet commence avec un itineraire vide et sans jour`() = runTest {
+        val state = vm().state.value
+        assertEquals(listOf(emptyList<Step>()), state.itineraries)
+        assertTrue(state.days.isEmpty())
+        assertTrue(state.errors.contains(TripError.NameBlank))
+    }
+
+    @Test
+    fun `ajouter une etape preselectionne la descente precedente et applique la marge par defaut`() = runTest {
+        val vm = vm()
+        fill(vm, 0, l1, manege, quinconces)
+        assertEquals(1, vm.state.value.itineraries[0].size)
+        assertEquals(2, vm.state.value.itineraries[0][0].walkMarginMinutes)
+        vm.openStepForm(0)
+        assertEquals(quinconces, vm.state.value.form?.board)
+    }
+
+    @Test
+    fun `une etape incomplete ou a montee egale descente est refusee`() = runTest {
+        val vm = vm()
+        vm.openStepForm(0)
+        testScheduler.advanceUntilIdle()
+        vm.confirmStep()
+        assertEquals(StepFormError.Incomplete, vm.state.value.form?.error)
+        vm.selectLine(l1)
+        testScheduler.advanceUntilIdle()
+        vm.selectDirection(vm.state.value.form!!.directions.first())
+        vm.selectBoard(manege)
+        vm.selectAlight(manege)
+        vm.confirmStep()
+        assertEquals(StepFormError.SameStop, vm.state.value.form?.error)
+        assertTrue(vm.state.value.itineraries[0].isEmpty())
+    }
+
+    @Test
+    fun `les lignes en echec proposent de reessayer`() = runTest {
+        catalog.linesError = IOException("x")
+        val vm = vm()
+        vm.openStepForm(0)
+        testScheduler.advanceUntilIdle()
+        assertTrue(vm.state.value.form!!.linesFailed)
+        catalog.linesError = null
+        vm.retryLines()
+        testScheduler.advanceUntilIdle()
+        assertEquals(listOf(l1, l2), vm.state.value.form!!.lines)
+    }
+
+    @Test
+    fun `les arrets en echec proposent de reessayer`() = runTest {
+        val vm = vm()
+        vm.openStepForm(0)
+        testScheduler.advanceUntilIdle()
+        catalog.lineStopsError = IOException("x")
+        vm.selectLine(l1)
+        testScheduler.advanceUntilIdle()
+        assertTrue(vm.state.value.form!!.stopsFailed)
+        catalog.lineStopsError = null
+        vm.retryStops()
+        testScheduler.advanceUntilIdle()
+        assertEquals(3, vm.state.value.form!!.stops!!.size)
+    }
+
+    @Test
+    fun `les itineraires sont limites a trois et le dernier ne peut pas etre supprime`() = runTest {
+        val vm = vm()
+        repeat(5) { vm.addItinerary() }
+        assertEquals(3, vm.state.value.itineraries.size)
+        vm.removeItinerary(0)
+        vm.removeItinerary(0)
+        vm.removeItinerary(0)
+        assertEquals(1, vm.state.value.itineraries.size)
+    }
+
+    @Test
+    fun `supprimer un itineraire decale ou ferme le formulaire ouvert`() = runTest {
+        val vm = vm()
+        vm.addItinerary()
+        vm.addItinerary()
+        vm.openStepForm(2)
+        vm.removeItinerary(0)
+        assertEquals(1, vm.state.value.form?.itineraryIndex)
+        vm.removeItinerary(1)
+        assertNull(vm.state.value.form)
+    }
+
+    @Test
+    fun `supprimer une etape la retire`() = runTest {
+        repo.save(existing().copy(id = 0))
+        val vm2 = vm(1)
+        testScheduler.advanceUntilIdle()
+        assertEquals(2, vm2.state.value.itineraries[0].size)
+        vm2.removeStep(0, 0)
+        assertEquals(1, vm2.state.value.itineraries[0].size)
+        vm2.removeStep(0, 9)
+        assertEquals(1, vm2.state.value.itineraries[0].size)
+    }
+
+    @Test
+    fun `les raccourcis fixent les heures et gardent les jours choisis`() = runTest {
+        val vm = vm()
+        vm.toggleDay(DayOfWeek.SATURDAY)
+        vm.applyShortcut(RangeShortcut.Morning)
+        assertEquals(setOf(DayOfWeek.SATURDAY), vm.state.value.days)
+        assertEquals(LocalTime.of(6, 30), vm.state.value.start)
+        assertEquals(LocalTime.of(12, 0), vm.state.value.end)
+        vm.applyShortcut(RangeShortcut.Evening)
+        assertEquals(LocalTime.of(16, 30), vm.state.value.start)
+        assertEquals(LocalTime.of(20, 0), vm.state.value.end)
+        vm.applyShortcut(RangeShortcut.AllDay)
+        assertEquals(LocalTime.MIN, vm.state.value.start)
+    }
+
+    @Test
+    fun `un raccourci sans jour choisi prend les jours par defaut`() = runTest {
+        val vm = vm()
+        vm.applyShortcut(RangeShortcut.Morning)
+        assertEquals(5, vm.state.value.days.size)
+        assertFalse(DayOfWeek.SUNDAY in vm.state.value.days)
+    }
+
+    @Test
+    fun `enregistrer un trajet invalide affiche les erreurs sans ecrire`() = runTest {
+        val vm = vm()
+        vm.save()
+        testScheduler.advanceUntilIdle()
+        assertTrue(vm.state.value.showErrors)
+        assertTrue(repo.saved.isEmpty())
+    }
+
+    @Test
+    fun `enregistrer un trajet valide l'ecrit et emet Saved`() = runTest {
+        val vm = vm()
+        vm.onNameChange("Aller travail")
+        fill(vm, 0, l1, manege, quinconces)
+        vm.applyShortcut(RangeShortcut.Morning)
+        vm.save()
+        testScheduler.advanceUntilIdle()
+        assertEquals(1, repo.saved.size)
+        assertEquals("Aller travail", repo.saved[0].name)
+        assertEquals(TripEditEvent.Saved, vm.events.first())
+        assertEquals("Manège", repo.get(1)?.itineraries?.single()?.steps?.single()?.boardStopName)
+    }
+
+    @Test
+    fun `une erreur d'ecriture est signalee sans fermer l'ecran`() = runTest {
+        repo.failSave = true
+        val vm = vm()
+        vm.onNameChange("A")
+        fill(vm, 0, l1, manege, quinconces)
+        vm.applyShortcut(RangeShortcut.Morning)
+        vm.save()
+        testScheduler.advanceUntilIdle()
+        assertTrue(vm.state.value.saveFailed)
+        assertFalse(vm.state.value.saving)
+    }
+
+    @Test
+    fun `modifier un trajet existant le recharge puis conserve son identifiant et sa position`() = runTest {
+        repo.save(existing().copy(id = 0))
+        val vm = vm(1)
+        testScheduler.advanceUntilIdle()
+        assertEquals("Aller travail", vm.state.value.name)
+        assertEquals(setOf(DayOfWeek.MONDAY), vm.state.value.days)
+        vm.onNameChange("Retour")
+        vm.save()
+        testScheduler.advanceUntilIdle()
+        assertEquals(1, repo.saved.last().id)
+        assertEquals("Retour", repo.get(1)?.name)
+    }
+
+    @Test
+    fun `un trajet absent est signale`() = runTest {
+        val vm = vm(99)
+        testScheduler.advanceUntilIdle()
+        assertTrue(vm.state.value.missing)
+    }
+
+    @Test
+    fun `supprimer un trajet existant emet Deleted et le retire`() = runTest {
+        repo.save(existing().copy(id = 0))
+        val vm = vm(1)
+        testScheduler.advanceUntilIdle()
+        vm.delete()
+        testScheduler.advanceUntilIdle()
+        assertEquals(TripEditEvent.Deleted, vm.events.first())
+        assertNull(repo.get(1))
+    }
+}
+
+private typealias TestScopeAlias = kotlinx.coroutines.test.TestScope
