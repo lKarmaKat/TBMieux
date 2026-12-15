@@ -145,4 +145,39 @@
     <string name="add_referentiel_empty">Données en cours de téléchargement…</string>
     <string name="add_referentiel_empty_detail">La liste des arrêts et des lignes est téléchargée au premier lancement. Une connexion Internet est nécessaire.</string>
     <string name="add_referentiel_retry">Relancer le téléchargement</string>
+
+    <!-- Perturbations et informations (S4) : E1 indicateur, E3 section, E4 écran -->
+    <string name="alert_channel_perturbation">Perturbation</string>
+    <string name="alert_channel_information">Information</string>
+    <string name="alert_valid_until">jusqu\'au %1$s</string>
+    <string name="alert_show_details">Voir le détail</string>
+    <string name="alert_hide_details">Masquer le détail</string>
+    <string name="alert_no_text">Aucun texte fourni pour ce message.</string>
+    <string name="alert_description">%1$s, %2$s</string>
+    <string name="alert_description_valid">%1$s, %2$s, %3$s</string>
+    <string name="spoken_alert_perturbation">perturbation en cours</string>
+    <string name="spoken_alert_information">information en cours</string>
+    <string name="favorites_alert_open_label">Voir les perturbations de la ligne</string>
+    <string name="favorites_alerts_action">Perturbations</string>
+    <plurals name="favorites_alerts_action_count">
+        <item quantity="one">Perturbations, %1$d en cours sur vos lignes</item>
+        <item quantity="other">Perturbations, %1$d en cours sur vos lignes</item>
+    </plurals>
+    <string name="detail_alerts_title">Perturbations et informations</string>
+    <string name="detail_alerts_none">Aucune perturbation ni information en cours sur cette ligne.</string>
+    <string name="detail_alerts_not_loaded">Perturbations non chargées pour le moment.</string>
+    <string name="detail_alerts_hint">Un message concerne la ligne entière : il peut toucher un autre tronçon que votre arrêt.</string>
+    <string name="alerts_title">Perturbations</string>
+    <string name="alerts_all_lines">Toutes les lignes du réseau</string>
+    <string name="alerts_section_favorites">Lignes de vos favoris</string>
+    <string name="alerts_section_others">Autres lignes du réseau</string>
+    <string name="alerts_line_title">Ligne %1$s</string>
+    <string name="alerts_line_unknown">Ligne %1$s (hors référentiel)</string>
+    <string name="alerts_line_description">Ligne %1$s, %2$s</string>
+    <string name="alerts_empty_favorites">Aucune perturbation sur vos lignes</string>
+    <string name="alerts_empty_all">Aucune perturbation ni information sur le réseau</string>
+    <string name="alerts_no_favorites">Vous n\'avez pas encore de favori. Activez « Toutes les lignes du réseau » pour voir les perturbations de tout le réseau.</string>
+    <string name="alerts_not_loaded">Perturbations non chargées</string>
+    <string name="alerts_not_loaded_hint">Tirez vers le bas pour actualiser.</string>
+    <string name="alerts_stale">Données anciennes, mises à jour %1$s.</string>
 </resources>

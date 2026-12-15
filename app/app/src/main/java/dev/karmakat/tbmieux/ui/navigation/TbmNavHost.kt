@@ -12,6 +12,8 @@ import androidx.navigation.compose.rememberNavController
 import dev.karmakat.tbmieux.AppContainer
 import dev.karmakat.tbmieux.ui.add.AddFavoriteRoute
 import dev.karmakat.tbmieux.ui.add.AddFavoriteViewModel
+import dev.karmakat.tbmieux.ui.alerts.AlertsRoute
+import dev.karmakat.tbmieux.ui.alerts.AlertsViewModel
 import dev.karmakat.tbmieux.ui.detail.FavoriteDetailRoute
 import dev.karmakat.tbmieux.ui.detail.FavoriteDetailViewModel
 import dev.karmakat.tbmieux.ui.favorites.FavoritesRoute
@@ -20,13 +22,14 @@ import dev.karmakat.tbmieux.ui.favorites.FavoritesViewModel
 object Routes {
     const val FAVORITES = "favorites"
     const val ADD_FAVORITE = "add-favorite"
+    const val ALERTS = "alerts"
     const val FAVORITE_ID_ARG = "favoriteId"
     const val FAVORITE_DETAIL = "favorite/{$FAVORITE_ID_ARG}"
 
     fun favoriteDetail(id: Long) = "favorite/$id"
 }
 
-/** Graphe de navigation de l'application : E1 (favoris, écran d'accueil), E2 (ajout) et E3 (détail d'un favori). */
+/** Graphe de navigation de l'application : E1 (favoris, écran d'accueil), E2 (ajout), E3 (détail d'un favori) et E4 (perturbations). */
 @Composable
 fun TbmNavHost(container: AppContainer) {
     val navController = rememberNavController()
@@ -72,6 +75,22 @@ fun TbmNavHost(container: AppContainer) {
                 },
             )
             FavoriteDetailRoute(viewModel = viewModel, onClose = { navController.popBackStack() })
+        }
+        composable(Routes.ALERTS) {
+            val viewModel: AlertsViewModel = viewModel(
+                factory = viewModelFactory {
+                    initializer {
+                        AlertsViewModel(
+                            favorites = container.favoriteRepository,
+                            alertCache = container.alertCache,
+                            lineDirectory = container.lineDirectory,
+                            refreshAlerts = container.refreshAlerts,
+                            clock = container.clock,
+                        )
+                    }
+                },
+            )
+            AlertsRoute(viewModel = viewModel, onBack = { navController.popBackStack() })
         }
         composable(Routes.ADD_FAVORITE) {
             val viewModel: AddFavoriteViewModel = viewModel(
