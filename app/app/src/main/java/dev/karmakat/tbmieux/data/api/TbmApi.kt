@@ -1,5 +1,6 @@
 package dev.karmakat.tbmieux.data.api
 
+import dev.karmakat.tbmieux.data.api.dto.EstimatedTimetableResponse
 import dev.karmakat.tbmieux.data.api.dto.GeneralMessageResponse
 import dev.karmakat.tbmieux.data.api.dto.LinesDiscoveryResponse
 import dev.karmakat.tbmieux.data.api.dto.StopMonitoringResponse
@@ -30,4 +31,14 @@ interface TbmApi {
 
     @GET("general-message.json")
     suspend fun generalMessage(): GeneralMessageResponse
+
+    /**
+     * Toutes les courses d'une ligne dans un sens (~120 Ko). `LineRef` et `DirectionRef` sont OBLIGATOIRES côté serveur
+     * (sinon « Invalid line ref: null » puis « Invalid direction ref: null »), d'où des paramètres non nuls.
+     */
+    @GET("estimated-timetable.json")
+    suspend fun estimatedTimetable(
+        @Query("LineRef") lineRef: String,
+        @Query("DirectionRef") directionRef: String,
+    ): EstimatedTimetableResponse
 }
