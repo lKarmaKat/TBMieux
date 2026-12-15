@@ -53,12 +53,16 @@ import kotlinx.coroutines.flow.Flow
 import okhttp3.OkHttpClient
 
 /** Conteneur d'injection manuel (un seul module : pas de Hilt/Koin). Tout est créé à la demande. */
-class AppContainer(context: Context) : ReferentielWorkerDependencies, WidgetDependencies {
+class AppContainer(
+    context: Context,
+    /** Fabrique du client HTTP ; les tests y injectent un client qui échoue localement (aucun appel à l'API TBM). */
+    okHttpClientFactory: () -> OkHttpClient = {
+        TbmApiFactory.createOkHttpClient(userAgent = "TBMieux/${BuildConfig.VERSION_NAME}")
+    },
+) : ReferentielWorkerDependencies, WidgetDependencies {
     private val appContext = context.applicationContext
 
-    val okHttpClient: OkHttpClient by lazy {
-        TbmApiFactory.createOkHttpClient(userAgent = "TBMieux/${BuildConfig.VERSION_NAME}")
-    }
+    val okHttpClient: OkHttpClient by lazy(okHttpClientFactory)
 
     val tbmApi: TbmApi by lazy { TbmApiFactory.createApi(okHttpClient) }
 

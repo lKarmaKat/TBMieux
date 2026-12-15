@@ -13,7 +13,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.launch
 
-class TbmieuxApplication : Application(), ReferentielWorkerDependenciesProvider, WidgetDependenciesProvider {
+open class TbmieuxApplication : Application(), ReferentielWorkerDependenciesProvider, WidgetDependenciesProvider {
 
     lateinit var container: AppContainer
         private set
@@ -24,9 +24,12 @@ class TbmieuxApplication : Application(), ReferentielWorkerDependenciesProvider,
 
     private val applicationScope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
 
+    /** Point d'extension des tests : un conteneur dont le client HTTP n'atteint jamais le réseau. */
+    protected open fun createContainer(): AppContainer = AppContainer(this)
+
     override fun onCreate() {
         super.onCreate()
-        container = AppContainer(this)
+        container = createContainer()
         // Le widget suit le cache : favori supprimé / ajouté / réordonné, passages actualisés par l'application.
         WidgetRedrawObserver(container).start(applicationScope)
         // Accès base et WorkManager hors du thread principal ; une erreur de planification ne doit pas faire planter l'application.
