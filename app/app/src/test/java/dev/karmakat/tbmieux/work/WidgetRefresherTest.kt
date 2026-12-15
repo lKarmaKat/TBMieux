@@ -216,11 +216,11 @@ class WidgetRefresherTest {
         deps.widgetRefresher.redraw()
         assertEquals(calls, deps.departureSource.calls.size)
         assertEquals(2, deps.widgetUpdater.count)
-        // Donnée de 5 min : prochaine bascule (grisage) dans 10 min + 1 s.
-        assertEquals(Duration.ofSeconds(601), deps.scheduler.redrawDelay)
+        // Donnée de 5 min : le passage (dans 5 min) arrive avant le grisage (10 min + 1 s).
+        assertEquals(Duration.ofMinutes(5), deps.scheduler.redrawDelay)
         clock.advance(Duration.ofMinutes(11))
         deps.widgetRefresher.redraw()
-        assertEquals(1, deps.scheduler.count("cancelRedraw")) // grisé : plus rien à programmer
+        assertEquals(1, deps.scheduler.count("cancelRedraw")) // passage échu et donnée périmée : plus rien à programmer
         assertNull(deps.scheduler.redrawDelay)
     }
 

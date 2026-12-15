@@ -2,6 +2,7 @@ package dev.karmakat.tbmieux.domain
 
 import java.time.Clock
 import java.time.Duration
+import java.time.Instant
 import java.time.LocalTime
 import java.time.ZoneId
 
@@ -41,7 +42,12 @@ sealed interface WidgetState {
     ) : WidgetState
 
     /** Donnée fraîche et aucun passage annoncé (nuit, fin de service) : « Aucun passage prévu ». */
-    data class NoDeparture(val favorite: WidgetFavorite, val lastUpdate: LocalTime) : WidgetState
+    data class NoDeparture(
+        val favorite: WidgetFavorite,
+        val lastUpdate: LocalTime,
+        /** Âge de la donnée : à 5 min l'état devient [OutOfDate] (voir [nextTimeTransition]). */
+        val age: DataAge,
+    ) : WidgetState
 
     /** Plus aucun passage à montrer sur une donnée de plus de 5 min : périmée, pas fin de service. */
     data class OutOfDate(val favorite: WidgetFavorite, val lastUpdate: LocalTime) : WidgetState
@@ -110,7 +116,7 @@ class WidgetStateBuilder(
             val lastUpdate = stop.fetchedAt.atZone(zone).toLocalTime().withSecond(0).withNano(0)
             when {
                 shown.departures.isNotEmpty() -> WidgetState.Data(widgetFavorite, shown.departures, age.toMode(), age, lastUpdate)
-                shown.emptyReason == EmptyReason.NoDeparture -> WidgetState.NoDeparture(widgetFavorite, lastUpdate)
+                shown.emptyReason == EmptyReason.NoDeparture -> WidgetState.NoDeparture(widgetFavorite, lastUpdate, age)
                 else -> WidgetState.OutOfDate(widgetFavorite, lastUpdate)
             }
         }
@@ -139,15 +145,24 @@ class WidgetStateBuilder(
 }
 
 /**
- * Délai avant le prochain changement d'affichage dû au seul passage du temps (bascule minutes vers heures à 5 min, grisage
- * à 15 min), pour programmer un redessin depuis le cache ; `null` si aucun n'est à prévoir.
+ * Délai avant le prochain changement d'affichage dû au seul passage du temps, pour programmer un redessin depuis le cache ;
+ * `null` si aucun n'est à prévoir :
+ * - [WidgetState.Data] : bascule minutes vers heures à 5 min, grisage au-delà de 15 min, et heure de chaque passage affiché
+ *   (il disparaît, le suivant prend sa place, ou l'état devient [WidgetState.OutOfDate]) ;
+ * - [WidgetState.NoDeparture] : à 5 min, « Aucun passage prévu » devient « Données trop anciennes » ([WidgetState.OutOfDate]).
  */
-fun nextTimeTransition(states: List<WidgetState>): Duration? =
-    states.filterIsInstance<WidgetState.Data>().mapNotNull { state ->
-        when (state.mode) {
-            WidgetTimeMode.Minutes -> DataAge.FRESH_LIMIT - state.age.age
-            // Grisé seulement au-delà de 15 min (strictement) : une seconde de marge.
-            WidgetTimeMode.Hours -> DataAge.OUTDATED_LIMIT - state.age.age + Duration.ofSeconds(1)
-            WidgetTimeMode.Dimmed -> null
+fun nextTimeTransition(states: List<WidgetState>, now: Instant): Duration? =
+    states.flatMap { state ->
+        when (state) {
+            is WidgetState.Data -> listOf(
+                when (state.mode) {
+                    WidgetTimeMode.Minutes -> DataAge.FRESH_LIMIT - state.age.age
+                    // Grisé seulement au-delà de 15 min (strictement) : une seconde de marge.
+                    WidgetTimeMode.Hours -> DataAge.OUTDATED_LIMIT - state.age.age + Duration.ofSeconds(1)
+                    WidgetTimeMode.Dimmed -> null
+                },
+            ) + state.nextDepartures.map { Duration.between(now, it.at) }
+            is WidgetState.NoDeparture -> listOf(DataAge.FRESH_LIMIT - state.age.age)
+            is WidgetState.OutOfDate, is WidgetState.NotLoaded, WidgetState.Empty -> emptyList()
         }
-    }.filter { !it.isNegative && !it.isZero }.minOrNull()
+    }.filterNotNull().filter { !it.isNegative && !it.isZero }.minOrNull()

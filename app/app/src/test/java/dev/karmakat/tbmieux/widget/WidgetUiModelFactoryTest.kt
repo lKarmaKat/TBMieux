@@ -2,6 +2,7 @@ package dev.karmakat.tbmieux.widget
 
 import android.content.Context
 import androidx.test.core.app.ApplicationProvider
+import dev.karmakat.tbmieux.domain.DataAge
 import dev.karmakat.tbmieux.domain.AlertLevel
 import dev.karmakat.tbmieux.domain.WidgetState
 import dev.karmakat.tbmieux.widget.WidgetTestData.data
@@ -86,7 +87,7 @@ class WidgetUiModelFactoryTest {
 
     @Test
     fun `aucun passage prevu sur donnee fraiche`() {
-        val m = model(WidgetState.NoDeparture(favorite(), LocalTime.of(12, 59)))
+        val m = model(WidgetState.NoDeparture(favorite(), LocalTime.of(12, 59), DataAge.of(WidgetTestData.now.minusSeconds(60), WidgetTestData.now)))
         assertEquals("Aucun passage prévu", m.primaryText)
         assertFalse(m.isDeparture)
         assertEquals(WidgetTarget.Favorite(42), m.target)

@@ -33,6 +33,6 @@ class WidgetStateLoader(
     suspend fun nextRedrawDelay(): Duration? {
         val ids = deps.widgetConfig.configuredWidgetIds()
         if (ids.isEmpty()) return null
-        return nextTimeTransition(loadAll(ids).values.flatten())
+        return nextTimeTransition(loadAll(ids).values.flatten(), deps.clock.instant())
     }
 }

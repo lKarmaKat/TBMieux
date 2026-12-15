@@ -10,6 +10,7 @@ import androidx.glance.appwidget.testing.unit.runGlanceAppWidgetUnitTest
 import androidx.glance.testing.unit.hasContentDescription
 import androidx.glance.testing.unit.hasText
 import androidx.test.core.app.ApplicationProvider
+import dev.karmakat.tbmieux.domain.DataAge
 import dev.karmakat.tbmieux.domain.AlertLevel
 import dev.karmakat.tbmieux.domain.WidgetState
 import dev.karmakat.tbmieux.widget.WidgetTestData.data
@@ -95,7 +96,7 @@ class CompactWidgetContentTest {
     @Test
     fun `etats sans passage - le corps ouvre aussi le favori`() {
         listOf(
-            WidgetState.NoDeparture(favorite(), LocalTime.of(12, 59)),
+            WidgetState.NoDeparture(favorite(), LocalTime.of(12, 59), DataAge.of(WidgetTestData.now.minusSeconds(60), WidgetTestData.now)),
             WidgetState.OutOfDate(favorite(), LocalTime.of(12, 30)),
             WidgetState.NotLoaded(favorite()),
         ).forEach { state ->

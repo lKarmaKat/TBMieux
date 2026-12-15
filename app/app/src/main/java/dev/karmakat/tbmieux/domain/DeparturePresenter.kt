@@ -88,6 +88,8 @@ data class DepartureDisplay(
     val label: TimeLabel,
     /** Heure de passage (prévue, sinon théorique) en heure de Paris : toujours renseignée. */
     val clockTime: LocalTime,
+    /** Instant exact du passage (prévu, sinon théorique) : sert à programmer le redessin à l'heure où il disparaît. */
+    val at: Instant,
     /** Minutes restantes (arrondi inférieur) au moment du calcul ; toujours ≥ 0. */
     val minutesAway: Int,
     /** Faux si seul l'horaire théorique est connu : ne jamais le présenter comme du temps réel. */
@@ -181,6 +183,7 @@ class DeparturePresenter(private val zone: ZoneId = ParisZone) {
             directionName = departure.directionName,
             label = label,
             clockTime = clock,
+            at = target,
             minutesAway = minutesAway,
             realTime = realTime,
             deviationMinutes = deviation,

@@ -258,14 +258,57 @@ class WidgetStateBuilderTest {
 
     // --- Redessin au passage du temps ----------------------------------------------------------------------------------
 
+    private fun transition(ageSeconds: Long, vararg departures: Departure): Duration? =
+        nextTimeTransition(listOf(build(listOf(stop(ageSeconds = ageSeconds, departures = departures)))), t0)
+
     @Test
-    fun `prochaine bascule - 5 min puis 15 min apres la donnee, aucune une fois grise`() {
-        fun transition(ageSeconds: Long) = nextTimeTransition(listOf(build(listOf(stop(ageSeconds = ageSeconds, departures = arrayOf(departure(30)))))))
-        assertEquals(Duration.ofSeconds(270), transition(30))
-        assertEquals(Duration.ofSeconds(1), transition(299))
-        assertEquals(Duration.ofSeconds(601), transition(300)) // 10 min avant le grisage, + 1 s
-        assertEquals(Duration.ofSeconds(1), transition(900))
-        assertNull(transition(901))
-        assertNull(nextTimeTransition(listOf(WidgetState.Empty, WidgetState.NotLoaded(WidgetFavorite(1, "1", "A", "B", AlertLevel.None)))))
+    fun `prochaine bascule - 5 min puis 15 min apres la donnee, puis l'heure du passage une fois grise`() {
+        val far = departure(120)
+        assertEquals(Duration.ofSeconds(270), transition(30, far))
+        assertEquals(Duration.ofSeconds(1), transition(299, far))
+        assertEquals(Duration.ofSeconds(601), transition(300, far)) // 10 min avant le grisage, + 1 s
+        assertEquals(Duration.ofSeconds(1), transition(900, far))
+        // Grise : plus de bascule d'age, seule reste l'heure du passage affiche (120 min plus tard).
+        assertEquals(Duration.ofMinutes(120), transition(901, far))
+        assertNull(nextTimeTransition(listOf(WidgetState.Empty, WidgetState.NotLoaded(WidgetFavorite(1, "1", "A", "B", AlertLevel.None))), t0))
+    }
+
+    @Test
+    fun `donnee fraiche sans passage - bascule en donnees trop anciennes a 5 min`() {
+        val noDeparture = build(listOf(stop(ageSeconds = 60)))
+        assertTrue(noDeparture is WidgetState.NoDeparture)
+        assertEquals(Duration.ofSeconds(240), nextTimeTransition(listOf(noDeparture), t0))
+        // Une fois bascule (5 min), l'etat est « perime » et plus aucun redessin n'est a prevoir.
+        val outOfDate = build(listOf(stop(ageSeconds = 300)))
+        assertTrue(outOfDate is WidgetState.OutOfDate)
+        assertNull(nextTimeTransition(listOf(outOfDate), t0))
+    }
+
+    @Test
+    fun `modes heures et grise - redessin a l'heure du prochain passage affiche`() {
+        val soon = departure(3)
+        // Heures (age 6 min) : le passage dans 3 min (avant le grisage dans 9 min) fixe la prochaine echeance.
+        assertEquals(Duration.ofMinutes(3), transition(360, departure(8), soon))
+        // Grise (age 20 min) : seule l'heure du passage compte.
+        assertEquals(Duration.ofMinutes(3), transition(1200, soon, departure(10)))
+        // Passage plus lointain que le grisage : le grisage passe d'abord.
+        assertEquals(Duration.ofSeconds(541), transition(360, departure(30)))
+    }
+
+    @Test
+    fun `passage a la seconde pres - delai exact, pas d'avance`() {
+        val exact = Departure("L1", "0", null, "J", expectedAt = t0.plusSeconds(100), aimedAt = t0.plusSeconds(100))
+        assertEquals(Duration.ofSeconds(100), transition(600, exact))
+        // Un passage deja echu n'est plus affiche : il ne declenche rien.
+        assertNull(transition(1200, departure(0)))
+    }
+
+    @Test
+    fun `plusieurs etats - la plus proche echeance l'emporte`() {
+        val states = listOf(
+            build(listOf(stop(ageSeconds = 60))),
+            build(listOf(stop(ageSeconds = 30, departures = arrayOf(departure(1))))),
+        )
+        assertEquals(Duration.ofSeconds(60), nextTimeTransition(states, t0))
     }
 }
