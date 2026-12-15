@@ -4,6 +4,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import dev.karmakat.tbmieux.domain.Favorite
 import dev.karmakat.tbmieux.domain.FavoriteRepository
+import dev.karmakat.tbmieux.domain.MAX_WIDGET_FAVORITES
 import dev.karmakat.tbmieux.domain.WidgetConfigRepository
 import java.util.concurrent.CancellationException
 import kotlinx.coroutines.channels.Channel
@@ -14,6 +15,7 @@ import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.launch
 
@@ -21,14 +23,23 @@ data class WidgetConfigUiState(
     /** Faux dès que la liste des favoris a été lue une première fois. */
     val loading: Boolean = true,
     val favorites: List<Favorite> = emptyList(),
-    /** Favori choisi (S5 : un seul ; le modèle de données accepte déjà plusieurs favoris par widget, S6). */
-    val selectedId: Long? = null,
+    /** Favoris choisis, dans l'ordre d'affichage du widget (ceux qui existent encore). */
+    val selectedIds: List<Long> = emptyList(),
     val saving: Boolean = false,
     /** L'enregistrement a échoué : le widget n'est pas modifié, l'utilisateur peut réessayer. */
     val error: Boolean = false,
+    /** Un choix au-delà de [MAX_WIDGET_FAVORITES] vient d'être refusé : message explicatif affiché. */
+    val limitReached: Boolean = false,
 ) {
     val noFavorites: Boolean get() = !loading && favorites.isEmpty()
-    val canConfirm: Boolean get() = selectedId != null && !saving && favorites.any { it.id == selectedId }
+
+    /** Favoris cochés, dans l'ordre du widget. */
+    val selected: List<Favorite> get() = selectedIds.mapNotNull { id -> favorites.firstOrNull { it.id == id } }
+
+    /** Favoris non cochés, dans l'ordre de la liste des favoris. */
+    val others: List<Favorite> get() = favorites.filter { it.id !in selectedIds }
+
+    val canConfirm: Boolean get() = selectedIds.isNotEmpty() && !saving
 }
 
 sealed interface WidgetConfigEvent {
@@ -37,19 +48,26 @@ sealed interface WidgetConfigEvent {
 }
 
 /**
- * Configuration d'un widget (pose ou reconfiguration). Un seul favori en S5.
- * @param preselectedFavoriteId favori d'où vient l'action « Ajouter un widget » (S6), sinon `null`.
+ * Configuration d'un widget (pose ou reconfiguration) : plusieurs favoris (au plus [MAX_WIDGET_FAVORITES]), ordre modifiable.
+ * @param preselection favori d'où vient l'action « Ajouter un widget » ; interrogé seulement pour un widget sans configuration
+ *   (pose), jamais pour une reconfiguration (le choix actuel prime).
  * @param afterSave appelé après l'enregistrement (redessin du widget, planification) ; son échec n'annule pas la configuration.
  */
 class WidgetConfigViewModel(
     private val appWidgetId: Int,
     private val favorites: FavoriteRepository,
     private val widgetConfig: WidgetConfigRepository,
-    private val preselectedFavoriteId: Long? = null,
+    private val preselection: suspend () -> Long? = { null },
     private val afterSave: suspend () -> Unit = {},
 ) : ViewModel() {
 
-    private data class Local(val selectedId: Long? = null, val saving: Boolean = false, val error: Boolean = false, val initialised: Boolean = false)
+    private data class Local(
+        val selection: List<Long> = emptyList(),
+        val saving: Boolean = false,
+        val error: Boolean = false,
+        val limitReached: Boolean = false,
+        val initialised: Boolean = false,
+    )
 
     private val local = MutableStateFlow(Local())
     private val _events = Channel<WidgetConfigEvent>(Channel.BUFFERED)
@@ -57,44 +75,76 @@ class WidgetConfigViewModel(
 
     init {
         viewModelScope.launch {
-            // Reconfiguration : le favori actuel du widget ; sinon la présélection éventuelle ; sinon aucun choix.
+            // Reconfiguration : les favoris actuels du widget ; sinon la présélection éventuelle ; sinon aucun choix.
             val current = try {
-                widgetConfig.favoriteIds(appWidgetId).firstOrNull()
+                widgetConfig.favoriteIds(appWidgetId).take(MAX_WIDGET_FAVORITES)
             } catch (e: CancellationException) {
                 throw e
             } catch (_: Exception) {
-                null
+                emptyList()
             }
-            local.value = local.value.copy(selectedId = local.value.selectedId ?: current ?: preselectedFavoriteId, initialised = true)
+            val initial = current.ifEmpty {
+                try {
+                    listOfNotNull(preselection())
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (_: Exception) {
+                    emptyList()
+                }
+            }
+            local.update { it.copy(selection = it.selection.ifEmpty { initial }, initialised = true) }
         }
     }
 
     val uiState: StateFlow<WidgetConfigUiState> = combine(favorites.favorites, local) { list, state ->
+        val existing = list.map { it.id }.toSet()
         WidgetConfigUiState(
             loading = !state.initialised,
             favorites = list,
             // Un favori supprimé pendant la configuration ne reste pas sélectionné.
-            selectedId = state.selectedId?.takeIf { id -> list.any { it.id == id } },
+            selectedIds = state.selection.filter { it in existing },
             saving = state.saving,
             error = state.error,
+            limitReached = state.limitReached,
         )
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), WidgetConfigUiState())
 
-    fun select(favoriteId: Long) {
-        local.value = local.value.copy(selectedId = favoriteId, error = false)
+    /** Coche ou décoche un favori : coché, il s'ajoute à la fin de l'ordre ; au-delà de la limite, refus avec message. */
+    fun toggle(favoriteId: Long) {
+        local.update { state ->
+            when {
+                favoriteId in state.selection ->
+                    state.copy(selection = state.selection - favoriteId, error = false, limitReached = false)
+                state.selection.size >= MAX_WIDGET_FAVORITES -> state.copy(limitReached = true)
+                else -> state.copy(selection = state.selection + favoriteId, error = false, limitReached = false)
+            }
+        }
+    }
+
+    /** Monte (`delta` = -1) ou descend (+1) un favori coché dans l'ordre d'affichage ; sans effet aux extrémités. */
+    fun move(favoriteId: Long, delta: Int) {
+        local.update { state ->
+            val from = state.selection.indexOf(favoriteId)
+            val to = from + delta
+            if (from < 0 || to !in state.selection.indices) {
+                state
+            } else {
+                val moved = state.selection.toMutableList().apply { add(to, removeAt(from)) }
+                state.copy(selection = moved, error = false)
+            }
+        }
     }
 
     fun confirm() {
         val state = uiState.value
-        val selected = state.selectedId ?: return
-        if (state.saving) return
-        local.value = local.value.copy(saving = true, error = false)
+        if (state.selectedIds.isEmpty() || state.saving) return
+        local.update { it.copy(saving = true, error = false) }
         viewModelScope.launch {
             try {
-                val saved = widgetConfig.setFavorites(appWidgetId, listOf(selected))
+                val saved = widgetConfig.setFavorites(appWidgetId, state.selectedIds)
                 if (saved.isEmpty()) {
-                    // Le favori a disparu entre le choix et l'enregistrement.
-                    local.value = local.value.copy(saving = false, error = true)
+                    // Tous les favoris ont disparu entre le choix et l'enregistrement.
+                    local.update { it.copy(saving = false, error = true) }
                     return@launch
                 }
                 try {
@@ -105,11 +155,11 @@ class WidgetConfigViewModel(
                     // Le redessin/la planification est rattrapé par onUpdate et la périodique : la configuration, elle, est enregistrée.
                 }
                 _events.send(WidgetConfigEvent.Saved)
-                local.value = local.value.copy(saving = false)
+                local.update { it.copy(saving = false) }
             } catch (e: CancellationException) {
                 throw e
             } catch (_: Exception) {
-                local.value = local.value.copy(saving = false, error = true)
+                local.update { it.copy(saving = false, error = true) }
             }
         }
     }

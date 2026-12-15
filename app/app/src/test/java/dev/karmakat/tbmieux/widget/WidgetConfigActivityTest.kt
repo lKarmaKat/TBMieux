@@ -5,8 +5,15 @@ import android.appwidget.AppWidgetManager
 import android.content.Context
 import android.content.Intent
 import androidx.compose.ui.test.assertIsNotEnabled
-import androidx.compose.ui.test.assertIsNotSelected
-import androidx.compose.ui.test.assertIsSelected
+import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.test.assertIsEnabled
+import androidx.compose.ui.test.assertIsOff
+import androidx.compose.ui.test.assertIsOn
+import androidx.compose.ui.test.SemanticsNodeInteraction
+import androidx.compose.ui.test.hasScrollAction
+import androidx.compose.ui.test.performScrollToNode
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.junit4.createEmptyComposeRule
 import androidx.compose.ui.test.onNodeWithText
@@ -88,19 +95,21 @@ class WidgetConfigActivityTest {
     }
 
     @Test
-    fun `valider un favori - enregistre pour ce widget, RESULT_OK avec l'identifiant, widget redessine`() {
+    fun `valider deux favoris - enregistre pour ce widget dans l'ordre de cochage, RESULT_OK avec l'identifiant, widget redessine`() {
         addFavorite("S1")
         addFavorite("S2")
         val scenario = launch(7)
         compose.waitForIdle()
-        compose.onNode(row("S2")).performClick()
+        node("S2").performClick()
+        compose.waitForIdle()
+        node("S1").performClick()
         compose.waitForIdle()
         compose.onNodeWithText("Valider").performClick()
         awaitFinished(scenario)
 
         assertEquals(Activity.RESULT_OK, scenario.result.resultCode)
         assertEquals(7, scenario.result.resultData.getIntExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, -1))
-        assertEquals(mapOf(7 to listOf(2L)), deps.widgetConfig.current)
+        assertEquals(mapOf(7 to listOf(2L, 1L)), deps.widgetConfig.current)
         assertTrue("widget redessiné", deps.widgetUpdater.count >= 1)
         val infos = WorkManager.getInstance(context).getWorkInfosForUniqueWork(WidgetScheduler.PERIODIC_NAME).get()
         assertEquals("périodique planifiée", 1, infos.count { !it.state.isFinished })
@@ -155,7 +164,7 @@ class WidgetConfigActivityTest {
         // L'utilisateur ajoute un favori dans E2 (dépôt partagé), puis revient.
         addFavorite("S1")
         compose.waitForIdle()
-        compose.onNode(row("S1")).assertExistsCompat()
+        node("S1").assertExistsCompat()
         compose.onNodeWithText("Valider").assertExistsCompat()
         scenario.close()
     }
@@ -178,26 +187,101 @@ class WidgetConfigActivityTest {
     }
 
     @Test
-    fun `reconfiguration - le favori actuel est coche et peut etre change`() {
+    fun `reconfiguration - les favoris actuels sont coches dans leur ordre et peuvent etre changes`() {
         addFavorite("S1")
         addFavorite("S2")
-        deps.widgetConfig.put(7, listOf(1))
+        addFavorite("S3")
+        deps.widgetConfig.put(7, listOf(2, 1))
         val scenario = launch(7)
         compose.waitForIdle()
-        compose.onNode(row("S1")).assertIsSelected()
-        compose.onNode(row("S2")).assertIsNotSelected()
-        // Pas de suffixe « sélectionné » dans la description : l'état est annoncé par `selectable`, une seule fois.
-        compose.onNode(hasContentDescription("sélectionné", substring = true)).assertDoesNotExist()
-        compose.onNode(row("S2")).performClick()
+        node("S1").assertIsOn()
+        node("S2").assertIsOn()
+        node("S3").assertIsOff()
+        // Position annoncée avec la ligne, sans suffixe « coché » : l'état est annoncé par `toggleable`, une seule fois.
+        compose.onNode(hasContentDescription("position 1 sur 2", substring = true)).assertExists()
+        compose.onNode(hasContentDescription("coché", substring = true)).assertDoesNotExist()
+        node("S1").performClick() // décoche S1
+        compose.waitForIdle()
+        node("S3").performClick() // coche S3 : à la fin
         compose.waitForIdle()
         compose.onNodeWithText("Valider").performClick()
         awaitFinished(scenario)
-        assertEquals(mapOf(7 to listOf(2L)), deps.widgetConfig.current)
+        assertEquals(mapOf(7 to listOf(2L, 3L)), deps.widgetConfig.current)
         assertEquals(Activity.RESULT_OK, scenario.result.resultCode)
     }
 
+    @Test
+    fun `boutons Monter et Descendre - l'ordre enregistre suit`() {
+        addFavorite("S1")
+        addFavorite("S2")
+        deps.widgetConfig.put(7, listOf(1, 2))
+        val scenario = launch(7)
+        compose.waitForIdle()
+        compose.onNode(hasContentDescription("Monter : Ligne 1, Arrêt S2", substring = true)).performClick()
+        compose.waitForIdle()
+        compose.onNodeWithText("Valider").performClick()
+        awaitFinished(scenario)
+        assertEquals(mapOf(7 to listOf(2L, 1L)), deps.widgetConfig.current)
+    }
+
+    @Test
+    fun `les extremites n'ont pas d'action de deplacement`() {
+        addFavorite("S1")
+        addFavorite("S2")
+        deps.widgetConfig.put(7, listOf(1, 2))
+        val scenario = launch(7)
+        compose.waitForIdle()
+        compose.onNode(hasContentDescription("Monter : Ligne 1, Arrêt S1", substring = true)).assertIsNotEnabled()
+        compose.onNode(hasContentDescription("Descendre : Ligne 1, Arrêt S2", substring = true)).assertIsNotEnabled()
+        compose.onNode(hasContentDescription("Descendre : Ligne 1, Arrêt S1", substring = true)).assertIsEnabled()
+        scenario.close()
+    }
+
+    @Test
+    fun `au-dela de six favoris - le choix est refuse avec un message explicatif`() {
+        (1..7).forEach { addFavorite("S$it") }
+        val scenario = launch(7)
+        compose.waitForIdle()
+        (1..6).forEach { node("S$it").performClick(); compose.waitForIdle() }
+        compose.onNodeWithText("Un widget affiche au plus 6 favoris", substring = true).assertDoesNotExist()
+        node("S7").performClick()
+        compose.waitForIdle()
+        compose.onNodeWithText("Un widget affiche au plus 6 favoris", substring = true).assertExists()
+        node("S7").assertIsOff()
+        scenario.close()
+    }
+
+    @Test
+    fun `pose depuis Ajouter un widget - le favori d'origine est preselectionne, une seule fois`() {
+        addFavorite("S1")
+        addFavorite("S2")
+        deps.pendingWidgetPin.set(2, deps.clock.instant())
+        val first = launch(7)
+        compose.waitForIdle()
+        node("S2").assertIsOn()
+        node("S1").assertIsOff()
+        compose.onNodeWithText("Valider").performClick()
+        awaitFinished(first)
+        first.close()
+        assertEquals(mapOf(7 to listOf(2L)), deps.widgetConfig.current)
+        // Le second widget posé ensuite n'hérite pas de la présélection.
+        deps.live = setOf(7, 8)
+        val second = launch(8)
+        compose.waitForIdle()
+        node("S2").assertIsOff()
+        second.close()
+    }
+
     /** Ligne de favori : une seule cible TalkBack (`clearAndSetSemantics`), repérée par sa description. */
-    private fun row(stop: String) = hasContentDescription("Arrêt $stop", substring = true)
+    /** La liste est paresseuse : on la fait défiler jusqu'à la ligne avant de la manipuler. */
+    private fun node(stop: String): SemanticsNodeInteraction {
+        compose.onNode(hasScrollAction()).performScrollToNode(row(stop))
+        return compose.onNode(row(stop))
+    }
+
+    private fun row(stop: String) = SemanticsMatcher("ligne de favori $stop") { node ->
+        node.config.getOrNull(SemanticsProperties.ContentDescription)?.any { it.startsWith("Ligne") && it.contains("Arrêt $stop") } == true
+    }
 
     private fun awaitFinished(scenario: ActivityScenario<*>) {
         dev.karmakat.tbmieux.testutil.awaitUntil("configuration enregistrée et activité terminée") {

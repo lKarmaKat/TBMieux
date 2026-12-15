@@ -2,6 +2,7 @@ package dev.karmakat.tbmieux.widget
 
 import app.cash.turbine.ReceiveTurbine
 import app.cash.turbine.test
+import dev.karmakat.tbmieux.domain.MAX_WIDGET_FAVORITES
 import dev.karmakat.tbmieux.domain.NewFavorite
 import dev.karmakat.tbmieux.testutil.FakeFavoriteRepository
 import dev.karmakat.tbmieux.testutil.FakeWidgetConfigRepository
@@ -37,8 +38,14 @@ class WidgetConfigViewModelTest {
         Unit
     }
 
+    private var preselectionCalls = 0
+
     private fun viewModel(appWidgetId: Int = 7, preselected: Long? = null) = WidgetConfigViewModel(
-        appWidgetId, favorites, config, preselected,
+        appWidgetId, favorites, config,
+        preselection = {
+            preselectionCalls++
+            preselected
+        },
         afterSave = {
             afterSaveCalls++
             afterSaveError?.let { throw it }
@@ -51,11 +58,16 @@ class WidgetConfigViewModelTest {
         return state
     }
 
-    /** Choisit [id] et attend que l'état le reflète (la sélection passe par un flux combiné). */
-    private suspend fun ReceiveTurbine<WidgetConfigUiState>.choose(vm: WidgetConfigViewModel, id: Long) {
-        vm.select(id)
+    /** Coche [id] (ou le décoche) et attend que l'état reflète le nouvel ordre. */
+    private suspend fun ReceiveTurbine<WidgetConfigUiState>.toggle(vm: WidgetConfigViewModel, id: Long) {
+        val before = vm.uiState.value.selectedIds
+        vm.toggle(id)
         var state = awaitItem()
-        while (state.selectedId != id) state = awaitItem()
+        while (state.selectedIds == before) state = awaitItem()
+    }
+
+    private suspend fun ReceiveTurbine<WidgetConfigUiState>.choose(vm: WidgetConfigViewModel, vararg ids: Long) {
+        ids.forEach { toggle(vm, it) }
     }
 
     @Test
@@ -65,47 +77,107 @@ class WidgetConfigViewModelTest {
             var state = awaitItem()
             while (state.loading) state = awaitItem()
             assertEquals(listOf(1L, 2L), state.favorites.map { it.id })
-            assertNull(state.selectedId)
+            assertTrue(state.selectedIds.isEmpty())
             assertFalse(state.canConfirm)
             cancelAndIgnoreRemainingEvents()
         }
     }
 
     @Test
-    fun `valider enregistre le favori choisi pour CE widget, redessine et signale la fin`() = runTest {
+    fun `valider enregistre les favoris coches dans l'ordre de cochage pour CE widget, redessine et signale la fin`() = runTest {
         val vm = viewModel(appWidgetId = 7)
         vm.uiState.test {
             awaitLoaded()
-            choose(vm, 2)
+            choose(vm, 2, 1)
             vm.confirm()
             advanceUntilIdle()
             cancelAndIgnoreRemainingEvents()
         }
-        assertEquals(mapOf(7 to listOf(2L)), config.current)
+        assertEquals(mapOf(7 to listOf(2L, 1L)), config.current)
         assertEquals(1, afterSaveCalls)
         assertEquals(WidgetConfigEvent.Saved, vm.events.first())
+    }
+
+    @Test
+    fun `monter et descendre changent l'ordre enregistre, sans effet aux extremites`() = runTest {
+        favorites.add(newFavorite("S3")) // id 3
+        val vm = viewModel()
+        vm.uiState.test {
+            awaitLoaded()
+            choose(vm, 1, 2, 3)
+            vm.move(1, -1) // déjà premier : sans effet
+            vm.move(3, 1) // déjà dernier : sans effet
+            advanceUntilIdle()
+            assertEquals(listOf(1L, 2L, 3L), vm.uiState.value.selectedIds)
+            vm.move(3, -1)
+            advanceUntilIdle()
+            assertEquals(listOf(1L, 3L, 2L), vm.uiState.value.selectedIds)
+            vm.move(1, 1)
+            advanceUntilIdle()
+            assertEquals(listOf(3L, 1L, 2L), vm.uiState.value.selectedIds)
+            vm.confirm()
+            advanceUntilIdle()
+            cancelAndIgnoreRemainingEvents()
+        }
+        assertEquals(mapOf(7 to listOf(3L, 1L, 2L)), config.current)
+    }
+
+    @Test
+    fun `decocher retire le favori, recocher le remet a la fin`() = runTest {
+        val vm = viewModel()
+        vm.uiState.test {
+            awaitLoaded()
+            choose(vm, 1, 2)
+            toggle(vm, 1)
+            assertEquals(listOf(2L), vm.uiState.value.selectedIds)
+            toggle(vm, 1)
+            assertEquals(listOf(2L, 1L), vm.uiState.value.selectedIds)
+            cancelAndIgnoreRemainingEvents()
+        }
+    }
+
+    @Test
+    fun `limite - le septieme favori est refuse avec un message, decocher un favori leve le message`() = runTest {
+        repeat(MAX_WIDGET_FAVORITES) { favorites.add(newFavorite("X$it")) } // ids 3..8 : 8 favoris au total
+        val vm = viewModel()
+        vm.uiState.test {
+            awaitLoaded()
+            choose(vm, 1, 2, 3, 4, 5, 6)
+            vm.toggle(7)
+            advanceUntilIdle()
+            val refused = vm.uiState.value
+            assertEquals(listOf(1L, 2L, 3L, 4L, 5L, 6L), refused.selectedIds)
+            assertTrue(refused.limitReached)
+            vm.toggle(6)
+            advanceUntilIdle()
+            val released = vm.uiState.value
+            assertFalse(released.limitReached)
+            assertEquals(listOf(1L, 2L, 3L, 4L, 5L), released.selectedIds)
+            cancelAndIgnoreRemainingEvents()
+        }
     }
 
     @Test
     fun `deux widgets restent independants`() = runTest {
         val a = viewModel(appWidgetId = 1)
         val b = viewModel(appWidgetId = 2)
-        a.uiState.test { awaitLoaded(); choose(a, 1); a.confirm(); advanceUntilIdle(); cancelAndIgnoreRemainingEvents() }
+        a.uiState.test { awaitLoaded(); choose(a, 1, 2); a.confirm(); advanceUntilIdle(); cancelAndIgnoreRemainingEvents() }
         b.uiState.test { awaitLoaded(); choose(b, 2); b.confirm(); advanceUntilIdle(); cancelAndIgnoreRemainingEvents() }
-        assertEquals(mapOf(1 to listOf(1L), 2 to listOf(2L)), config.current)
+        assertEquals(mapOf(1 to listOf(1L, 2L), 2 to listOf(2L)), config.current)
     }
 
     @Test
-    fun `reconfiguration - le favori actuel du widget est preselectionne`() = runTest {
-        config.put(7, listOf(2))
-        val vm = viewModel(appWidgetId = 7)
+    fun `reconfiguration - les favoris actuels du widget sont coches dans leur ordre, la preselection est ignoree`() = runTest {
+        config.put(7, listOf(2, 1))
+        val vm = viewModel(appWidgetId = 7, preselected = 1)
         vm.uiState.test {
             var state = awaitItem()
             while (state.loading) state = awaitItem()
-            assertEquals(2L, state.selectedId)
+            assertEquals(listOf(2L, 1L), state.selectedIds)
             assertTrue(state.canConfirm)
             cancelAndIgnoreRemainingEvents()
         }
+        assertEquals(0, preselectionCalls)
     }
 
     @Test
@@ -114,9 +186,10 @@ class WidgetConfigViewModelTest {
         vm.uiState.test {
             var state = awaitItem()
             while (state.loading) state = awaitItem()
-            assertEquals(1L, state.selectedId)
+            assertEquals(listOf(1L), state.selectedIds)
             cancelAndIgnoreRemainingEvents()
         }
+        assertEquals(1, preselectionCalls)
     }
 
     @Test
@@ -170,12 +243,12 @@ class WidgetConfigViewModelTest {
         val vm = viewModel()
         vm.uiState.test {
             awaitLoaded()
-            choose(vm, 1)
+            choose(vm, 1, 2)
             favorites.remove(1)
             advanceUntilIdle()
-            val state = expectMostRecentItem()
-            assertNull(state.selectedId)
-            assertFalse(state.canConfirm)
+            val state = vm.uiState.value
+            assertEquals(listOf(2L), state.selectedIds)
+            assertTrue(state.canConfirm)
             cancelAndIgnoreRemainingEvents()
         }
     }
@@ -189,7 +262,7 @@ class WidgetConfigViewModelTest {
             choose(vm, 1)
             vm.confirm()
             advanceUntilIdle()
-            val state = expectMostRecentItem()
+            val state = vm.uiState.value
             assertTrue(state.error)
             assertFalse(state.saving)
             cancelAndIgnoreRemainingEvents()
@@ -199,14 +272,14 @@ class WidgetConfigViewModelTest {
     }
 
     @Test
-    fun `favori disparu entre le choix et l'enregistrement - erreur`() = runTest {
+    fun `favori disparu entre le choix et l'enregistrement - validation sans objet`() = runTest {
         val vm = viewModel()
         vm.uiState.test {
             awaitLoaded()
             choose(vm, 1)
             favorites.remove(1)
             advanceUntilIdle()
-            vm.confirm() // plus sélectionné : sans effet
+            vm.confirm() // plus rien de sélectionné : sans effet
             advanceUntilIdle()
             cancelAndIgnoreRemainingEvents()
         }
@@ -225,13 +298,13 @@ class WidgetConfigViewModelTest {
     @Test
     fun `le depot refuse un favori disparu entre le choix et l'ecriture - erreur, aucun redessin`() = runTest {
         val racing = FakeWidgetConfigRepository { emptySet() } // plus aucun favori côté base au moment d'écrire
-        val vm = WidgetConfigViewModel(7, favorites, racing, null, afterSave = { afterSaveCalls++ })
+        val vm = WidgetConfigViewModel(7, favorites, racing, afterSave = { afterSaveCalls++ })
         vm.uiState.test {
             awaitLoaded()
             choose(vm, 1)
             vm.confirm()
             advanceUntilIdle()
-            assertTrue(expectMostRecentItem().error)
+            assertTrue(vm.uiState.value.error)
             cancelAndIgnoreRemainingEvents()
         }
         assertEquals(0, afterSaveCalls)

@@ -55,6 +55,9 @@ interface WidgetDependencies {
     val widgetUpdater: WidgetUpdater
     val widgetScheduler: WidgetWorkScheduler
     val widgetRefresher: WidgetRefresher
+
+    /** Favori d'où vient une demande « Ajouter un widget », consommé par la configuration du nouveau widget. */
+    val pendingWidgetPin: PendingWidgetPin
 }
 
 /** À implémenter par la classe `Application`. */

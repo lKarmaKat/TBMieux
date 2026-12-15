@@ -17,13 +17,24 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.selection.toggleable
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.KeyboardArrowDown
+import androidx.compose.material.icons.filled.KeyboardArrowUp
+import androidx.compose.material3.Checkbox
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.liveRegion
+import dev.karmakat.tbmieux.domain.MAX_WIDGET_FAVORITES
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
@@ -67,14 +78,15 @@ class WidgetConfigActivity : ComponentActivity() {
 
     private val viewModel: WidgetConfigViewModel by viewModels {
         val deps = widgetDependencies()
-        val preselected = intent?.getLongExtra(WidgetIntents.EXTRA_FAVORITE_ID, NO_FAVORITE)?.takeIf { it != NO_FAVORITE && it > 0 }
+        val fromIntent = intent?.getLongExtra(WidgetIntents.EXTRA_FAVORITE_ID, NO_FAVORITE)?.takeIf { it != NO_FAVORITE && it > 0 }
         viewModelFactory {
             initializer {
                 WidgetConfigViewModel(
                     appWidgetId = appWidgetId,
                     favorites = deps.favoriteRepository,
                     widgetConfig = deps.widgetConfig,
-                    preselectedFavoriteId = preselected,
+                    // Pose depuis « Ajouter un widget » (E3) : le favori d'origine, une seule fois.
+                    preselection = { fromIntent ?: deps.pendingWidgetPin.consume(deps.clock.instant()) },
                     afterSave = {
                         deps.widgetRefresher.redraw()
                         deps.widgetScheduler.ensurePeriodic()
@@ -157,7 +169,8 @@ fun WidgetConfigRoute(
     }
     WidgetConfigScreen(
         state = state,
-        onSelect = viewModel::select,
+        onToggle = viewModel::toggle,
+        onMove = viewModel::move,
         onConfirm = viewModel::confirm,
         onCancel = onCancel,
         onAddFavorite = onAddFavorite,
@@ -168,7 +181,8 @@ fun WidgetConfigRoute(
 @Composable
 fun WidgetConfigScreen(
     state: WidgetConfigUiState,
-    onSelect: (Long) -> Unit,
+    onToggle: (Long) -> Unit,
+    onMove: (Long, Int) -> Unit,
     onConfirm: () -> Unit,
     onCancel: () -> Unit,
     onAddFavorite: () -> Unit,
@@ -179,8 +193,17 @@ fun WidgetConfigScreen(
                 when {
                     state.loading -> LoadingIndicator()
                     state.noFavorites -> NoFavorites(onAddFavorite)
-                    else -> FavoriteChoices(state, onSelect)
+                    else -> FavoriteChoices(state, onToggle, onMove)
                 }
+            }
+            if (state.limitReached) {
+                // Annoncé par TalkBack dès son apparition : l'utilisateur vient de toucher une case qui n'a rien fait.
+                Text(
+                    text = stringResource(R.string.widget_config_limit, MAX_WIDGET_FAVORITES),
+                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp).semantics { liveRegion = LiveRegionMode.Polite },
+                    color = MaterialTheme.colorScheme.error,
+                    style = MaterialTheme.typography.bodyMedium,
+                )
             }
             if (state.error) {
                 Text(
@@ -234,43 +257,95 @@ private fun NoFavorites(onAddFavorite: () -> Unit) {
 }
 
 @Composable
-private fun FavoriteChoices(state: WidgetConfigUiState, onSelect: (Long) -> Unit) {
-    Column(modifier = Modifier.fillMaxSize()) {
-        Text(
-            text = stringResource(R.string.widget_config_hint),
-            modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp),
-            style = MaterialTheme.typography.bodyMedium,
-        )
-        LazyColumn(modifier = Modifier.fillMaxSize()) {
-            items(state.favorites, key = { it.id }) { favorite ->
-                FavoriteChoiceRow(favorite, selected = favorite.id == state.selectedId, onSelect = { onSelect(favorite.id) })
+private fun FavoriteChoices(state: WidgetConfigUiState, onToggle: (Long) -> Unit, onMove: (Long, Int) -> Unit) {
+    val selected = state.selected
+    LazyColumn(modifier = Modifier.fillMaxSize()) {
+        item(key = "hint") {
+            Text(
+                text = stringResource(R.string.widget_config_hint, MAX_WIDGET_FAVORITES),
+                modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp),
+                style = MaterialTheme.typography.bodyMedium,
+            )
+        }
+        if (selected.isNotEmpty()) {
+            item(key = "title-selected") { SectionHeader(stringResource(R.string.widget_config_section_selected)) }
+            itemsIndexed(selected, key = { _, favorite -> "s${favorite.id}" }) { index, favorite ->
+                FavoriteChoiceRow(
+                    favorite = favorite,
+                    checked = true,
+                    position = index + 1 to selected.size,
+                    onToggle = { onToggle(favorite.id) },
+                    onMoveUp = if (index > 0) ({ onMove(favorite.id, -1) }) else null,
+                    onMoveDown = if (index < selected.size - 1) ({ onMove(favorite.id, 1) }) else null,
+                )
+            }
+        }
+        val others = state.others
+        if (others.isNotEmpty()) {
+            item(key = "title-others") { SectionHeader(stringResource(R.string.widget_config_section_others)) }
+            items(others, key = { "o${it.id}" }) { favorite ->
+                FavoriteChoiceRow(favorite, checked = false, position = null, onToggle = { onToggle(favorite.id) }, onMoveUp = null, onMoveDown = null)
             }
         }
     }
 }
 
-/** Une ligne = une seule cible TalkBack (bouton radio décrit en entier), sélectionnable sur toute sa largeur. */
 @Composable
-internal fun FavoriteChoiceRow(favorite: Favorite, selected: Boolean, onSelect: () -> Unit) {
-    val description = stringResource(R.string.widget_config_item_description, favorite.lineCode, favorite.stopName, favorite.directionLabel)
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .selectable(selected = selected, onClick = onSelect, role = Role.RadioButton)
-            .padding(horizontal = 16.dp, vertical = 8.dp)
-            // L'état « sélectionné » est annoncé par `selectable` : pas de suffixe, il serait lu en double.
-            .clearAndSetSemantics { contentDescription = description },
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        RadioButton(selected = selected, onClick = null)
-        LineBadge(favorite.lineCode, modifier = Modifier.padding(start = 12.dp))
-        Column(modifier = Modifier.padding(start = 12.dp)) {
-            Text(favorite.stopName, style = MaterialTheme.typography.bodyLarge)
-            Text(
-                favorite.directionLabel,
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
+private fun SectionHeader(text: String) {
+    Text(
+        text = text,
+        modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp).semantics { heading() },
+        style = MaterialTheme.typography.titleSmall,
+        color = MaterialTheme.colorScheme.primary,
+    )
+}
+
+/**
+ * Une ligne = une case à cocher décrite en entier (une seule cible TalkBack, avec sa position si elle est cochée) et, pour
+ * un favori coché, deux boutons « Monter » / « Descendre » (48 dp) en frères de la case, jamais dans sa zone.
+ */
+@Composable
+internal fun FavoriteChoiceRow(
+    favorite: Favorite,
+    checked: Boolean,
+    position: Pair<Int, Int>?,
+    onToggle: () -> Unit,
+    onMoveUp: (() -> Unit)?,
+    onMoveDown: (() -> Unit)?,
+) {
+    val identity = stringResource(R.string.widget_config_item_description, favorite.lineCode, favorite.stopName, favorite.directionLabel)
+    val description = position?.let { stringResource(R.string.widget_config_item_position, identity, it.first, it.second) } ?: identity
+    Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+        Row(
+            modifier = Modifier
+                .weight(1f)
+                .toggleable(value = checked, onValueChange = { onToggle() }, role = Role.Checkbox)
+                .padding(start = 16.dp, top = 8.dp, bottom = 8.dp, end = 4.dp)
+                // L'état coché est annoncé par `toggleable` : pas de suffixe, il serait lu en double.
+                .clearAndSetSemantics { contentDescription = description },
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Checkbox(checked = checked, onCheckedChange = null)
+            LineBadge(favorite.lineCode, modifier = Modifier.padding(start = 12.dp))
+            Column(modifier = Modifier.padding(start = 12.dp)) {
+                Text(favorite.stopName, style = MaterialTheme.typography.bodyLarge)
+                Text(
+                    favorite.directionLabel,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
         }
+        if (checked) {
+            MoveButton(Icons.Default.KeyboardArrowUp, stringResource(R.string.widget_config_move_up, identity), onMoveUp)
+            MoveButton(Icons.Default.KeyboardArrowDown, stringResource(R.string.widget_config_move_down, identity), onMoveDown)
+        }
+    }
+}
+
+@Composable
+private fun MoveButton(icon: ImageVector, description: String, onClick: (() -> Unit)?) {
+    IconButton(onClick = { onClick?.invoke() }, enabled = onClick != null) {
+        Icon(icon, contentDescription = description)
     }
 }

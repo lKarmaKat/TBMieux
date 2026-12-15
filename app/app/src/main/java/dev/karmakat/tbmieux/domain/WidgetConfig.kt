@@ -2,6 +2,9 @@ package dev.karmakat.tbmieux.domain
 
 import kotlinx.coroutines.flow.Flow
 
+/** Nombre maximal de favoris par widget : ce que le plus grand format affiche (specs/03 : « jusqu'à ~6 ») ; au-delà, le choix est refusé avec un message. */
+const val MAX_WIDGET_FAVORITES = 6
+
 /** Configuration des widgets posés : pour chaque `appWidgetId`, la liste ordonnée des favoris affichés. */
 interface WidgetConfigRepository {
     /** Favoris du widget, dans l'ordre ; vide si le widget n'est pas configuré. */

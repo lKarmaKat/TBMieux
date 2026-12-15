@@ -33,7 +33,11 @@ import dev.karmakat.tbmieux.widget.BatteryBannerPreferences
 import dev.karmakat.tbmieux.widget.BatteryOptimizationHelper
 import dev.karmakat.tbmieux.widget.DataStoreBatteryBannerPreferences
 import dev.karmakat.tbmieux.widget.DataStoreWidgetRefreshState
+import dev.karmakat.tbmieux.widget.InMemoryPendingWidgetPin
 import dev.karmakat.tbmieux.widget.LiveWidgetIds
+import dev.karmakat.tbmieux.widget.PendingWidgetPin
+import dev.karmakat.tbmieux.widget.SystemWidgetPinner
+import dev.karmakat.tbmieux.widget.WidgetPinner
 import dev.karmakat.tbmieux.widget.TbmieuxWidget
 import dev.karmakat.tbmieux.widget.WidgetDependencies
 import dev.karmakat.tbmieux.widget.WidgetRefreshState
@@ -133,6 +137,10 @@ class AppContainer(
 
     /** Une seule instance : le plancher entre deux actualisations forcées vaut pour tous les widgets. */
     override val widgetRefresher: WidgetRefresher by lazy { WidgetRefresher(this) }
+
+    override val pendingWidgetPin: PendingWidgetPin = InMemoryPendingWidgetPin()
+
+    val widgetPinner: WidgetPinner by lazy { SystemWidgetPinner(appContext, pendingWidgetPin, clock) }
 
     val batteryOptimizationHelper: BatteryOptimizationHelper by lazy { BatteryOptimizationHelper(appContext) }
 

@@ -9,7 +9,9 @@ import dev.karmakat.tbmieux.domain.RefreshDepartures
 import dev.karmakat.tbmieux.domain.WidgetConfigRepository
 import dev.karmakat.tbmieux.widget.BatteryBannerPreferences
 import dev.karmakat.tbmieux.widget.BatteryOptimizationStatus
+import dev.karmakat.tbmieux.widget.InMemoryPendingWidgetPin
 import dev.karmakat.tbmieux.widget.LiveWidgetIds
+import dev.karmakat.tbmieux.widget.PendingWidgetPin
 import dev.karmakat.tbmieux.widget.WidgetDependencies
 import dev.karmakat.tbmieux.widget.WidgetDependenciesProvider
 import dev.karmakat.tbmieux.widget.WidgetRefreshState
@@ -136,6 +138,7 @@ class TestWidgetDependencies(
     override val widgetScheduler: WidgetWorkScheduler = RecordingWidgetScheduler(),
 ) : WidgetDependencies {
     override val widgetConfig = FakeWidgetConfigRepository { favoriteRepository.current.map { it.id }.toSet() }
+    override val pendingWidgetPin: PendingWidgetPin = InMemoryPendingWidgetPin()
     override val widgetRefreshState = FakeWidgetRefreshState()
     override val widgetUpdater = RecordingWidgetUpdater()
     override val liveWidgetIds = LiveWidgetIds { live }
