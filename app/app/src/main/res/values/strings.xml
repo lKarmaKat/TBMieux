@@ -81,7 +81,6 @@
     <string name="spoken_data_age">données mises à jour %1$s</string>
     <string name="spoken_direction_suspect">sens à vérifier</string>
     <string name="favorites_item_open">Voir le détail</string>
-    <string name="favorites_refresh">Actualiser</string>
 
     <!-- E3 : Détail d'un favori -->
     <string name="detail_title">Détail du favori</string>

@@ -16,6 +16,7 @@ import dev.karmakat.tbmieux.testutil.TestClock
 import dev.karmakat.tbmieux.ui.favorites.RefreshProblem
 import java.io.IOException
 import java.time.Duration
+import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.runCurrent
@@ -29,6 +30,7 @@ import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
 
+@OptIn(ExperimentalCoroutinesApi::class)
 class FavoriteDetailViewModelTest {
     @get:Rule
     val main = MainDispatcherRule()
