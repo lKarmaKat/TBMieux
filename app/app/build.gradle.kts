@@ -49,16 +49,14 @@ android {
         compose = true
         buildConfig = true
     }
-    sourceSets {
-        // Schémas Room exportés, lus par MigrationTestHelper dans les tests de migration.
-        getByName("test").assets.srcDir("$projectDir/schemas")
-    }
     testOptions {
         unitTests {
             // Requis par Robolectric (tests DAO Room sur JVM).
             isIncludeAndroidResources = true
             all {
                 // Réponses d'exemple de specs/exemples/ lues directement (aucune copie à maintenir).
+                // Schémas Room exportés (1.json, 2.json) lus par le test de migration.
+                it.systemProperty("tbmieux.schemas.dir", "$projectDir/schemas/dev.karmakat.tbmieux.data.db.TbmDatabase")
                 it.systemProperty("tbmieux.examples.dir", rootProject.file("../specs/exemples").absolutePath)
             }
         }
@@ -95,7 +93,6 @@ dependencies {
     testImplementation(libs.kotlinx.coroutines.test)
     testImplementation(libs.okhttp.mockwebserver)
     testImplementation(libs.turbine)
-    testImplementation(libs.androidx.room.testing)
     testImplementation(libs.androidx.work.testing)
     testImplementation(libs.robolectric) {
         // Bibliothèque native du mode graphique NATIVE, inutile pour les tests DAO (mode LEGACY par défaut).

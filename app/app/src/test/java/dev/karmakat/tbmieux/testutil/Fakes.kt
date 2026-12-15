@@ -1,0 +1,93 @@
+package dev.karmakat.tbmieux.testutil
+
+import dev.karmakat.tbmieux.domain.AddFavoriteResult
+import dev.karmakat.tbmieux.domain.Favorite
+import dev.karmakat.tbmieux.domain.FavoriteRepository
+import dev.karmakat.tbmieux.domain.LineDirection
+import dev.karmakat.tbmieux.domain.NewFavorite
+import dev.karmakat.tbmieux.domain.StopCatalog
+import dev.karmakat.tbmieux.domain.StopGroup
+import dev.karmakat.tbmieux.domain.StopPointChoice
+import java.time.Instant
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.map
+
+/** Dépôt de favoris en mémoire, avec la même sémantique que le DAO (positions sans trou, doublon refusé). */
+class FakeFavoriteRepository : FavoriteRepository {
+    private val state = MutableStateFlow<List<Favorite>>(emptyList())
+    private var nextId = 1L
+    val current: List<Favorite> get() = state.value
+    var addError: Exception? = null
+
+    override val favorites: Flow<List<Favorite>> = state.map { it.sortedBy { f -> f.position } }
+
+    override suspend fun add(newFavorite: NewFavorite): AddFavoriteResult {
+        addError?.let { throw it }
+        if (current.any { it.sameTriplet(newFavorite.stopPointRef, newFavorite.lineRef, newFavorite.directionRef) }) {
+            return AddFavoriteResult.AlreadyPresent
+        }
+        val favorite = Favorite(
+            id = nextId++,
+            stopPointRef = newFavorite.stopPointRef,
+            lineRef = newFavorite.lineRef,
+            directionRef = newFavorite.directionRef,
+            stopName = newFavorite.stopName,
+            lineCode = newFavorite.lineCode,
+            directionLabel = newFavorite.directionLabel,
+            position = current.size,
+            createdAt = Instant.EPOCH,
+        )
+        state.value = current + favorite
+        return AddFavoriteResult.Added(favorite.id)
+    }
+
+    override suspend fun remove(id: Long): Favorite? {
+        val removed = current.firstOrNull { it.id == id } ?: return null
+        state.value = (current - removed).renumbered()
+        return removed
+    }
+
+    override suspend fun restore(favorite: Favorite): AddFavoriteResult {
+        if (current.any { it.id == favorite.id || it.sameTriplet(favorite.stopPointRef, favorite.lineRef, favorite.directionRef) }) {
+            return AddFavoriteResult.AlreadyPresent
+        }
+        val list = current.toMutableList()
+        list.add(favorite.position.coerceIn(0, list.size), favorite)
+        state.value = list.renumbered()
+        return AddFavoriteResult.Added(favorite.id)
+    }
+
+    override suspend fun reorder(orderedIds: List<Long>) {
+        val byId = current.associateBy { it.id }
+        val requested = orderedIds.mapNotNull { byId[it] }
+        state.value = (requested + (current - requested.toSet())).renumbered()
+    }
+
+    private fun Favorite.sameTriplet(stop: String, line: String, direction: String) =
+        stopPointRef == stop && lineRef == line && directionRef == direction
+
+    private fun List<Favorite>.renumbered() = mapIndexed { index, f -> f.copy(position = index) }
+}
+
+class FakeStopCatalog(
+    var groups: List<StopGroup> = emptyList(),
+    var stopPoints: Map<List<String>, List<StopPointChoice>> = emptyMap(),
+    var directions: Map<String, List<LineDirection>> = emptyMap(),
+    empty: Boolean = false,
+) : StopCatalog {
+    val emptyFlow = MutableStateFlow(empty)
+    override val isEmpty: Flow<Boolean> = emptyFlow
+    val queries = mutableListOf<String>()
+    var searchError: Exception? = null
+
+    override suspend fun searchStops(query: String, limit: Int): List<StopGroup> {
+        queries += query
+        searchError?.let { throw it }
+        return groups.filter { it.normalizedName.contains(dev.karmakat.tbmieux.domain.normalizeForSearch(query)) }
+    }
+
+    override suspend fun stopPointsOf(areaRefs: List<String>): List<StopPointChoice> = stopPoints[areaRefs].orEmpty()
+
+    override suspend fun knownDirections(lineRef: String): List<LineDirection> = directions[lineRef].orEmpty()
+}
