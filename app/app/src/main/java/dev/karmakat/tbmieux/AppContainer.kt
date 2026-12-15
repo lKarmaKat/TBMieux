@@ -11,6 +11,13 @@ import dev.karmakat.tbmieux.data.db.TbmDatabase
 import dev.karmakat.tbmieux.data.repository.AlertRepository
 import dev.karmakat.tbmieux.data.repository.DepartureRepository
 import dev.karmakat.tbmieux.data.repository.ReferentielRepository
+import dev.karmakat.tbmieux.data.repository.RoomFavoriteRepository
+import dev.karmakat.tbmieux.data.repository.StopCatalogRepository
+import dev.karmakat.tbmieux.domain.DepartureSource
+import dev.karmakat.tbmieux.domain.DirectionResolver
+import dev.karmakat.tbmieux.domain.FavoriteRepository
+import dev.karmakat.tbmieux.domain.StopCatalog
+import dev.karmakat.tbmieux.work.ReferentielScheduler
 import dev.karmakat.tbmieux.work.ReferentielRefresher
 import dev.karmakat.tbmieux.work.ReferentielWorkerDependencies
 import kotlinx.coroutines.CoroutineScope
@@ -46,4 +53,21 @@ class AppContainer(context: Context) : ReferentielWorkerDependencies {
     val departureRepository: DepartureRepository by lazy { DepartureRepository(tbmApi) }
 
     val alertRepository: AlertRepository by lazy { AlertRepository(tbmApi) }
+
+    val favoriteRepository: FavoriteRepository by lazy { RoomFavoriteRepository(database.favoriteDao()) }
+
+    val stopCatalog: StopCatalog by lazy { StopCatalogRepository(database.referentielDao()) }
+
+    val directionResolver: DirectionResolver by lazy {
+        DirectionResolver(
+            departureSource = DepartureSource { stopPointRef, lineRef ->
+                departureRepository.fetchDepartures(stopPointRef, lineRef)
+            },
+            catalog = stopCatalog,
+            genericLabel = { directionRef -> appContext.getString(R.string.direction_generic, directionRef) },
+        )
+    }
+
+    /** Relance le téléchargement des référentiels (sans doubler une exécution déjà en cours). */
+    fun requestReferentielDownload() = ReferentielScheduler(appContext).schedule(refreshNow = true)
 }

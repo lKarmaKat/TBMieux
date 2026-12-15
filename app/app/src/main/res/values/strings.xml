@@ -1,8 +1,55 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="app_name">TBMieux</string>
-    <string name="home_lines_count">Lignes en cache : %1$d</string>
-    <string name="home_stops_count">Arrêts en cache : %1$d</string>
-    <string name="home_last_updated">Dernière mise à jour : %1$s</string>
-    <string name="home_never_updated">Aucune mise à jour pour l\'instant</string>
+
+    <!-- Général -->
+    <string name="action_back">Retour</string>
+    <string name="action_cancel">Annuler</string>
+    <string name="direction_generic">Sens %1$s</string>
+
+    <!-- E1 : Mes favoris -->
+    <string name="favorites_title">Mes favoris</string>
+    <string name="favorites_add">Ajouter un favori</string>
+    <string name="favorites_empty_title">Aucun favori pour l\'instant</string>
+    <string name="favorites_empty_message">Un favori associe un arrêt, une ligne et une direction. Ajoutez celui que vous prenez le plus souvent pour le retrouver ici.</string>
+    <string name="favorites_loading">Chargement des favoris…</string>
+    <string name="favorites_item_description">Ligne %1$s, %2$s, direction %3$s</string>
+    <string name="favorites_drag_handle">Déplacer %1$s</string>
+    <string name="favorites_move_up">Monter</string>
+    <string name="favorites_move_down">Descendre</string>
+    <string name="favorites_delete">Supprimer</string>
+    <string name="favorites_removed">Favori supprimé : ligne %1$s, %2$s</string>
+    <string name="favorites_undo">Annuler</string>
+    <string name="favorites_restore_failed">Impossible de rétablir le favori : il existe déjà.</string>
+    <string name="referentiel_footer">Référentiel : %1$d lignes, %2$d arrêts — màj %3$s</string>
+    <string name="referentiel_footer_never">Référentiel : %1$d lignes, %2$d arrêts — jamais mis à jour</string>
+
+    <!-- E2 : Ajouter un favori -->
+    <string name="add_title">Ajouter un favori</string>
+    <string name="add_search_label">Nom de l\'arrêt</string>
+    <string name="add_search_hint">Tapez une partie du nom, par exemple « manege »</string>
+    <string name="add_search_clear">Effacer la recherche</string>
+    <string name="add_search_loading">Recherche en cours…</string>
+    <string name="add_search_no_results">Aucun arrêt ne correspond à « %1$s ».</string>
+    <string name="add_search_error">La recherche a échoué. Réessayez.</string>
+    <string name="add_result_description">%1$s, lignes %2$s</string>
+    <string name="add_result_lines">Lignes : %1$s</string>
+    <string name="add_stops_title">Choisissez l\'arrêt</string>
+    <string name="add_stops_subtitle">%1$s : plusieurs arrêts physiques portent ce nom.</string>
+    <string name="add_stop_point">Arrêt %1$d</string>
+    <string name="add_stop_point_lines">Lignes : %1$s</string>
+    <string name="add_lines_title">Choisissez la ligne</string>
+    <string name="add_lines_subtitle">%1$s</string>
+    <string name="add_line_description">Ligne %1$s</string>
+    <string name="add_directions_title">Choisissez la direction</string>
+    <string name="add_directions_loading">Recherche des directions desservies…</string>
+    <string name="add_directions_unconfirmed">La direction n\'a pas pu être confirmée (aucun passage disponible ou réseau indisponible). Vérifiez le sens avant d\'ajouter.</string>
+    <string name="add_directions_confirmed">Directions observées sur les passages à cet arrêt.</string>
+    <string name="add_confirm">Ajouter aux favoris</string>
+    <string name="add_already_present">Déjà dans vos favoris</string>
+    <string name="add_failed">Impossible d\'ajouter le favori.</string>
+    <string name="add_summary">Ligne %1$s, %2$s</string>
+    <string name="add_referentiel_empty">Données en cours de téléchargement…</string>
+    <string name="add_referentiel_empty_detail">La liste des arrêts et des lignes est téléchargée au premier lancement. Une connexion Internet est nécessaire.</string>
+    <string name="add_referentiel_retry">Relancer le téléchargement</string>
 </resources>

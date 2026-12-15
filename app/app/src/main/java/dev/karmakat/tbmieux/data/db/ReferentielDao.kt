@@ -134,6 +134,22 @@ abstract class ReferentielDao {
     )
     abstract suspend fun linesOfArea(areaRef: String): List<LineEntity>
 
+    /** Lignes desservant au moins un arrêt de chacune des zones données. */
+    @Query(
+        """
+        SELECT DISTINCT sp.areaRef AS areaRef, l.lineRef AS lineRef, l.code AS code
+        FROM stop_point sp
+        JOIN stop_point_line spl ON spl.stopPointRef = sp.stopPointRef
+        JOIN line l ON l.lineRef = spl.lineRef
+        WHERE sp.areaRef IN (:areaRefs)
+        """,
+    )
+    abstract suspend fun linesOfAreas(areaRefs: List<String>): List<AreaLineRow>
+
+    @Transaction
+    @Query("SELECT * FROM stop_point WHERE areaRef IN (:areaRefs) ORDER BY areaRef, stopPointRef")
+    abstract suspend fun stopPointsOfAreas(areaRefs: List<String>): List<StopPointWithLines>
+
     @Query("SELECT * FROM line ORDER BY code, lineRef")
     abstract suspend fun allLines(): List<LineEntity>
 

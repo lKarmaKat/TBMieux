@@ -12,6 +12,7 @@ import dev.karmakat.tbmieux.data.api.decodeStopPointsDiscovery
 import dev.karmakat.tbmieux.data.db.ReferentielDao
 import dev.karmakat.tbmieux.data.mapper.toDomain
 import dev.karmakat.tbmieux.data.mapper.toEntities
+import dev.karmakat.tbmieux.domain.ReferentielInfoSource
 import dev.karmakat.tbmieux.domain.SEARCH_NORMALIZATION_VERSION
 import java.time.Clock
 import java.time.Duration
@@ -30,15 +31,15 @@ class ReferentielRepository(
     private val dataStore: DataStore<Preferences>,
     private val clock: Clock = Clock.systemUTC(),
     private val ioDispatcher: CoroutineDispatcher = Dispatchers.IO,
-) {
+) : ReferentielInfoSource {
     /** Date de la dernière mise à jour réussie ; `null` si jamais effectuée. */
-    val lastUpdated: Flow<Instant?> = dataStore.data.map { prefs ->
+    override val lastUpdated: Flow<Instant?> = dataStore.data.map { prefs ->
         prefs[LAST_UPDATED_KEY]?.let(Instant::ofEpochMilli)
     }
 
-    val lineCount: Flow<Int> get() = dao.observeLineCount()
+    override val lineCount: Flow<Int> get() = dao.observeLineCount()
 
-    val stopPointCount: Flow<Int> get() = dao.observeStopPointCount()
+    override val stopPointCount: Flow<Int> get() = dao.observeStopPointCount()
 
     /** Vrai tant qu'aucune ligne ou aucun arrêt n'est en cache. */
     suspend fun isEmpty(): Boolean = withContext(ioDispatcher) {
