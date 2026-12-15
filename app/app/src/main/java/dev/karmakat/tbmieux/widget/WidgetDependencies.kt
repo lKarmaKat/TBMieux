@@ -38,6 +38,13 @@ interface WidgetRefreshState {
     suspend fun startedAt(): Instant?
     suspend fun markStarted(at: Instant)
     suspend fun clear()
+
+    /**
+     * La dernière actualisation des passages par les widgets a échoué pour tous les arrêts (réseau, serveur, stockage) :
+     * un favori sans cache est alors « Données indisponibles » et non « Non chargé ». Remis à faux dès qu'une actualisation aboutit.
+     */
+    suspend fun lastRefreshFailed(): Boolean
+    suspend fun markRefreshFailed(failed: Boolean)
 }
 
 val REFRESH_INDICATOR_TIMEOUT: Duration = Duration.ofSeconds(60)

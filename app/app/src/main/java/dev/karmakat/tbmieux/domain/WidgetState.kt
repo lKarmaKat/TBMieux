@@ -55,6 +55,12 @@ sealed interface WidgetState {
     /** L'arrêt n'a jamais été actualisé avec succès. */
     data class NotLoaded(val favorite: WidgetFavorite) : WidgetState
 
+    /** Rien en cache pour cet arrêt et la dernière actualisation a échoué (réseau ou serveur) : « Données indisponibles » (≠ « Aucun passage prévu »). */
+    data class Unavailable(val favorite: WidgetFavorite) : WidgetState
+
+    /** L'arrêt ou la ligne du favori n'existe plus dans le réseau : « Supprimé du réseau ». Aucune requête réseau pour lui. */
+    data class Obsolete(val favorite: WidgetFavorite) : WidgetState
+
     /** Aucun favori configuré, ou tous les favoris du widget ont été supprimés : « Aucun favori — touchez pour configurer ». */
     data object Empty : WidgetState
 }
@@ -66,6 +72,8 @@ val WidgetState.favorite: WidgetFavorite?
         is WidgetState.NoDeparture -> favorite
         is WidgetState.OutOfDate -> favorite
         is WidgetState.NotLoaded -> favorite
+        is WidgetState.Unavailable -> favorite
+        is WidgetState.Obsolete -> favorite
         WidgetState.Empty -> null
     }
 
@@ -85,6 +93,7 @@ class WidgetStateBuilder(
      * @param stops contenu du cache par arrêt (un arrêt jamais actualisé est absent).
      * @param coverage lignes déjà récupérées par arrêt depuis le lancement (voir [RefreshDepartures.coverage]) : un favori
      *   ajouté sur un arrêt déjà en cache pour une autre ligne est « non chargé », pas « aucun passage ». Vide : le cache fait foi.
+     * @param refreshFailed la dernière actualisation des widgets a échoué : un arrêt sans cache est alors « indisponible » et non « non chargé ».
      */
     fun buildAll(
         configuredIds: List<Long>,
@@ -92,6 +101,7 @@ class WidgetStateBuilder(
         stops: List<StopDepartures>,
         alerts: AlertCacheState,
         coverage: Map<String, Set<String>> = emptyMap(),
+        refreshFailed: Boolean = false,
     ): List<WidgetState> {
         val now = clock.instant()
         val byId = favorites.associateBy { it.id }
@@ -107,9 +117,12 @@ class WidgetStateBuilder(
                 directionLabel = favorite.directionLabel,
                 alert = levels[favorite.lineRef] ?: AlertLevel.None,
             )
+            if (favorite.obsolete) return@mapNotNull WidgetState.Obsolete(widgetFavorite)
             val stop = byStop[favorite.stopPointRef]
             val neverFetched = coverage[favorite.stopPointRef]?.let { favorite.lineRef !in it } ?: false
-            if (stop == null || neverFetched) return@mapNotNull WidgetState.NotLoaded(widgetFavorite)
+            if (stop == null || neverFetched) {
+                return@mapNotNull if (refreshFailed) WidgetState.Unavailable(widgetFavorite) else WidgetState.NotLoaded(widgetFavorite)
+            }
 
             val shown = presenter.presentFavorite(favorite, stop, now, MAX_DEPARTURES)
             val age = checkNotNull(shown.age)
@@ -130,7 +143,8 @@ class WidgetStateBuilder(
         stops: List<StopDepartures>,
         alerts: AlertCacheState,
         coverage: Map<String, Set<String>> = emptyMap(),
-    ): WidgetState = buildAll(configuredIds, favorites, stops, alerts, coverage).first()
+        refreshFailed: Boolean = false,
+    ): WidgetState = buildAll(configuredIds, favorites, stops, alerts, coverage, refreshFailed).first()
 
     private fun DataAge.toMode() = when (freshness) {
         Freshness.Fresh -> WidgetTimeMode.Minutes
@@ -163,6 +177,6 @@ fun nextTimeTransition(states: List<WidgetState>, now: Instant): Duration? =
                 },
             ) + state.nextDepartures.map { Duration.between(now, it.at) }
             is WidgetState.NoDeparture -> listOf(DataAge.FRESH_LIMIT - state.age.age)
-            is WidgetState.OutOfDate, is WidgetState.NotLoaded, WidgetState.Empty -> emptyList()
+            is WidgetState.OutOfDate, is WidgetState.NotLoaded, is WidgetState.Unavailable, is WidgetState.Obsolete, WidgetState.Empty -> emptyList()
         }
     }.filterNotNull().filter { !it.isNegative && !it.isZero }.minOrNull()

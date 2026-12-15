@@ -34,6 +34,7 @@ import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
@@ -315,6 +316,84 @@ class FavoritesViewModelTest {
             val ok = latest(this)
             assertNull(ok.problem)
             assertEquals(Freshness.Fresh, ok.departures.getValue(repo.current[0].id).age!!.freshness)
+            cancelAndIgnoreRemainingEvents()
+        }
+    }
+
+    @Test
+    fun `rien en cache et reseau en echec - donnees indisponibles, distinct de aucun passage`() = runTest(main.dispatcher) {
+        add("S1")
+        source.errors["S1"] = IOException("hors ligne")
+        viewModel.uiState.test {
+            runCurrent()
+            viewModel.onScreenStarted()
+            runCurrent()
+            val state = latest(this)
+            val favorite = repo.current.single()
+            assertTrue(state.unavailable)
+            assertTrue(state.isUnavailable(favorite))
+            assertFalse(state.departuresOf(favorite).hasData)
+            assertEquals(RefreshFailure.Network, state.problem!!.failure)
+
+            // « Réessayer » = tirer pour rafraîchir : les données arrivent, l'état disparaît.
+            source.errors.clear()
+            serve("S1", dep(120))
+            viewModel.refresh()
+            runCurrent()
+            val ok = latest(this)
+            assertFalse(ok.unavailable)
+            assertFalse(ok.isUnavailable(favorite))
+            cancelAndIgnoreRemainingEvents()
+        }
+    }
+
+    @Test
+    fun `avec un cache, l'echec n'est jamais un ecran bloquant`() = runTest(main.dispatcher) {
+        add("S1")
+        cache.put(StopDepartures("S1", clock.now.minusSeconds(60), clock.now.minusSeconds(60), listOf(dep(600))))
+        source.errors["S1"] = IOException("hors ligne")
+        viewModel.uiState.test {
+            runCurrent()
+            viewModel.onScreenStarted()
+            runCurrent()
+            val state = latest(this)
+            assertFalse(state.unavailable)
+            assertFalse(state.isUnavailable(repo.current.single()))
+            assertNotNull(state.problem)
+            cancelAndIgnoreRemainingEvents()
+        }
+    }
+
+    @Test
+    fun `erreur serveur sans cache - indisponible aussi`() = runTest(main.dispatcher) {
+        add("S1")
+        source.errors["S1"] = dev.karmakat.tbmieux.domain.DepartureFetchException(RefreshFailure.Server, "HTTP 503")
+        viewModel.uiState.test {
+            runCurrent()
+            viewModel.refresh()
+            runCurrent()
+            val state = latest(this)
+            assertTrue(state.unavailable)
+            assertEquals(RefreshFailure.Server, state.problem!!.failure)
+            cancelAndIgnoreRemainingEvents()
+        }
+    }
+
+    @Test
+    fun `un favori obsolete n'est jamais interroge, n'est pas indisponible et ne bloque pas les autres`() = runTest(main.dispatcher) {
+        add("S1"); add("S2")
+        repo.setObsolete(repo.current.first { it.stopPointRef == "S2" }.id)
+        serve("S1", dep(120))
+        viewModel.uiState.test {
+            runCurrent()
+            viewModel.refresh()
+            runCurrent()
+            val state = latest(this)
+            assertEquals(listOf("S1"), source.calls.map { it.stopPointRef })
+            val obsolete = state.favorites!!.first { it.obsolete }
+            assertFalse(state.departuresOf(obsolete).hasData)
+            assertFalse(state.isUnavailable(obsolete))
+            assertFalse(state.unavailable)
             cancelAndIgnoreRemainingEvents()
         }
     }

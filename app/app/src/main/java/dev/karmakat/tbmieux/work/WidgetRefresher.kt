@@ -95,6 +95,12 @@ class WidgetRefresher(
             } catch (e: Exception) {
                 AlertRefreshResult.Failed(RefreshFailure.Storage)
             }
+            // Mémorise l'échec pour que les widgets sans cache affichent « Données indisponibles » ; un succès (même partiel) l'efface.
+            if (crashed || departures?.allFailed == true) {
+                quietly { deps.widgetRefreshState.markRefreshFailed(true) }
+            } else if (departures != null) {
+                quietly { deps.widgetRefreshState.markRefreshFailed(false) }
+            }
             return WidgetRefreshOutcome(departures, alerts, departuresCrashed = crashed)
         } finally {
             withContext(NonCancellable) { finish() }

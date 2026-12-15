@@ -53,6 +53,17 @@ class RefreshDeparturesTest {
     }
 
     @Test
+    fun `un favori obsolete n'est jamais interroge`() = runTest {
+        fav("S1", "L1", "0"); fav("S2", "L1", "0")
+        favorites.setObsolete(favorites.current.first { it.stopPointRef == "S2" }.id)
+        val result = useCase()()
+        assertEquals(listOf("S1"), source.calls.map { it.stopPointRef })
+        assertEquals(setOf("S1"), result.succeeded)
+        // Aucune donnée n'est gardée pour l'arrêt du favori obsolète.
+        assertEquals(setOf("S1"), cache.current.keys)
+    }
+
+    @Test
     fun `LineRef envoye seulement si l'arret n'a qu'une ligne favorite`() = runTest {
         fav("S1", "L1", "0"); fav("S1", "L1", "1") // une seule ligne, deux directions
         fav("S2", "L1", "0"); fav("S2", "L2", "0") // deux lignes

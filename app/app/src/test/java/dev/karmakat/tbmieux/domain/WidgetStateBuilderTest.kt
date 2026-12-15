@@ -165,6 +165,26 @@ class WidgetStateBuilderTest {
     }
 
     @Test
+    fun `arret jamais actualise apres un echec - Unavailable, distinct de NotLoaded et de NoDeparture`() {
+        val state = builder.buildCompact(listOf(1), listOf(favorite()), emptyList(), noAlerts, emptyMap(), refreshFailed = true)
+        assertTrue(state is WidgetState.Unavailable)
+        // Avec un cache, l'échec ne masque jamais la donnée.
+        val cached = builder.buildCompact(listOf(1), listOf(favorite()), listOf(stop(departures = arrayOf(departure(10)))), noAlerts, emptyMap(), refreshFailed = true)
+        assertTrue(cached is WidgetState.Data)
+        // Donnée fraîche sans passage : « aucun passage », jamais « indisponible ».
+        val night = builder.buildCompact(listOf(1), listOf(favorite()), listOf(stop()), noAlerts, emptyMap(), refreshFailed = true)
+        assertTrue(night is WidgetState.NoDeparture)
+    }
+
+    @Test
+    fun `favori obsolete - Obsolete, sans passage meme avec un cache`() {
+        val obsolete = favorite().copy(obsolete = true)
+        val state = build(listOf(stop(departures = arrayOf(departure(10)))), favorites = listOf(obsolete))
+        assertTrue(state is WidgetState.Obsolete)
+        assertEquals("1", state.favorite!!.lineCode)
+    }
+
+    @Test
     fun `aucun favori configure - Empty`() {
         assertEquals(WidgetState.Empty, build(emptyList(), ids = emptyList()))
     }

@@ -112,6 +112,27 @@ class WidgetUiModelFactoryTest {
     }
 
     @Test
+    fun `donnees indisponibles - message dedie, distinct de non charge et de aucun passage`() {
+        val m = model(WidgetState.Unavailable(favorite()))
+        assertEquals("Données indisponibles", m.primaryText)
+        assertNull(m.updatedText)
+        assertTrue(m.bodyDescription.endsWith("données indisponibles"))
+        val row = factory.createList(7, listOf(WidgetState.Unavailable(favorite())), false).rows.single()
+        assertEquals("Données indisponibles", row.message)
+    }
+
+    @Test
+    fun `favori obsolete - supprime du reseau, ouvre toujours son detail`() {
+        val m = model(WidgetState.Obsolete(favorite()))
+        assertEquals("Supprimé du réseau", m.primaryText)
+        assertTrue(m.bodyDescription.endsWith("arrêt ou ligne supprimé du réseau"))
+        assertEquals(WidgetTarget.Favorite(42), m.target)
+        val row = factory.createList(7, listOf(WidgetState.Obsolete(favorite())), false).rows.single()
+        assertEquals("Supprimé du réseau", row.message)
+        assertTrue(row.dimmed)
+    }
+
+    @Test
     fun `aucun favori - invite a configurer et ouvre la configuration`() {
         val m = model(WidgetState.Empty)
         assertEquals("Aucun favori — touchez pour configurer", m.primaryText)

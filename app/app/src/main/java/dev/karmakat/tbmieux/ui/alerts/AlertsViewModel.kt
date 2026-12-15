@@ -78,6 +78,9 @@ data class AlertsUiState(
     /** Instant du calcul (horloge injectée) : année de référence des dates de fin de validité. */
     val now: Instant = Instant.EPOCH,
 ) {
+    /** Rien n'a jamais été chargé et la récupération échoue : « Données indisponibles » avec « Réessayer » (≠ « aucune perturbation »). */
+    val unavailable: Boolean get() = age == null && problem != null
+
     /** Données anciennes : plus de 15 min depuis la dernière récupération (même seuil que les passages). */
     val stale: Boolean get() = age?.dimmed == true
 }

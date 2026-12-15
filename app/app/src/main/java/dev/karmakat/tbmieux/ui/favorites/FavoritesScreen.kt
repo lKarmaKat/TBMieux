@@ -43,6 +43,7 @@ import androidx.compose.material3.SwipeToDismissBox
 import androidx.compose.material3.SwipeToDismissBoxValue
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.rememberSwipeToDismissBoxState
 import androidx.compose.runtime.Composable
@@ -53,6 +54,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.onClick
@@ -87,6 +89,7 @@ import dev.karmakat.tbmieux.ui.common.alertIcon
 import dev.karmakat.tbmieux.ui.common.rememberAlertTextFormatter
 import dev.karmakat.tbmieux.ui.common.rememberDepartureTextFormatter
 import dev.karmakat.tbmieux.ui.common.LineBadge
+import dev.karmakat.tbmieux.ui.common.UnavailableNotice
 import dev.karmakat.tbmieux.widget.BatteryOptimizationHelper
 import java.time.format.DateTimeFormatter
 import java.time.format.FormatStyle
@@ -206,7 +209,7 @@ fun FavoritesScreen(
             FavoritesScreenState.Empty -> EmptyFavorites(onAddFavorite, Modifier.padding(innerPadding))
             is FavoritesScreenState.Content -> Column(modifier = Modifier.fillMaxSize().padding(top = innerPadding.calculateTopPadding())) {
                 banner()
-                StatusHeader(state, formatter, alertFormatter)
+                StatusHeader(state, formatter, alertFormatter, onRefresh)
                 PullToRefreshBox(
                     isRefreshing = state.refreshing,
                     onRefresh = onRefresh,
@@ -294,6 +297,7 @@ private fun FavoritesList(
                     favorite = favorite,
                     departures = state.departuresOf(favorite),
                     alertLevel = state.alertLevelOf(favorite),
+                    unavailable = state.isUnavailable(favorite),
                     formatter = formatter,
                     onOpen = { onOpen(favorite.id) },
                     isFirst = favorite.id == items.first().id,
@@ -324,6 +328,8 @@ internal fun FavoriteRow(
     onRemove: () -> Unit,
     onMove: (Int) -> Unit,
     handleModifier: Modifier,
+    /** Aucune donnée et la dernière actualisation a échoué : « Données indisponibles » au lieu de « Passages non chargés ». */
+    unavailable: Boolean = false,
 ) {
     val dismissState = rememberSwipeToDismissBoxState(
         confirmValueChange = { value ->
@@ -335,7 +341,7 @@ internal fun FavoriteRow(
             }
         },
     )
-    val description = formatter.favoriteDescription(favorite, departures, alertLevel)
+    val description = formatter.favoriteDescription(favorite, departures, alertLevel, unavailable)
     val openLabel = stringResource(R.string.favorites_item_open)
     val moveUp = stringResource(R.string.favorites_move_up)
     val moveDown = stringResource(R.string.favorites_move_down)
@@ -404,7 +410,13 @@ internal fun FavoriteRow(
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
                         )
-                        DepartureLine(departures, formatter)
+                        if (favorite.obsolete) ObsoleteLine() else DepartureLine(departures, formatter, unavailable)
+                    }
+                }
+                // Favori obsolète : proposition explicite de suppression (annulable par le Snackbar), jamais de suppression silencieuse.
+                if (favorite.obsolete) {
+                    TextButton(onClick = onRemove, modifier = Modifier.testTag(OBSOLETE_DELETE_TAG)) {
+                        Text(stringResource(R.string.favorite_obsolete_delete))
                     }
                 }
                 alertIcon(alertLevel)?.let { icon ->
@@ -444,12 +456,12 @@ internal fun FavoriteRow(
 /** Passages d'un favori (2 à 3), « Aucun passage prévu » si vide, grisés au-delà de 15 min sans actualisation. */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun DepartureLine(departures: FavoriteDepartures, formatter: DepartureTextFormatter) {
+private fun DepartureLine(departures: FavoriteDepartures, formatter: DepartureTextFormatter, unavailable: Boolean = false) {
     val dimmed = departures.age?.dimmed == true
     Column(modifier = Modifier.padding(top = 4.dp).alpha(if (dimmed) DIMMED_ALPHA else 1f)) {
         if (departures.departures.isEmpty()) {
             Text(
-                text = formatter.emptyText(departures),
+                text = formatter.emptyText(departures, unavailable),
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
@@ -478,6 +490,25 @@ private fun DepartureLine(departures: FavoriteDepartures, formatter: DepartureTe
     }
 }
 
+/** « Arrêt ou ligne supprimé du réseau » : remplace les passages d'un favori obsolète (aucune requête réseau pour lui). */
+@Composable
+private fun ObsoleteLine() {
+    Row(modifier = Modifier.padding(top = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+        Icon(
+            Icons.Default.Warning,
+            contentDescription = null,
+            modifier = Modifier.size(16.dp),
+            tint = MaterialTheme.colorScheme.error,
+        )
+        Text(
+            text = stringResource(R.string.favorite_obsolete),
+            modifier = Modifier.padding(start = 4.dp),
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.error,
+        )
+    }
+}
+
 @Composable
 internal fun DirectionSuspectLabel(modifier: Modifier = Modifier) {
     Row(modifier = modifier.padding(top = 4.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -501,6 +532,12 @@ private const val DIMMED_ALPHA = 0.6f
 /** Repère de test de l'indicateur d'alerte (sa sémantique est effacée pour TalkBack). */
 internal const val ALERT_INDICATOR_TAG = "alert-indicator"
 
+/** Repère de test du bouton « Supprimer » d'un favori obsolète. */
+internal const val OBSOLETE_DELETE_TAG = "obsolete-delete"
+
+/** Repère de test de l'état « Données indisponibles » de E1. */
+internal const val UNAVAILABLE_TAG = "unavailable"
+
 /** Action « Perturbations » : ouvre E4 ; pastille avec le nombre de perturbations actives sur les lignes des favoris. */
 @Composable
 internal fun AlertsAction(perturbationCount: Int, formatter: AlertTextFormatter, onClick: () -> Unit) {
@@ -517,11 +554,14 @@ internal fun AlertsAction(perturbationCount: Int, formatter: AlertTextFormatter,
 
 /** « màj il y a 2 min » et, après un échec d'actualisation, bandeau non bloquant (dernières données conservées). */
 @Composable
-private fun StatusHeader(state: FavoritesUiState, formatter: DepartureTextFormatter, alertFormatter: AlertTextFormatter) {
+private fun StatusHeader(state: FavoritesUiState, formatter: DepartureTextFormatter, alertFormatter: AlertTextFormatter, onRetry: () -> Unit) {
     val age = state.oldestAge
     val problem = state.problem
     Column(modifier = Modifier.fillMaxWidth()) {
-        if (problem != null) {
+        if (problem != null && state.unavailable) {
+            // Rien en cache et la récupération échoue : message clair avec « Réessayer » (pas de bandeau doublon).
+            UnavailableNotice(problem.failure, onRetry = onRetry, retryEnabled = !state.refreshing, modifier = Modifier.testTag(UNAVAILABLE_TAG))
+        } else if (problem != null) {
             val message = formatter.refreshProblem(problem, age)
             Surface(
                 modifier = Modifier.fillMaxWidth().semantics { liveRegion = LiveRegionMode.Polite },

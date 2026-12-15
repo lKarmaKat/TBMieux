@@ -46,6 +46,11 @@ class FakeFavoriteRepository : FavoriteRepository {
         return AddFavoriteResult.Added(favorite.id)
     }
 
+    /** Simule le marquage par une mise à jour du référentiel. */
+    fun setObsolete(id: Long, obsolete: Boolean = true) {
+        state.value = current.map { if (it.id == id) it.copy(obsolete = obsolete) else it }
+    }
+
     override suspend fun remove(id: Long): Favorite? {
         val removed = current.firstOrNull { it.id == id } ?: return null
         state.value = (current - removed).renumbered()

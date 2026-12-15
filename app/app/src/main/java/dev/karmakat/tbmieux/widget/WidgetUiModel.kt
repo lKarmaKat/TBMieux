@@ -124,6 +124,14 @@ class WidgetUiModelFactory(private val resources: Resources) {
                 appWidgetId, state.favorite, R.string.widget_not_loaded, R.string.spoken_no_data, null,
                 refreshDescription, refreshing,
             )
+            is WidgetState.Unavailable -> message(
+                appWidgetId, state.favorite, R.string.widget_unavailable, R.string.spoken_unavailable, null,
+                refreshDescription, refreshing,
+            )
+            is WidgetState.Obsolete -> message(
+                appWidgetId, state.favorite, R.string.widget_obsolete, R.string.spoken_obsolete, null,
+                refreshDescription, refreshing,
+            )
             WidgetState.Empty -> WidgetUiModel(
                 appWidgetId = appWidgetId,
                 lineCode = null,
@@ -171,7 +179,7 @@ class WidgetUiModelFactory(private val resources: Resources) {
         is WidgetState.Data -> state.lastUpdate
         is WidgetState.NoDeparture -> state.lastUpdate
         is WidgetState.OutOfDate -> state.lastUpdate
-        is WidgetState.NotLoaded, WidgetState.Empty -> null
+        is WidgetState.NotLoaded, is WidgetState.Unavailable, is WidgetState.Obsolete, WidgetState.Empty -> null
     }
 
     private fun row(state: WidgetState): WidgetRowModel? {
@@ -205,6 +213,15 @@ class WidgetUiModelFactory(private val resources: Resources) {
             is WidgetState.NotLoaded -> {
                 message = resources.getString(R.string.widget_not_loaded)
                 spoken += resources.getString(R.string.spoken_no_data)
+            }
+            is WidgetState.Unavailable -> {
+                message = resources.getString(R.string.widget_unavailable)
+                spoken += resources.getString(R.string.spoken_unavailable)
+            }
+            is WidgetState.Obsolete -> {
+                message = resources.getString(R.string.widget_obsolete)
+                spoken += resources.getString(R.string.spoken_obsolete)
+                dimmed = true
             }
             WidgetState.Empty -> return null
         }

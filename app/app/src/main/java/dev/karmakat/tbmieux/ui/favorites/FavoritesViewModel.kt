@@ -72,6 +72,19 @@ data class FavoritesUiState(
     fun departuresOf(favorite: Favorite): FavoriteDepartures = departures[favorite.id] ?: FavoriteDepartures.NoData
 
     fun alertLevelOf(favorite: Favorite): AlertLevel = alertLevels[favorite.lineRef] ?: AlertLevel.None
+
+    /** Ce favori n'a aucune donnée et la dernière actualisation a échoué : « Données indisponibles » (≠ « Aucun passage prévu »). */
+    fun isUnavailable(favorite: Favorite): Boolean = problem != null && !favorite.obsolete && !departuresOf(favorite).hasData
+
+    /**
+     * Rien n'est chargé pour aucun favori actif et la récupération échoue : écran « Données indisponibles » avec « Réessayer ».
+     * Dès qu'un favori a des données (cache), il n'y a pas de message bloquant, seulement le bandeau discret.
+     */
+    val unavailable: Boolean
+        get() {
+            val active = favorites.orEmpty().filter { !it.obsolete }
+            return problem != null && active.isNotEmpty() && active.none { departuresOf(it).hasData }
+        }
 }
 
 /** Ce que l'écran « Mes favoris » affiche. */

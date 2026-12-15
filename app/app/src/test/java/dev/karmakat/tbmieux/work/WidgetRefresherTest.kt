@@ -93,6 +93,32 @@ class WidgetRefresherTest {
     }
 
     @Test
+    fun `echec complet des passages - un widget sans cache passe a Donnees indisponibles, un succes l'efface`() = runBlocking {
+        deps.departureSource.errors["S1"] = IOException("hors ligne")
+        deps.widgetRefresher.refresh(force = false)
+        assertTrue(deps.widgetRefreshState.failed)
+        val unavailable = dev.karmakat.tbmieux.widget.WidgetStateLoader(deps).loadCompact(1)
+        assertTrue(unavailable is dev.karmakat.tbmieux.domain.WidgetState.Unavailable)
+
+        deps.departureSource.errors.clear()
+        clock.advance(Duration.ofSeconds(30))
+        deps.widgetRefresher.refresh(force = false)
+        assertFalse(deps.widgetRefreshState.failed)
+        val ok = dev.karmakat.tbmieux.widget.WidgetStateLoader(deps).loadCompact(1)
+        assertTrue(ok is dev.karmakat.tbmieux.domain.WidgetState.Data)
+    }
+
+    @Test
+    fun `un favori obsolete d'un widget n'est jamais interroge et s'affiche Obsolete`() = runBlocking {
+        deps.favoriteRepository.setObsolete(1)
+        val outcome = deps.widgetRefresher.refresh(force = false)
+        assertTrue(deps.departureSource.calls.isEmpty())
+        assertTrue(outcome.departures == null || outcome.departures!!.isEmpty)
+        val state = dev.karmakat.tbmieux.widget.WidgetStateLoader(deps).loadCompact(1)
+        assertTrue(state is dev.karmakat.tbmieux.domain.WidgetState.Obsolete)
+    }
+
+    @Test
     fun `echec des messages - les passages sont ecrits et aucun nouvel essai n'est demande`() = runBlocking {
         deps.alertSource.error = AlertFetchException(RefreshFailure.Server, "500")
         val outcome = deps.widgetRefresher.refresh(force = false)

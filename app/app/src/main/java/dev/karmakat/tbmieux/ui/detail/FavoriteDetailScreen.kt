@@ -14,6 +14,7 @@ import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
@@ -36,6 +37,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.clearAndSetSemantics
@@ -62,6 +64,7 @@ import dev.karmakat.tbmieux.ui.common.DepartureTextFormatter
 import dev.karmakat.tbmieux.ui.common.SectionTitle
 import dev.karmakat.tbmieux.ui.common.rememberAlertTextFormatter
 import dev.karmakat.tbmieux.ui.common.LineBadge
+import dev.karmakat.tbmieux.ui.common.UnavailableNotice
 import dev.karmakat.tbmieux.ui.common.rememberDepartureTextFormatter
 import dev.karmakat.tbmieux.ui.favorites.DirectionSuspectLabel
 import dev.karmakat.tbmieux.domain.RefreshProblem
@@ -125,7 +128,7 @@ fun FavoriteDetailScreen(
                 onRefresh = onRefresh,
                 modifier = Modifier.fillMaxSize().padding(innerPadding),
             ) {
-                DetailContent(state, formatter, alertFormatter, onDelete, onAddWidget)
+                DetailContent(state, formatter, alertFormatter, onDelete, onAddWidget, onRefresh)
             }
         }
     }
@@ -138,6 +141,7 @@ private fun DetailContent(
     alertFormatter: AlertTextFormatter,
     onDelete: () -> Unit,
     onAddWidget: () -> Unit,
+    onRetry: () -> Unit,
 ) {
     val favorite = state.favorite
     val departures = state.departures
@@ -148,7 +152,8 @@ private fun DetailContent(
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         FavoriteHeader(favorite)
-        departures.age?.let { age ->
+        if (favorite.obsolete) ObsoleteNotice(onDelete = { confirming = true })
+        departures.age?.takeIf { !favorite.obsolete }?.let { age ->
             val spokenUpdate = formatter.updatedSpoken(age)
             Text(
                 text = formatter.updated(age),
@@ -157,8 +162,14 @@ private fun DetailContent(
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
         }
-        state.problem?.let { RefreshProblemBanner(it, departures, formatter) }
-        if (departures.directionSuspect) {
+        // Rien en cache et la récupération échoue : « Données indisponibles » + « Réessayer » (la donnée en cache, elle, reste affichée sans bloquer).
+        val unavailable = !favorite.obsolete && state.problem != null && !departures.hasData
+        if (unavailable) {
+            UnavailableNotice(state.problem!!.failure, onRetry = onRetry, modifier = Modifier.testTag(DETAIL_UNAVAILABLE_TAG))
+        } else if (!favorite.obsolete) {
+            state.problem?.let { RefreshProblemBanner(it, departures, formatter) }
+        }
+        if (departures.directionSuspect && !favorite.obsolete) {
             Surface(shape = MaterialTheme.shapes.medium, color = MaterialTheme.colorScheme.errorContainer) {
                 Column(Modifier.padding(12.dp)) {
                     DirectionSuspectLabel(Modifier.padding(top = 0.dp))
@@ -174,12 +185,16 @@ private fun DetailContent(
         // Une perturbation active passe avant les passages (elle peut les rendre caducs) ; sinon la section vient après.
         val perturbed = state.alerts.any { it.channel == AlertChannel.Perturbation }
         if (perturbed) AlertsSection(state, alertFormatter)
-        Text(stringResource(R.string.detail_next_departures), style = MaterialTheme.typography.titleMedium)
-        DepartureList(departures, formatter)
+        if (!favorite.obsolete && !unavailable) {
+            Text(stringResource(R.string.detail_next_departures), style = MaterialTheme.typography.titleMedium)
+            DepartureList(departures, formatter)
+        }
         if (!perturbed) AlertsSection(state, alertFormatter)
-        OutlinedButton(onClick = onAddWidget, modifier = Modifier.fillMaxWidth().padding(top = 8.dp)) {
-            Icon(Icons.Default.Add, contentDescription = null, modifier = Modifier.padding(end = 8.dp))
-            Text(stringResource(R.string.detail_add_widget))
+        if (!favorite.obsolete) {
+            OutlinedButton(onClick = onAddWidget, modifier = Modifier.fillMaxWidth().padding(top = 8.dp)) {
+                Icon(Icons.Default.Add, contentDescription = null, modifier = Modifier.padding(end = 8.dp))
+                Text(stringResource(R.string.detail_add_widget))
+            }
         }
         state.widgetPinProblem?.let { problem ->
             Text(
@@ -258,6 +273,29 @@ private fun AlertsSection(state: FavoriteDetailUiState.Content, formatter: Alert
                 style = MaterialTheme.typography.bodyLarge,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
+        }
+    }
+}
+
+/** Repère de test de l'état « Données indisponibles » de E3. */
+internal const val DETAIL_UNAVAILABLE_TAG = "detail-unavailable"
+
+/** Favori obsolète : message et proposition de suppression (avec la confirmation habituelle) ; aucune requête réseau. */
+@Composable
+private fun ObsoleteNotice(onDelete: () -> Unit) {
+    Surface(shape = MaterialTheme.shapes.medium, color = MaterialTheme.colorScheme.errorContainer) {
+        Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            Text(
+                text = stringResource(R.string.favorite_obsolete),
+                style = MaterialTheme.typography.titleMedium,
+                color = MaterialTheme.colorScheme.onErrorContainer,
+            )
+            Text(
+                text = stringResource(R.string.favorite_obsolete_hint),
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onErrorContainer,
+            )
+            Button(onClick = onDelete, modifier = Modifier.padding(top = 4.dp)) { Text(stringResource(R.string.detail_delete)) }
         }
     }
 }

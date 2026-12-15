@@ -82,6 +82,12 @@ class FakeWidgetRefreshState : WidgetRefreshState {
     override suspend fun clear() {
         started = null
     }
+
+    var failed = false
+    override suspend fun lastRefreshFailed(): Boolean = failed
+    override suspend fun markRefreshFailed(failed: Boolean) {
+        this.failed = failed
+    }
 }
 
 /** Planificateur qui journalise les demandes (aucun WorkManager). */

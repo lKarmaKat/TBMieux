@@ -108,7 +108,8 @@ class DepartureTextFormatter(private val resources: Resources) {
     }
 
     /** Texte affiché quand un favori n'a aucun passage à montrer. */
-    fun emptyText(departures: FavoriteDepartures): String = when {
+    fun emptyText(departures: FavoriteDepartures, unavailable: Boolean = false): String = when {
+        !departures.hasData && unavailable -> resources.getString(R.string.departure_unavailable)
         !departures.hasData -> resources.getString(R.string.departure_no_data)
         departures.emptyReason == EmptyReason.OutOfDate -> resources.getString(R.string.departure_out_of_date)
         else -> resources.getString(R.string.departure_none)
@@ -119,13 +120,23 @@ class DepartureTextFormatter(private val resources: Resources) {
      * dans 4 minutes, puis 12 minutes » ; avec [alertLevel] : « Ligne 1, Manège, direction ..., perturbation en cours,
      * prochain passage ... ».
      */
-    fun favoriteDescription(favorite: Favorite, departures: FavoriteDepartures, alertLevel: AlertLevel = AlertLevel.None): String {
+    fun favoriteDescription(
+        favorite: Favorite,
+        departures: FavoriteDepartures,
+        alertLevel: AlertLevel = AlertLevel.None,
+        unavailable: Boolean = false,
+    ): String {
         val parts = mutableListOf(
             resources.getString(R.string.favorites_item_description, favorite.lineCode, favorite.stopName, favorite.directionLabel),
         )
+        if (favorite.obsolete) {
+            parts += resources.getString(R.string.spoken_obsolete)
+            return parts.joinToString(", ")
+        }
         alertFormatter.levelSpoken(alertLevel)?.let { parts += it }
         if (departures.departures.isEmpty()) {
             parts += when {
+                !departures.hasData && unavailable -> resources.getString(R.string.spoken_unavailable)
                 !departures.hasData -> resources.getString(R.string.spoken_no_data)
                 departures.emptyReason == EmptyReason.OutOfDate -> resources.getString(R.string.spoken_out_of_date)
                 else -> resources.getString(R.string.spoken_none)

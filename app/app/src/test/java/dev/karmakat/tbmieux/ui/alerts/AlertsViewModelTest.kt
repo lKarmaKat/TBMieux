@@ -230,6 +230,36 @@ class AlertsViewModelTest {
     }
 
     @Test
+    fun `jamais charge et echec - donnees indisponibles, puis jamais avec un cache`() = runTest(main.dispatcher) {
+        add("S1", "L1")
+        alertSource.error = IOException("hors ligne")
+        viewModel.uiState.test {
+            viewModel.onScreenStarted()
+            val unavailable = latest(this)
+            assertTrue(unavailable.unavailable)
+            assertEquals(RefreshFailure.Network, unavailable.problem)
+
+            // « Réessayer » : tirer pour rafraîchir, le réseau est revenu.
+            advance(Duration.ofSeconds(6))
+            alertSource.error = null
+            alertSource.batch = AlertBatch(clock.now, listOf(alert("b", "L1")))
+            viewModel.refresh()
+            val back = latest(this)
+            assertFalse(back.unavailable)
+            assertEquals(listOf("b"), back.messages.map { it.alert.id })
+
+            // Une panne ultérieure avec cache : bandeau discret, pas d'état bloquant.
+            advance(Duration.ofSeconds(6))
+            alertSource.error = IOException("hors ligne")
+            viewModel.refresh()
+            val offline = latest(this)
+            assertFalse(offline.unavailable)
+            assertEquals(RefreshFailure.Network, offline.problem)
+            cancelAndIgnoreRemainingEvents()
+        }
+    }
+
+    @Test
     fun `un echec reste signale quand l'ouverture suivante est ignoree par le delai apres echec`() = runTest(main.dispatcher) {
         add("S1", "L1")
         alertSource.error = IOException("hors ligne")

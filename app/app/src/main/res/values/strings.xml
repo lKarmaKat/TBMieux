@@ -250,4 +250,20 @@
     <string name="battery_help_reliable">Même ainsi, l\'actualisation automatique n\'est jamais garantie : le bouton d\'actualisation du widget et l\'ouverture de l\'application restent les moyens fiables d\'obtenir des passages à jour.</string>
     <string name="battery_help_open_settings">Ouvrir les réglages de batterie</string>
     <string name="battery_help_close">Fermer</string>
+
+    <!-- Favoris obsolètes (S7) -->
+    <string name="favorite_obsolete">Arrêt ou ligne supprimé du réseau</string>
+    <string name="favorite_obsolete_hint">Cet arrêt ou cette ligne n\'existe plus dans les données TBM : plus aucun passage ne sera affiché. Supprimez ce favori, puis recréez-le si besoin.</string>
+    <string name="favorite_obsolete_delete">Supprimer</string>
+    <string name="spoken_obsolete">arrêt ou ligne supprimé du réseau</string>
+    <string name="widget_obsolete">Supprimé du réseau</string>
+
+    <!-- Données indisponibles (S7) : rien en cache et la récupération échoue ; distinct de « Aucun passage prévu » -->
+    <string name="data_unavailable_title">Données indisponibles</string>
+    <string name="data_unavailable_network">Pas de connexion : les données n\'ont pas pu être chargées.</string>
+    <string name="data_unavailable_server">Le serveur TBM ne répond pas correctement pour le moment.</string>
+    <string name="data_unavailable_retry">Réessayer</string>
+    <string name="departure_unavailable">Données indisponibles</string>
+    <string name="spoken_unavailable">données indisponibles</string>
+    <string name="widget_unavailable">Données indisponibles</string>
 </resources>

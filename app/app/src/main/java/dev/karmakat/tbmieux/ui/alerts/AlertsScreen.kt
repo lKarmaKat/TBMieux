@@ -51,6 +51,8 @@ import dev.karmakat.tbmieux.ui.common.AlertTextFormatter
 import dev.karmakat.tbmieux.ui.common.DepartureTextFormatter
 import dev.karmakat.tbmieux.ui.common.LineBadge
 import dev.karmakat.tbmieux.ui.common.SectionTitle
+import dev.karmakat.tbmieux.ui.common.UnavailableNotice
+import androidx.compose.ui.platform.testTag
 import dev.karmakat.tbmieux.ui.common.rememberAlertTextFormatter
 import dev.karmakat.tbmieux.ui.common.rememberDepartureTextFormatter
 
@@ -113,7 +115,7 @@ fun AlertsScreen(
                 onRefresh = onRefresh,
                 modifier = Modifier.weight(1f).fillMaxWidth(),
             ) {
-                AlertsList(state, alertFormatter, PaddingValues(bottom = innerPadding.calculateBottomPadding() + 16.dp))
+                AlertsList(state, alertFormatter, PaddingValues(bottom = innerPadding.calculateBottomPadding() + 16.dp), onRetry = onRefresh)
             }
         }
     }
@@ -138,11 +140,16 @@ private fun AllLinesSwitch(checked: Boolean, onCheckedChange: (Boolean) -> Unit)
     }
 }
 
+/** Repère de test de l'état « Données indisponibles » de E4. */
+internal const val ALERTS_UNAVAILABLE_TAG = "alerts-unavailable"
+
 /** Âge de la dernière récupération, et bandeau non bloquant « hors ligne » / « données anciennes » (cache conservé). */
 @Composable
 private fun StatusHeader(state: AlertsUiState, formatter: DepartureTextFormatter) {
     val age = state.age
     val banner = when {
+        // Rien de chargé : l'état « Données indisponibles » de la liste dit déjà tout.
+        state.unavailable -> null
         state.problem != null -> formatter.refreshProblem(RefreshProblem(state.problem, partial = false), age)
         state.stale && age != null -> stringResource(R.string.alerts_stale, formatter.age(age))
         else -> null
@@ -171,14 +178,18 @@ private fun StatusHeader(state: AlertsUiState, formatter: DepartureTextFormatter
 }
 
 @Composable
-private fun AlertsList(state: AlertsUiState, formatter: AlertTextFormatter, contentPadding: PaddingValues) {
+private fun AlertsList(state: AlertsUiState, formatter: AlertTextFormatter, contentPadding: PaddingValues, onRetry: () -> Unit) {
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
         contentPadding = contentPadding,
         verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
         if (state.groups.isEmpty() && state.messages.isEmpty()) {
-            item { EmptyState(state) }
+            if (state.unavailable) {
+                item { UnavailableNotice(checkNotNull(state.problem), onRetry = onRetry, retryEnabled = !state.refreshing, modifier = Modifier.testTag(ALERTS_UNAVAILABLE_TAG)) }
+            } else {
+                item { EmptyState(state) }
+            }
             return@LazyColumn
         }
         if (state.messages.isNotEmpty()) {

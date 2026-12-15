@@ -88,6 +88,53 @@ class FavoriteDetailViewModelTest {
     }
 
     @Test
+    fun `favori obsolete - expose tel quel et aucune requete reseau a l'ouverture ni au tirer pour rafraichir`() = runTest(main.dispatcher) {
+        add("S1")
+        val id = repo.current[0].id
+        repo.setObsolete(id)
+        val viewModel = viewModel(id)
+        viewModel.uiState.test {
+            val state = content(this)
+            assertTrue(state.favorite.obsolete)
+            assertFalse(state.departures.hasData)
+            viewModel.onScreenStarted()
+            viewModel.refresh()
+            runCurrent()
+            assertTrue(source.calls.isEmpty())
+            cancelAndIgnoreRemainingEvents()
+        }
+        // « Proposition de suppression » : la suppression retire le favori (jamais silencieuse ailleurs).
+        viewModel.delete()
+        runCurrent()
+        assertTrue(repo.current.isEmpty())
+    }
+
+    @Test
+    fun `rien en cache et reseau en echec - probleme expose avec donnees absentes (donnees indisponibles)`() = runTest(main.dispatcher) {
+        add("S1")
+        source.errors["S1"] = IOException("hors ligne")
+        val viewModel = viewModel(repo.current[0].id)
+        viewModel.uiState.test {
+            runCurrent()
+            viewModel.refresh()
+            runCurrent()
+            val state = content(this)
+            assertEquals(RefreshFailure.Network, state.problem!!.failure)
+            assertFalse(state.departures.hasData)
+            // « Réessayer » : le réseau revient, l'état disparaît.
+            source.errors.clear()
+            source.batches["S1"] = DepartureBatch("S1", clock.now, listOf(dep(120)))
+            clock.advance(Duration.ofSeconds(20))
+            viewModel.refresh()
+            runCurrent()
+            val ok = content(this)
+            assertNull(ok.problem)
+            assertTrue(ok.departures.hasData)
+            cancelAndIgnoreRemainingEvents()
+        }
+    }
+
+    @Test
     fun `sens a verifier confirme apres deux actualisations, comme sur la liste`() = runTest(main.dispatcher) {
         add("S1")
         cache.put(StopDepartures("S1", clock.now, clock.now, listOf(dep(60, direction = "1"))))

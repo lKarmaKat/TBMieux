@@ -6,6 +6,7 @@ import dev.karmakat.tbmieux.domain.WidgetState
 import dev.karmakat.tbmieux.domain.WidgetStateBuilder
 import dev.karmakat.tbmieux.domain.nextTimeTransition
 import java.time.Duration
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.first
 
 /** Lit le cache (favoris, passages, messages) et construit l'état des widgets : aucun réseau, aucune écriture. */
@@ -26,7 +27,14 @@ class WidgetStateLoader(
         val stops = stopsOf(favorites.filter { f -> configs.values.any { f.id in it } })
         val alerts = deps.alertCache.observe().first()
         val coverage = deps.refreshDepartures.coverage.value
-        return configs.mapValues { (_, ids) -> builder.buildAll(ids, favorites, stops, alerts, coverage) }
+        val refreshFailed = try {
+            deps.widgetRefreshState.lastRefreshFailed()
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: Exception) {
+            false
+        }
+        return configs.mapValues { (_, ids) -> builder.buildAll(ids, favorites, stops, alerts, coverage, refreshFailed) }
     }
 
     private suspend fun stopsOf(favorites: List<Favorite>): List<StopDepartures> =
