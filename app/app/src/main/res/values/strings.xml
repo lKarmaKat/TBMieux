@@ -170,6 +170,14 @@
     <string name="alerts_all_lines">Toutes les lignes du réseau</string>
     <string name="alerts_section_favorites">Lignes de vos favoris</string>
     <string name="alerts_section_others">Autres lignes du réseau</string>
+    <string name="alerts_section_multi">Messages concernant plusieurs lignes</string>
+    <string name="alerts_lines">Lignes : %1$s</string>
+    <string name="alerts_lines_more">%1$s (+%2$d)</string>
+    <string name="alerts_lines_spoken">Lignes %1$s</string>
+    <plurals name="alerts_lines_more_spoken">
+        <item quantity="one">%1$s et %2$d autre ligne</item>
+        <item quantity="other">%1$s et %2$d autres lignes</item>
+    </plurals>
     <string name="alerts_line_title">Ligne %1$s</string>
     <string name="alerts_line_unknown">Ligne %1$s (hors référentiel)</string>
     <string name="alerts_empty_favorites">Aucune perturbation sur vos lignes</string>

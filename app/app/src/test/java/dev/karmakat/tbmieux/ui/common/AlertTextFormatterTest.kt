@@ -31,6 +31,16 @@ class AlertTextFormatterTest {
     ) = Alert("m", 1, channel, "L1", short, long, validUntil)
 
     @Test
+    fun `lignes d'un message - trois codes au plus puis le reste, texte et lecture vocale`() {
+        assertEquals("Lignes : 1, 7", formatter.linesText(listOf("1", "7")))
+        assertEquals("Lignes : 1, 7, 460", formatter.linesText(listOf("1", "7", "460")))
+        assertEquals("Lignes : 1, 7, 460 (+60)", formatter.linesText(listOf("1", "7", "460") + (1..60).map { "x$it" }))
+        assertEquals("Lignes 1, 7", formatter.linesSpoken(listOf("1", "7")))
+        assertEquals("Lignes 1, 7, 460 et 1 autre ligne", formatter.linesSpoken(listOf("1", "7", "460", "9")))
+        assertEquals("Lignes 1, 7, 460 et 60 autres lignes", formatter.linesSpoken(listOf("1", "7", "460") + (1..60).map { "x$it" }))
+    }
+
+    @Test
     fun `libelles de canal - texte et pas seulement la couleur`() {
         assertEquals("Perturbation", formatter.channelLabel(AlertChannel.Perturbation))
         assertEquals("Information", formatter.channelLabel(AlertChannel.Information))

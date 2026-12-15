@@ -90,10 +90,9 @@ class AlertsViewModelTest {
             val state = latest(this)
             assertTrue(state.loaded)
             assertFalse(state.showAllLines)
-            assertEquals(listOf("2", "10"), state.groups.map { it.code }) // tri naturel : 2 avant 10
-            assertEquals(listOf("p", "i"), state.groups[0].alerts.map { it.id })
-            assertEquals("Lianes 2", state.groups[0].name)
-            assertTrue(state.groups.all { it.isFavoriteLine && it.known })
+            assertTrue(state.groups.isEmpty()) // mode favoris : une carte par message, pas de groupes par ligne
+            assertEquals(listOf("p", "x", "i"), state.messages.map { it.alert.id }) // perturbations d'abord, tri naturel : 2 avant 10
+            assertEquals(listOf(listOf("2"), listOf("10"), listOf("2")), state.messages.map { it.lineCodes })
             cancelAndIgnoreRemainingEvents()
         }
     }
@@ -103,7 +102,7 @@ class AlertsViewModelTest {
         add("S1", "L10")
         alertCache.put(listOf(alert("a", "LA"), alert("b", "L10"), alert("c", "L1"), alert("d", "L2")))
         viewModel.uiState.test {
-            assertEquals(listOf("10"), latest(this).groups.map { it.code })
+            assertEquals(listOf("10"), latest(this).messages.flatMap { it.lineCodes })
 
             viewModel.setShowAllLines(true)
             val all = latest(this)
@@ -112,7 +111,9 @@ class AlertsViewModelTest {
             assertEquals(listOf(true, false, false, false), all.groups.map { it.isFavoriteLine })
 
             viewModel.setShowAllLines(false)
-            assertEquals(listOf("10"), latest(this).groups.map { it.code })
+            val back = latest(this)
+            assertEquals(listOf("10"), back.messages.flatMap { it.lineCodes })
+            assertTrue(back.groups.isEmpty())
             cancelAndIgnoreRemainingEvents()
         }
     }
@@ -155,9 +156,9 @@ class AlertsViewModelTest {
             ),
         )
         viewModel.uiState.test {
-            assertEquals(listOf("bientot", "sans-fin"), latest(this).groups.single().alerts.map { it.id })
+            assertEquals(listOf("bientot", "sans-fin"), latest(this).messages.map { it.alert.id })
             advance(Duration.ofSeconds(31))
-            assertEquals(listOf("sans-fin"), latest(this).groups.single().alerts.map { it.id })
+            assertEquals(listOf("sans-fin"), latest(this).messages.map { it.alert.id })
             cancelAndIgnoreRemainingEvents()
         }
     }
@@ -166,19 +167,19 @@ class AlertsViewModelTest {
     fun `etats vides - jamais charge, pas de favori, rien a signaler`() = runTest(main.dispatcher) {
         viewModel.uiState.test {
             val never = latest(this)
-            assertTrue(never.groups.isEmpty())
+            assertTrue(never.messages.isEmpty())
             assertNull(never.age) // jamais chargé : l'écran dit « non chargées », pas « aucune perturbation »
             assertFalse(never.hasFavorites)
 
             alertCache.put(listOf(alert("a", "L1")))
             val noFavorite = latest(this)
-            assertTrue(noFavorite.groups.isEmpty())
+            assertTrue(noFavorite.messages.isEmpty())
             assertFalse(noFavorite.hasFavorites)
             assertEquals(0L, noFavorite.age!!.minutes)
 
             add("S2", "L2")
             val nothingOnMyLines = latest(this)
-            assertTrue(nothingOnMyLines.groups.isEmpty())
+            assertTrue(nothingOnMyLines.messages.isEmpty())
             assertTrue(nothingOnMyLines.hasFavorites)
             cancelAndIgnoreRemainingEvents()
         }
@@ -212,7 +213,7 @@ class AlertsViewModelTest {
             viewModel.onScreenStarted()
             val offline = latest(this)
             assertEquals(RefreshFailure.Network, offline.problem)
-            assertEquals(listOf("a"), offline.groups.single().alerts.map { it.id })
+            assertEquals(listOf("a"), offline.messages.map { it.alert.id })
             assertEquals(20L, offline.age!!.minutes)
             assertFalse(offline.refreshing)
 
@@ -222,7 +223,7 @@ class AlertsViewModelTest {
             viewModel.refresh() // tirer pour rafraîchir : force
             val back = latest(this)
             assertNull(back.problem)
-            assertEquals(listOf("b"), back.groups.single().alerts.map { it.id })
+            assertEquals(listOf("b"), back.messages.map { it.alert.id })
             assertEquals(0L, back.age!!.minutes)
             cancelAndIgnoreRemainingEvents()
         }
@@ -281,12 +282,12 @@ class AlertsViewModelTest {
         add("S1", "L1"); add("S2", "L2")
         alertCache.put(listOf(alert("a", "L1"), alert("b", "L2")))
         viewModel.uiState.test {
-            assertEquals(listOf("1", "2"), latest(this).groups.map { it.code })
+            assertEquals(listOf("1", "2"), latest(this).messages.flatMap { it.lineCodes })
             repo.remove(repo.current[0].id)
-            assertEquals(listOf("2"), latest(this).groups.map { it.code })
+            assertEquals(listOf("2"), latest(this).messages.flatMap { it.lineCodes })
             repo.remove(repo.current[0].id)
             val empty = latest(this)
-            assertTrue(empty.groups.isEmpty())
+            assertTrue(empty.messages.isEmpty())
             assertFalse(empty.hasFavorites)
             cancelAndIgnoreRemainingEvents()
         }
@@ -296,12 +297,68 @@ class AlertsViewModelTest {
     fun `referentiel remplace pendant l'affichage - le code est relu`() = runTest(main.dispatcher) {
         add("S1", "L9")
         alertCache.put(listOf(alert("a", "L9")))
+        viewModel.setShowAllLines(true)
         viewModel.uiState.test {
             assertFalse(latest(this).groups.single().known)
             lines.state.value = lines.state.value + ("L9" to LineInfo("9", "Corol 9"))
             val known = latest(this).groups.single()
             assertTrue(known.known)
             assertEquals("9", known.code)
+            cancelAndIgnoreRemainingEvents()
+        }
+    }
+
+    private fun multi(id: String, vararg refs: String) = refs.map { alert(id, it) }
+
+    @Test
+    fun `mode favoris - une carte par message, seulement les lignes favorites concernees, favorites en tri naturel`() = runTest(main.dispatcher) {
+        add("S1", "L10"); add("S2", "L2")
+        alertCache.put(multi("m", "L10", "L1", "L2", "LA") + alert("seul", "L10"))
+        viewModel.uiState.test {
+            val state = latest(this)
+            assertTrue(state.groups.isEmpty())
+            assertEquals(listOf("m", "seul"), state.messages.map { it.alert.id }.sorted().sortedBy { if (it == "m") 0 else 1 })
+            val m = state.messages.first { it.alert.id == "m" }
+            assertEquals(listOf("2", "10"), m.lineCodes) // L1 et LA ne sont pas des favoris : absentes
+            assertTrue(m.hasFavoriteLine)
+            assertEquals(2, state.messages.size) // un message sur 4 lignes = une seule carte
+            cancelAndIgnoreRemainingEvents()
+        }
+    }
+
+    @Test
+    fun `mode favoris - un message sans aucune ligne favorite n'apparait pas`() = runTest(main.dispatcher) {
+        add("S1", "L1")
+        alertCache.put(multi("m", "L2", "L10", "LA"))
+        viewModel.uiState.test {
+            assertTrue(latest(this).messages.isEmpty())
+            cancelAndIgnoreRemainingEvents()
+        }
+    }
+
+    @Test
+    fun `mode reseau - section multi-lignes a partir de 4 lignes, groupes par ligne pour les autres`() = runTest(main.dispatcher) {
+        add("S1", "LA")
+        alertCache.put(multi("grand", "L1", "L2", "L10", "LA") + multi("trois", "L1", "L2", "L10") + alert("seul", "L2"))
+        viewModel.setShowAllLines(true)
+        viewModel.uiState.test {
+            val state = latest(this)
+            assertEquals(listOf("grand"), state.messages.map { it.alert.id })
+            assertEquals(listOf("A", "1", "2", "10"), state.messages.single().lineCodes) // favorite d'abord, puis tri naturel
+            assertEquals(listOf("1", "2", "10"), state.groups.map { it.code })
+            assertEquals(listOf("trois"), state.groups[0].alerts.map { it.id })
+            assertEquals(listOf("seul", "trois"), state.groups[1].alerts.map { it.id }.sorted())
+            cancelAndIgnoreRemainingEvents()
+        }
+    }
+
+    @Test
+    fun `message multi-lignes avec une ligne hors referentiel - code deduit, compteur d'E1 inchange`() = runTest(main.dispatcher) {
+        add("S1", "bordeaux:Line:460:LOC")
+        alertCache.put(multi("m", "L1", "L2", "L10", "bordeaux:Line:460:LOC"))
+        viewModel.setShowAllLines(true)
+        viewModel.uiState.test {
+            assertEquals(listOf("460", "1", "2", "10"), latest(this).messages.single().lineCodes)
             cancelAndIgnoreRemainingEvents()
         }
     }

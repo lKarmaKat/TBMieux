@@ -31,6 +31,24 @@ class AlertTextFormatter(private val resources: Resources) {
     /** « Aucune perturbation connue (dernière mise à jour il y a 20 min). » : le « rien à signaler » d'une donnée ancienne. */
     fun noneKnownStale(age: DataAge): String = resources.getString(R.string.detail_alerts_none_stale, departureFormatter.age(age))
 
+    /** « Lignes : 1, 7, 460 (+60) » : au plus [MAX_LINE_CODES] codes, puis le nombre de lignes restantes. */
+    fun linesText(codes: List<String>): String {
+        val shown = codes.take(MAX_LINE_CODES).joinToString(", ")
+        val more = codes.size - MAX_LINE_CODES
+        return resources.getString(R.string.alerts_lines, if (more > 0) resources.getString(R.string.alerts_lines_more, shown, more) else shown)
+    }
+
+    /** Lecture vocale de [linesText] : « Lignes 1, 7, 460 et 60 autres lignes ». */
+    fun linesSpoken(codes: List<String>): String {
+        val shown = codes.take(MAX_LINE_CODES).joinToString(", ")
+        val more = codes.size - MAX_LINE_CODES
+        return if (more > 0) {
+            resources.getString(R.string.alerts_lines_spoken, resources.getQuantityString(R.plurals.alerts_lines_more_spoken, more, shown, more))
+        } else {
+            resources.getString(R.string.alerts_lines_spoken, shown)
+        }
+    }
+
     fun showDetailsLabel(alert: Alert): String = resources.getString(R.string.alert_show_details_for, title(alert))
 
     fun hideDetailsLabel(alert: Alert): String = resources.getString(R.string.alert_hide_details_for, title(alert))
@@ -79,6 +97,10 @@ class AlertTextFormatter(private val resources: Resources) {
         } else {
             resources.getString(R.string.favorites_alerts_action)
         }
+
+    private companion object {
+        const val MAX_LINE_CODES = 3
+    }
 }
 
 @Composable

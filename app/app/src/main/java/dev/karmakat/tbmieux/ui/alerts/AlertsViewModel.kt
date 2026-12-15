@@ -43,13 +43,32 @@ data class LineAlerts(
     val alerts: List<Alert>,
 )
 
+/**
+ * Un message (une carte) et les lignes qu'il concerne. [alert] est l'une des lignes du message (texte identique pour toutes).
+ *
+ * @property lineCodes codes des lignes concernées : lignes des favoris d'abord, puis tri naturel ; en mode favoris, seulement les favorites.
+ */
+data class MessageAlerts(
+    val alert: Alert,
+    val lineCodes: List<String>,
+    val hasFavoriteLine: Boolean,
+)
+
+/** Un message est « multi-lignes » à partir de ce nombre de lignes (mode réseau). */
+const val MULTI_LINE_THRESHOLD = 4
+
 data class AlertsUiState(
     /** `false` tant que la première lecture du cache n'est pas terminée. */
     val loaded: Boolean = false,
     /** Interrupteur « Toutes les lignes du réseau » ; faux : lignes des favoris seulement. */
     val showAllLines: Boolean = false,
     val hasFavorites: Boolean = false,
-    /** Groupes par ligne : d'abord les lignes des favoris, puis les autres ; chacun en tri naturel des codes. */
+    /**
+     * Cartes par message : en mode favoris, tous les messages touchant un favori ; en mode réseau, seulement ceux qui
+     * concernent au moins [MULTI_LINE_THRESHOLD] lignes (section « Messages concernant plusieurs lignes »).
+     */
+    val messages: List<MessageAlerts> = emptyList(),
+    /** Mode réseau : groupes par ligne des autres messages, lignes des favoris d'abord puis tri naturel. Vide en mode favoris. */
     val groups: List<LineAlerts> = emptyList(),
     /** Âge de la dernière récupération réussie ; `null` : aucune à ce jour (jamais chargé). */
     val age: DataAge? = null,
@@ -106,24 +125,56 @@ class AlertsViewModel(
         val active = board.cache.alerts.active(now)
         val visible = if (all) active else active.filter { it.lineRef in favoriteLines }
         val order = alertComparator { board.lines.codeOf(it) }
-        val groups = visible.groupBy { it.lineRef }.map { (lineRef, alerts) ->
-            LineAlerts(
-                lineRef = lineRef,
-                code = board.lines.codeOf(lineRef),
-                name = board.lines[lineRef]?.name,
-                known = lineRef in board.lines,
-                isFavoriteLine = lineRef in favoriteLines,
-                alerts = alerts.sortedWith(order),
+        val lineOrder = Comparator<String> { a, b ->
+            val fa = a in favoriteLines
+            val fb = b in favoriteLines
+            when {
+                fa != fb -> if (fa) -1 else 1
+                else -> LineCodeComparator.compare(board.lines.codeOf(a), board.lines.codeOf(b)).takeIf { it != 0 } ?: a.compareTo(b)
+            }
+        }
+        val byMessage = visible.groupBy { it.id }.values.map { rows ->
+            val refs = rows.map { it.lineRef }.distinct().sortedWith(lineOrder)
+            val first = rows.first { it.lineRef == refs.first() }
+            Triple(first, refs, refs.any { it in favoriteLines })
+        }
+        fun card(entry: Triple<Alert, List<String>, Boolean>) =
+            MessageAlerts(entry.first, entry.second.map { board.lines.codeOf(it) }, entry.third)
+        val cardOrder = Comparator<Triple<Alert, List<String>, Boolean>> { a, b ->
+            when {
+                a.third != b.third -> if (a.third) -1 else 1
+                else -> order.compare(a.first, b.first)
+            }
+        }
+        val messages: List<MessageAlerts>
+        val groups: List<LineAlerts>
+        if (!all) {
+            messages = byMessage.sortedWith(cardOrder).map(::card)
+            groups = emptyList()
+        } else {
+            val (multi, single) = byMessage.partition { it.second.size >= MULTI_LINE_THRESHOLD }
+            messages = multi.sortedWith(cardOrder).map(::card)
+            val singleIds = single.map { it.first.id }.toSet()
+            groups = visible.filter { it.id in singleIds }.groupBy { it.lineRef }.map { (lineRef, alerts) ->
+                LineAlerts(
+                    lineRef = lineRef,
+                    code = board.lines.codeOf(lineRef),
+                    name = board.lines[lineRef]?.name,
+                    known = lineRef in board.lines,
+                    isFavoriteLine = lineRef in favoriteLines,
+                    alerts = alerts.sortedWith(order),
+                )
+            }.sortedWith(
+                compareBy<LineAlerts> { !it.isFavoriteLine }
+                    .thenComparator { a, b -> LineCodeComparator.compare(a.code, b.code) }
+                    .thenBy { it.lineRef },
             )
-        }.sortedWith(
-            compareBy<LineAlerts> { !it.isFavoriteLine }
-                .thenComparator { a, b -> LineCodeComparator.compare(a.code, b.code) }
-                .thenBy { it.lineRef },
-        )
+        }
         AlertsUiState(
             loaded = true,
             showAllLines = all,
             hasFavorites = board.favorites.isNotEmpty(),
+            messages = messages,
             groups = groups,
             age = board.cache.fetchedAt?.let { DataAge.of(it, now) },
             refreshing = refresh.refreshing,

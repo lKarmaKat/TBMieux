@@ -69,7 +69,14 @@ fun AlertChannelIcon(channel: AlertChannel, modifier: Modifier = Modifier, size:
  * TalkBack lit l'en-tête d'un seul bloc (« Perturbation, Déviation..., jusqu'au 31/12 ») puis le bouton « Voir le détail ».
  */
 @Composable
-fun AlertCard(alert: Alert, now: Instant, formatter: AlertTextFormatter, modifier: Modifier = Modifier) {
+fun AlertCard(
+    alert: Alert,
+    now: Instant,
+    formatter: AlertTextFormatter,
+    modifier: Modifier = Modifier,
+    /** Codes des lignes concernées, pour une carte hors groupe de ligne (E4 groupé par message) ; `null` : pas de ligne affichée. */
+    lineCodes: List<String>? = null,
+) {
     var expanded by rememberSaveable(alert.id, alert.lineRef) { mutableStateOf(false) }
     val details = alert.details
     val perturbation = alert.channel == AlertChannel.Perturbation
@@ -80,7 +87,7 @@ fun AlertCard(alert: Alert, now: Instant, formatter: AlertTextFormatter, modifie
         contentColor = if (perturbation) MaterialTheme.colorScheme.onErrorContainer else MaterialTheme.colorScheme.onSurfaceVariant,
     ) {
         Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-            val spoken = formatter.description(alert, now)
+            val spoken = formatter.description(alert, now) + (lineCodes?.let { ". " + formatter.linesSpoken(it) } ?: "")
             Column(modifier = Modifier.clearAndSetSemantics { contentDescription = spoken }, verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Icon(
@@ -97,6 +104,7 @@ fun AlertCard(alert: Alert, now: Instant, formatter: AlertTextFormatter, modifie
                 }
                 Text(text = formatter.title(alert), style = MaterialTheme.typography.titleSmall)
                 formatter.validUntil(alert, now)?.let { Text(text = it, style = MaterialTheme.typography.bodySmall) }
+                lineCodes?.let { Text(text = formatter.linesText(it), style = MaterialTheme.typography.bodySmall, fontWeight = FontWeight.Bold) }
             }
             if (details != null) {
                 if (expanded) Text(text = details, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.padding(top = 4.dp))
