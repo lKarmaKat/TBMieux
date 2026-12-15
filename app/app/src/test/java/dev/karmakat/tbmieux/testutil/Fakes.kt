@@ -101,3 +101,12 @@ class FakeLineDirectory(lines: Map<String, dev.karmakat.tbmieux.domain.LineInfo>
     val state = MutableStateFlow(lines)
     override fun observe(): Flow<Map<String, dev.karmakat.tbmieux.domain.LineInfo>> = state
 }
+
+/** Attend (sondage) qu'une condition produite par un travail WorkManager asynchrone soit vraie ; échoue après [timeoutMs]. */
+fun awaitUntil(message: String = "condition non atteinte", timeoutMs: Long = 10_000, condition: () -> Boolean) {
+    val deadline = System.currentTimeMillis() + timeoutMs
+    while (!condition()) {
+        if (System.currentTimeMillis() > deadline) throw AssertionError("$message (délai de $timeoutMs ms dépassé)")
+        Thread.sleep(20)
+    }
+}
