@@ -19,11 +19,15 @@ import dev.karmakat.tbmieux.domain.RefreshFailure
 import dev.karmakat.tbmieux.domain.RefreshProblem
 import dev.karmakat.tbmieux.domain.StopDepartures
 import dev.karmakat.tbmieux.domain.SuspectDirectionTracker
+import dev.karmakat.tbmieux.widget.NoWidgetPinner
+import dev.karmakat.tbmieux.widget.PinResult
+import dev.karmakat.tbmieux.widget.WidgetPinner
 import java.time.Clock
 import java.time.Duration
 import java.time.Instant
 import java.util.concurrent.CancellationException
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -66,6 +70,8 @@ sealed interface FavoriteDetailUiState {
         val alertAge: DataAge? = null,
         /** Instant du calcul (horloge injectée) : année de référence des dates de fin de validité. */
         val now: Instant = Instant.EPOCH,
+        /** Dernière issue d'« Ajouter un widget » à signaler (échec ou lanceur incompatible) ; `null` : rien à dire. */
+        val widgetPinProblem: PinResult? = null,
     ) : FavoriteDetailUiState
 }
 
@@ -77,6 +83,7 @@ class FavoriteDetailViewModel(
     private val alertCache: AlertCache,
     private val refreshAlerts: RefreshAlerts,
     private val clock: Clock,
+    private val widgetPinner: WidgetPinner = NoWidgetPinner,
     private val presenter: DeparturePresenter = DeparturePresenter(),
     private val suspectTracker: SuspectDirectionTracker = SuspectDirectionTracker(),
     private val tickInterval: Duration = Duration.ofSeconds(15),
@@ -86,6 +93,10 @@ class FavoriteDetailViewModel(
     private data class RefreshState(val refreshing: Boolean = false, val problem: RefreshProblem? = null)
 
     private val refreshState = MutableStateFlow(RefreshState())
+
+    /** Issue de la dernière demande d'épinglage qui mérite d'être affichée (`Requested` : le système prend le relais). */
+    private val pinProblem = MutableStateFlow<PinResult?>(null)
+    private var pinRequest: Job? = null
     private val alertRefresh = AlertRefreshLauncher(refreshAlerts)
 
     /** Top de recalcul périodique (« maintenant » est relu à chaque calcul). */
@@ -136,8 +147,12 @@ class FavoriteDetailViewModel(
         }
     }
 
-    val uiState: StateFlow<FavoriteDetailUiState> = combine(board, refreshState) { state, refresh ->
-        if (state is FavoriteDetailUiState.Content) state.copy(refreshing = refresh.refreshing, problem = refresh.problem) else state
+    val uiState: StateFlow<FavoriteDetailUiState> = combine(board, refreshState, pinProblem) { state, refresh, pin ->
+        if (state is FavoriteDetailUiState.Content) {
+            state.copy(refreshing = refresh.refreshing, problem = refresh.problem, widgetPinProblem = pin)
+        } else {
+            state
+        }
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), FavoriteDetailUiState.Loading)
 
     /** Ouverture de l'écran : actualise l'arrêt si sa donnée a plus de [staleAfter] (ou n'existe pas). */
@@ -171,6 +186,25 @@ class FavoriteDetailViewModel(
             RefreshProblem(RefreshFailure.Storage, partial = false)
         }
         refreshState.value = RefreshState(refreshing = false, problem = problem)
+    }
+
+    /**
+     * « Ajouter un widget » : demande à Android d'épingler un widget ; la configuration du nouveau widget présélectionne ce favori.
+     * Un second appui pendant une demande en cours est ignoré.
+     */
+    fun addWidget() {
+        if (pinRequest?.isActive == true) return
+        pinProblem.value = null
+        pinRequest = viewModelScope.launch {
+            val result = try {
+                widgetPinner.requestPin(favoriteId)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                PinResult.Failed
+            }
+            pinProblem.value = result.takeIf { it != PinResult.Requested }
+        }
     }
 
     /** Supprime le favori ; l'écran se referme quand l'état passe à [FavoriteDetailUiState.NotFound]. */

@@ -11,6 +11,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.CircularProgressIndicator
@@ -53,6 +54,7 @@ import dev.karmakat.tbmieux.domain.EmptyReason
 import dev.karmakat.tbmieux.domain.Favorite
 import dev.karmakat.tbmieux.domain.FavoriteDepartures
 import dev.karmakat.tbmieux.domain.TimeLabel
+import dev.karmakat.tbmieux.widget.PinResult
 import dev.karmakat.tbmieux.domain.formatClock
 import dev.karmakat.tbmieux.ui.common.AlertCard
 import dev.karmakat.tbmieux.ui.common.AlertTextFormatter
@@ -83,6 +85,7 @@ fun FavoriteDetailRoute(viewModel: FavoriteDetailViewModel, onClose: () -> Unit)
         onBack = onClose,
         onRefresh = viewModel::refresh,
         onDelete = viewModel::delete,
+        onAddWidget = viewModel::addWidget,
     )
 }
 
@@ -95,6 +98,7 @@ fun FavoriteDetailScreen(
     onBack: () -> Unit,
     onRefresh: () -> Unit,
     onDelete: () -> Unit,
+    onAddWidget: () -> Unit = {},
 ) {
     Scaffold(
         topBar = {
@@ -121,7 +125,7 @@ fun FavoriteDetailScreen(
                 onRefresh = onRefresh,
                 modifier = Modifier.fillMaxSize().padding(innerPadding),
             ) {
-                DetailContent(state, formatter, alertFormatter, onDelete)
+                DetailContent(state, formatter, alertFormatter, onDelete, onAddWidget)
             }
         }
     }
@@ -133,6 +137,7 @@ private fun DetailContent(
     formatter: DepartureTextFormatter,
     alertFormatter: AlertTextFormatter,
     onDelete: () -> Unit,
+    onAddWidget: () -> Unit,
 ) {
     val favorite = state.favorite
     val departures = state.departures
@@ -172,6 +177,18 @@ private fun DetailContent(
         Text(stringResource(R.string.detail_next_departures), style = MaterialTheme.typography.titleMedium)
         DepartureList(departures, formatter)
         if (!perturbed) AlertsSection(state, alertFormatter)
+        OutlinedButton(onClick = onAddWidget, modifier = Modifier.fillMaxWidth().padding(top = 8.dp)) {
+            Icon(Icons.Default.Add, contentDescription = null, modifier = Modifier.padding(end = 8.dp))
+            Text(stringResource(R.string.detail_add_widget))
+        }
+        state.widgetPinProblem?.let { problem ->
+            Text(
+                text = stringResource(if (problem == PinResult.Unsupported) R.string.detail_add_widget_unsupported else R.string.detail_add_widget_failed),
+                modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.error,
+            )
+        }
         OutlinedButton(
             onClick = { confirming = true },
             modifier = Modifier.fillMaxWidth().padding(top = 8.dp),

@@ -81,6 +81,34 @@ class AlertViewsUiTest {
     private fun top(text: String) = compose.onNodeWithText(text).fetchSemanticsNode().boundsInRoot.top
 
     @Test
+    fun `E3 - le bouton Ajouter un widget declenche la demande d'epinglage`() {
+        var requests = 0
+        compose.setContent {
+            TBMieuxTheme {
+                FavoriteDetailScreen(
+                    content(emptyList(), null), departureFormatter, alertFormatter,
+                    onBack = {}, onRefresh = {}, onDelete = {}, onAddWidget = { requests++ },
+                )
+            }
+        }
+        compose.onNodeWithText("Ajouter un widget").performClick()
+        org.junit.Assert.assertEquals(1, requests)
+    }
+
+    @Test
+    fun `E3 - lanceur incompatible - message explicatif sous le bouton`() {
+        compose.setContent {
+            TBMieuxTheme {
+                FavoriteDetailScreen(
+                    content(emptyList(), null).copy(widgetPinProblem = dev.karmakat.tbmieux.widget.PinResult.Unsupported),
+                    departureFormatter, alertFormatter, onBack = {}, onRefresh = {}, onDelete = {},
+                )
+            }
+        }
+        compose.onNodeWithText("sélecteur de widgets", substring = true).assertIsDisplayed()
+    }
+
+    @Test
     fun `E3 - une perturbation active place la section des messages avant les passages`() {
         showDetail(content(listOf(alert(AlertChannel.Perturbation)), DataAge.of(now, now)))
         assertTrue(top("Perturbations et informations") < top("Prochains passages"))

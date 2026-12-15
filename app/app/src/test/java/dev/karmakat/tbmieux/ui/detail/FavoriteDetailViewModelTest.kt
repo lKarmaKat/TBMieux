@@ -17,6 +17,8 @@ import dev.karmakat.tbmieux.testutil.FakeFavoriteRepository
 import dev.karmakat.tbmieux.testutil.MainDispatcherRule
 import dev.karmakat.tbmieux.testutil.TestClock
 import dev.karmakat.tbmieux.domain.RefreshProblem
+import dev.karmakat.tbmieux.widget.PinResult
+import dev.karmakat.tbmieux.widget.WidgetPinner
 import java.io.IOException
 import java.time.Duration
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -193,6 +195,80 @@ class FavoriteDetailViewModelTest {
             viewModel.refresh()
             runCurrent()
             assertNull(content(this).problem)
+            cancelAndIgnoreRemainingEvents()
+        }
+    }
+
+    private class RecordingPinner(var result: PinResult = PinResult.Requested, var error: Exception? = null) : WidgetPinner {
+        val requested = mutableListOf<Long>()
+        var gate: kotlinx.coroutines.CompletableDeferred<Unit>? = null
+
+        override suspend fun requestPin(favoriteId: Long): PinResult {
+            requested += favoriteId
+            gate?.await()
+            error?.let { throw it }
+            return result
+        }
+    }
+
+    private fun viewModel(id: Long, pinner: WidgetPinner) =
+        FavoriteDetailViewModel(id, repo, cache, refresh, alertCache, refreshAlerts, clock, widgetPinner = pinner)
+
+    @Test
+    fun `Ajouter un widget - demande l'epinglage pour CE favori, sans message quand le systeme prend le relais`() = runTest(main.dispatcher) {
+        add("S1")
+        add("S2")
+        val pinner = RecordingPinner()
+        val viewModel = viewModel(repo.current[1].id, pinner)
+        viewModel.uiState.test {
+            runCurrent()
+            viewModel.addWidget()
+            runCurrent()
+            assertEquals(listOf(repo.current[1].id), pinner.requested)
+            assertNull(content(this).widgetPinProblem)
+            cancelAndIgnoreRemainingEvents()
+        }
+    }
+
+    @Test
+    fun `Ajouter un widget - lanceur incompatible ou echec - message, puis efface a la demande suivante`() = runTest(main.dispatcher) {
+        add("S1")
+        val pinner = RecordingPinner(PinResult.Unsupported)
+        val viewModel = viewModel(repo.current[0].id, pinner)
+        viewModel.uiState.test {
+            runCurrent()
+            viewModel.addWidget()
+            runCurrent()
+            assertEquals(PinResult.Unsupported, content(this).widgetPinProblem)
+            pinner.result = PinResult.Requested
+            viewModel.addWidget()
+            runCurrent()
+            assertNull(content(this).widgetPinProblem)
+            pinner.error = IllegalStateException("système")
+            viewModel.addWidget()
+            runCurrent()
+            assertEquals(PinResult.Failed, content(this).widgetPinProblem)
+            cancelAndIgnoreRemainingEvents()
+        }
+    }
+
+    @Test
+    fun `Ajouter un widget - un second appui pendant la demande est ignore`() = runTest(main.dispatcher) {
+        add("S1")
+        val pinner = RecordingPinner().apply { gate = kotlinx.coroutines.CompletableDeferred() }
+        val viewModel = viewModel(repo.current[0].id, pinner)
+        viewModel.uiState.test {
+            runCurrent()
+            viewModel.addWidget()
+            runCurrent()
+            viewModel.addWidget()
+            runCurrent()
+            assertEquals(1, pinner.requested.size)
+            pinner.gate!!.complete(Unit)
+            runCurrent()
+            viewModel.addWidget()
+            runCurrent()
+            assertEquals(2, pinner.requested.size)
             cancelAndIgnoreRemainingEvents()
         }
     }

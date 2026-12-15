@@ -154,6 +154,7 @@ fun TbmNavHost(
                             alertCache = container.alertCache,
                             refreshAlerts = container.refreshAlerts,
                             clock = container.clock,
+                            widgetPinner = container.widgetPinner,
                             suspectTracker = container.suspectDirectionTracker,
                         )
                     }
