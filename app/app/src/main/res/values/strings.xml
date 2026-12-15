@@ -193,4 +193,32 @@
     <string name="alert_hide_details_for">Masquer le détail : %1$s</string>
     <string name="alert_state_expanded">déplié</string>
     <string name="alert_state_collapsed">replié</string>
+
+    <!-- Widget (S5) -->
+    <string name="widget_name">Prochain passage</string>
+    <string name="widget_description">Prochain passage d\'un de vos favoris TBM, avec actualisation.</string>
+    <string name="widget_loading">Chargement…</string>
+    <string name="widget_empty">Aucun favori — touchez pour configurer</string>
+    <string name="widget_empty_spoken">Aucun favori. Touchez pour configurer le widget.</string>
+    <string name="widget_not_loaded">Non chargé</string>
+    <string name="widget_out_of_date">Données anciennes</string>
+    <string name="widget_refresh">Actualiser</string>
+    <string name="widget_refreshing">Actualisation en cours</string>
+    <string name="widget_updated">màj %1$s</string>
+    <string name="spoken_widget_updated_at">données mises à jour à %1$s</string>
+    <string name="widget_preview_line">1</string>
+    <string name="widget_preview_stop">Manège</string>
+    <string name="widget_preview_departure">4 min</string>
+
+    <!-- Configuration du widget -->
+    <string name="widget_config_title">Configurer le widget</string>
+    <string name="widget_config_hint">Choisissez le favori que ce widget affichera.</string>
+    <string name="widget_config_confirm">Valider</string>
+    <string name="widget_config_error">Impossible d\'enregistrer la configuration. Réessayez.</string>
+    <string name="widget_config_loading">Chargement des favoris…</string>
+    <string name="widget_config_no_favorites_title">Aucun favori à afficher</string>
+    <string name="widget_config_no_favorites_message">Un widget affiche un de vos favoris. Ajoutez d\'abord un favori dans l\'application, puis reconfigurez le widget.</string>
+    <string name="widget_config_add_favorite">Ajouter un favori</string>
+    <string name="widget_config_item_description">Ligne %1$s, %2$s, direction %3$s</string>
+    <string name="widget_config_item_selected">sélectionné</string>
 </resources>

@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Widget compact 2x1 (S5). La mise en page s'adapte déjà à la taille ; les formats moyen et grand arrivent en S6.
+  widgetFeatures : « reconfigurable » seul (appui long pour reconfigurer). « configuration_optional » n'est PAS
+  déclaré : il ferait sauter l'écran de configuration à la pose (Android 12+), alors que specs/03 et la liste de
+  contrôle exigent qu'il s'ouvre et que « Annuler » ne pose aucun widget.
+-->
+<appwidget-provider xmlns:android="http://schemas.android.com/apk/res/android"
+    android:configure="dev.karmakat.tbmieux.widget.WidgetConfigActivity"
+    android:description="@string/widget_description"
+    android:initialLayout="@layout/widget_initial"
+    android:minWidth="110dp"
+    android:minHeight="40dp"
+    android:minResizeWidth="110dp"
+    android:minResizeHeight="40dp"
+    android:previewLayout="@layout/widget_preview"
+    android:resizeMode="horizontal|vertical"
+    android:targetCellWidth="2"
+    android:targetCellHeight="1"
+    android:updatePeriodMillis="0"
+    android:widgetCategory="home_screen"
+    android:widgetFeatures="reconfigurable" />

@@ -27,6 +27,15 @@
     <init>(android.content.Context, androidx.work.WorkerParameters);
 }
 
+# --- Widget Glance (S5) --------------------------------------------------------------------------
+# Les règles de glance-appwidget conservent déjà les ActionCallback ; on les répète pour les nôtres (instanciés par réflexion
+# depuis l'action sérialisée dans le PendingIntent : constructeur sans argument obligatoire) et on garde le récepteur et
+# l'activité de configuration (déclarés dans le manifeste, donc déjà conservés par aapt2 : ceinture et bretelles).
+-keep class dev.karmakat.tbmieux.widget.RefreshWidgetCallback { <init>(); }
+-keep class * extends androidx.glance.appwidget.action.ActionCallback { <init>(); }
+-keep class dev.karmakat.tbmieux.widget.TbmieuxWidgetReceiver { <init>(); }
+-keep class dev.karmakat.tbmieux.widget.WidgetConfigActivity { <init>(); }
+
 # --- OkHttp : plates-formes TLS optionnelles absentes d'Android ----------------------------------
 -dontwarn okhttp3.internal.platform.**
 -dontwarn org.bouncycastle.**

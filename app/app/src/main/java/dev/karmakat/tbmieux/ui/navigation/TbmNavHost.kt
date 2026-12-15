@@ -1,6 +1,9 @@
 package dev.karmakat.tbmieux.ui.navigation
 
+import android.content.Intent
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.navigation.NavController
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
@@ -18,6 +21,7 @@ import dev.karmakat.tbmieux.ui.detail.FavoriteDetailRoute
 import dev.karmakat.tbmieux.ui.detail.FavoriteDetailViewModel
 import dev.karmakat.tbmieux.ui.favorites.FavoritesRoute
 import dev.karmakat.tbmieux.ui.favorites.FavoritesViewModel
+import dev.karmakat.tbmieux.widget.WidgetIntents
 
 object Routes {
     const val FAVORITES = "favorites"
@@ -29,10 +33,53 @@ object Routes {
     fun favoriteDetail(id: Long) = "favorite/$id"
 }
 
+/** Ce qu'un lancement externe (clic sur un widget, écran de configuration) demande d'ouvrir. */
+sealed interface AppTarget {
+    /** Détail (E3) d'un favori. */
+    data class OpenFavorite(val favoriteId: Long) : AppTarget
+
+    /** Ajout d'un favori (E2). */
+    data object AddFavorite : AppTarget
+
+    companion object {
+        /** Cible demandée par [intent], `null` pour un lancement normal. */
+        fun from(intent: Intent?): AppTarget? =
+            WidgetIntents.favoriteIdOf(intent)?.let(::OpenFavorite)
+                ?: AddFavorite.takeIf { intent?.action == WidgetIntents.ACTION_ADD_FAVORITE }
+    }
+}
+
+/**
+ * Ouvre E3 sur [favoriteId] au-dessus de E1 : la pile revient à E1 d'abord, de sorte que « Retour » ramène à la liste et
+ * qu'ouvrir un autre favori ne superpose pas deux E3.
+ */
+fun NavController.openFavorite(favoriteId: Long) {
+    navigate(Routes.favoriteDetail(favoriteId)) {
+        popUpTo(Routes.FAVORITES)
+        launchSingleTop = true
+    }
+}
+
+fun NavController.openAddFavorite() {
+    navigate(Routes.ADD_FAVORITE) {
+        popUpTo(Routes.FAVORITES)
+        launchSingleTop = true
+    }
+}
+
 /** Graphe de navigation de l'application : E1 (favoris, écran d'accueil), E2 (ajout), E3 (détail d'un favori) et E4 (perturbations). */
 @Composable
-fun TbmNavHost(container: AppContainer) {
+fun TbmNavHost(container: AppContainer, target: AppTarget? = null, onTargetHandled: () -> Unit = {}) {
     val navController = rememberNavController()
+    // Lancement depuis un widget : on ouvre la destination demandée une seule fois, par-dessus E1.
+    LaunchedEffect(target) {
+        when (target) {
+            is AppTarget.OpenFavorite -> navController.openFavorite(target.favoriteId)
+            AppTarget.AddFavorite -> navController.openAddFavorite()
+            null -> return@LaunchedEffect
+        }
+        onTargetHandled()
+    }
     NavHost(navController = navController, startDestination = Routes.FAVORITES) {
         composable(Routes.FAVORITES) {
             val viewModel: FavoritesViewModel = viewModel(

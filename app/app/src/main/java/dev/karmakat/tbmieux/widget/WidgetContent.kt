@@ -1,0 +1,168 @@
+package dev.karmakat.tbmieux.widget
+
+import android.content.Context
+import android.content.Intent
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.unit.DpSize
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.glance.ColorFilter
+import androidx.glance.GlanceModifier
+import androidx.glance.GlanceTheme
+import androidx.glance.Image
+import androidx.glance.ImageProvider
+import androidx.glance.LocalContext
+import androidx.glance.LocalSize
+import androidx.glance.action.clickable
+import androidx.glance.appwidget.CircularProgressIndicator
+import androidx.glance.appwidget.action.actionRunCallback
+import androidx.glance.appwidget.action.actionStartActivity
+import androidx.glance.appwidget.appWidgetBackground
+import androidx.glance.appwidget.cornerRadius
+import androidx.glance.background
+import androidx.glance.layout.Alignment
+import androidx.glance.layout.Box
+import androidx.glance.layout.Column
+import androidx.glance.layout.Row
+import androidx.glance.layout.Spacer
+import androidx.glance.layout.fillMaxHeight
+import androidx.glance.layout.fillMaxSize
+import androidx.glance.layout.padding
+import androidx.glance.layout.size
+import androidx.glance.layout.width
+import androidx.glance.semantics.contentDescription
+import androidx.glance.semantics.semantics
+import androidx.glance.text.FontWeight
+import androidx.glance.text.Text
+import androidx.glance.text.TextStyle
+import androidx.glance.unit.ColorProvider
+import dev.karmakat.tbmieux.R
+import dev.karmakat.tbmieux.domain.AlertLevel
+
+/** Tailles de la mise en page compacte (2×1) ; S6 y ajoutera les formats moyen et grand. */
+object WidgetSizes {
+    val CompactNarrow = DpSize(110.dp, 40.dp)
+
+    /** Assez large pour « màj HH:mm » à côté du passage. */
+    val CompactWide = DpSize(180.dp, 40.dp)
+
+    val ALL = setOf(CompactNarrow, CompactWide)
+}
+
+/** Corps du widget compact : une pure fonction de [model] (aucune règle, aucun accès aux données). */
+@Composable
+fun CompactWidgetContent(model: WidgetUiModel) {
+    val context = LocalContext.current
+    GlanceTheme {
+        CompactLayout(model, bodyIntent(context, model))
+    }
+}
+
+/** Intent du corps du widget : détail du favori, ou configuration quand il n'y a aucun favori. */
+fun bodyIntent(context: Context, model: WidgetUiModel): Intent = when (val target = model.target) {
+    is WidgetTarget.Favorite -> WidgetIntents.openFavorite(context, target.favoriteId)
+    WidgetTarget.Configure -> WidgetIntents.configure(context, model.appWidgetId)
+}
+
+@Composable
+private fun CompactLayout(model: WidgetUiModel, bodyIntent: Intent) {
+    val colors = GlanceTheme.colors
+    val textColor: ColorProvider = if (model.dimmed) colors.onSurfaceVariant else colors.onSurface
+    val secondaryColor: ColorProvider = colors.onSurfaceVariant
+    val showUpdated = model.updatedText != null && (model.updatedRequired || LocalSize.current.width >= WidgetSizes.CompactWide.width)
+
+    Row(
+        modifier = GlanceModifier
+            .fillMaxSize()
+            .appWidgetBackground()
+            .background(colors.widgetBackground)
+            .cornerRadius(16.dp)
+            .padding(start = 8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        // Corps cliquable (une seule cible TalkBack décrite en entier) ; le bouton est un frère, jamais un enfant.
+        Row(
+            modifier = GlanceModifier
+                .defaultWeight()
+                .fillMaxHeight()
+                .clickable(actionStartActivity(bodyIntent))
+                .semantics { contentDescription = model.bodyDescription },
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            model.lineCode?.let { code ->
+                Box(
+                    modifier = GlanceModifier.background(colors.primaryContainer).cornerRadius(8.dp).padding(horizontal = 8.dp, vertical = 4.dp),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Text(
+                        text = code,
+                        style = TextStyle(color = colors.onPrimaryContainer, fontWeight = FontWeight.Bold, fontSize = 16.sp),
+                        maxLines = 1,
+                    )
+                }
+                Spacer(modifier = GlanceModifier.width(8.dp))
+            }
+            Column(modifier = GlanceModifier.defaultWeight(), verticalAlignment = Alignment.CenterVertically) {
+                model.stopName?.let { stop ->
+                    Text(text = stop, style = TextStyle(color = secondaryColor, fontSize = 12.sp), maxLines = 1)
+                }
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(
+                        text = model.primaryText,
+                        style = TextStyle(
+                            color = textColor,
+                            fontWeight = if (model.isDeparture) FontWeight.Bold else FontWeight.Medium,
+                            fontSize = if (model.isDeparture) 18.sp else 13.sp,
+                        ),
+                        maxLines = if (model.isDeparture) 1 else 2,
+                    )
+                    AlertIcon(model.alert, model.alertLabel)
+                }
+                if (showUpdated) {
+                    Text(text = checkNotNull(model.updatedText), style = TextStyle(color = secondaryColor, fontSize = 11.sp), maxLines = 1)
+                }
+            }
+        }
+        RefreshButton(model)
+    }
+}
+
+@Composable
+private fun AlertIcon(level: AlertLevel, label: String?) {
+    val (icon, tint) = when (level) {
+        AlertLevel.None -> return
+        AlertLevel.Perturbation -> R.drawable.ic_widget_warning to GlanceTheme.colors.error
+        AlertLevel.Information -> R.drawable.ic_widget_info to GlanceTheme.colors.onSurfaceVariant
+    }
+    Spacer(modifier = GlanceModifier.width(4.dp))
+    // Jamais la couleur seule : le libellé est porté par l'icône (et repris dans la description du corps).
+    Image(
+        provider = ImageProvider(icon),
+        contentDescription = label,
+        modifier = GlanceModifier.size(18.dp),
+        colorFilter = ColorFilter.tint(tint),
+    )
+}
+
+/** Bouton « Actualiser » : cible de 48 dp, indicateur de chargement pendant le travail. */
+@Composable
+private fun RefreshButton(model: WidgetUiModel) {
+    Box(
+        modifier = GlanceModifier
+            .size(48.dp)
+            .clickable(actionRunCallback<RefreshWidgetCallback>())
+            .semantics { contentDescription = model.refreshDescription },
+        contentAlignment = Alignment.Center,
+    ) {
+        if (model.refreshing) {
+            CircularProgressIndicator(modifier = GlanceModifier.size(24.dp), color = GlanceTheme.colors.primary)
+        } else {
+            Image(
+                provider = ImageProvider(R.drawable.ic_widget_refresh),
+                contentDescription = null,
+                modifier = GlanceModifier.size(24.dp),
+                colorFilter = ColorFilter.tint(GlanceTheme.colors.onSurfaceVariant),
+            )
+        }
+    }
+}

@@ -5,17 +5,21 @@ import android.util.Log
 import dev.karmakat.tbmieux.work.ReferentielScheduler
 import dev.karmakat.tbmieux.work.ReferentielWorkerDependencies
 import dev.karmakat.tbmieux.work.ReferentielWorkerDependenciesProvider
+import dev.karmakat.tbmieux.widget.WidgetDependencies
+import dev.karmakat.tbmieux.widget.WidgetDependenciesProvider
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.launch
 
-class TbmieuxApplication : Application(), ReferentielWorkerDependenciesProvider {
+class TbmieuxApplication : Application(), ReferentielWorkerDependenciesProvider, WidgetDependenciesProvider {
 
     lateinit var container: AppContainer
         private set
 
     override val referentielWorkerDependencies: ReferentielWorkerDependencies get() = container
+
+    override val widgetDependencies: WidgetDependencies get() = container
 
     private val applicationScope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
 
@@ -28,6 +32,12 @@ class TbmieuxApplication : Application(), ReferentielWorkerDependenciesProvider 
                 ReferentielScheduler(this@TbmieuxApplication).schedule(container.referentielRepository.needsRefresh())
             } catch (e: Exception) {
                 Log.e(TAG, "Planification de la mise à jour des référentiels impossible", e)
+            }
+            try {
+                // Après une mise à jour de l'application ou une restauration : la périodique doit exister tant qu'un widget est posé.
+                if (container.liveWidgetIds.get().isNotEmpty()) container.widgetScheduler.ensurePeriodic()
+            } catch (e: Exception) {
+                Log.e(TAG, "Planification de l'actualisation des widgets impossible", e)
             }
         }
     }

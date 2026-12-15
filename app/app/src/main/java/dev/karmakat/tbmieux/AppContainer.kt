@@ -27,6 +27,18 @@ import dev.karmakat.tbmieux.domain.RefreshDepartures
 import dev.karmakat.tbmieux.domain.ReferentielDownloadState
 import dev.karmakat.tbmieux.domain.SuspectDirectionTracker
 import dev.karmakat.tbmieux.domain.StopCatalog
+import dev.karmakat.tbmieux.data.repository.RoomWidgetConfigRepository
+import dev.karmakat.tbmieux.domain.WidgetConfigRepository
+import dev.karmakat.tbmieux.widget.DataStoreWidgetRefreshState
+import dev.karmakat.tbmieux.widget.LiveWidgetIds
+import dev.karmakat.tbmieux.widget.TbmieuxWidget
+import dev.karmakat.tbmieux.widget.WidgetDependencies
+import dev.karmakat.tbmieux.widget.WidgetRefreshState
+import dev.karmakat.tbmieux.widget.WidgetUpdater
+import dev.karmakat.tbmieux.widget.systemLiveWidgetIds
+import dev.karmakat.tbmieux.work.WidgetRefresher
+import dev.karmakat.tbmieux.work.WidgetScheduler
+import dev.karmakat.tbmieux.work.WidgetWorkScheduler
 import dev.karmakat.tbmieux.work.ReferentielScheduler
 import dev.karmakat.tbmieux.work.ReferentielRefresher
 import dev.karmakat.tbmieux.work.ReferentielWorkerDependencies
@@ -38,7 +50,7 @@ import kotlinx.coroutines.flow.Flow
 import okhttp3.OkHttpClient
 
 /** Conteneur d'injection manuel (un seul module : pas de Hilt/Koin). Tout est créé à la demande. */
-class AppContainer(context: Context) : ReferentielWorkerDependencies {
+class AppContainer(context: Context) : ReferentielWorkerDependencies, WidgetDependencies {
     private val appContext = context.applicationContext
 
     val okHttpClient: OkHttpClient by lazy {
@@ -65,12 +77,12 @@ class AppContainer(context: Context) : ReferentielWorkerDependencies {
     val departureRepository: DepartureRepository by lazy { DepartureRepository(tbmApi) }
 
     /** Horloge unique de l'application (tous les calculs de temps passent par elle ; remplaçable en test). */
-    val clock: Clock = Clock.systemUTC()
+    override val clock: Clock = Clock.systemUTC()
 
-    val departureCache: DepartureCache by lazy { RoomDepartureCache(database.departureCacheDao()) }
+    override val departureCache: DepartureCache by lazy { RoomDepartureCache(database.departureCacheDao()) }
 
     /** Une seule instance : deux actualisations simultanées (écrans, plus tard widgets) s'exécutent l'une après l'autre. */
-    val refreshDepartures: RefreshDepartures by lazy {
+    override val refreshDepartures: RefreshDepartures by lazy {
         RefreshDepartures(departureRepository.asRefreshSource(), departureCache, favoriteRepository, clock)
     }
 
@@ -79,14 +91,14 @@ class AppContainer(context: Context) : ReferentielWorkerDependencies {
 
     val alertRepository: AlertRepository by lazy { AlertRepository(tbmApi) }
 
-    val alertCache: AlertCache by lazy { RoomAlertCache(database) }
+    override val alertCache: AlertCache by lazy { RoomAlertCache(database) }
 
     /** Une seule instance : le plafond de 5 min et la sérialisation des appels valent pour tous les écrans (et plus tard les widgets). */
-    val refreshAlerts: RefreshAlerts by lazy { RefreshAlerts(alertRepository.asRefreshSource(), alertCache, clock) }
+    override val refreshAlerts: RefreshAlerts by lazy { RefreshAlerts(alertRepository.asRefreshSource(), alertCache, clock) }
 
     val lineDirectory: LineDirectory by lazy { RoomLineDirectory(database.referentielDao()) }
 
-    val favoriteRepository: FavoriteRepository by lazy { RoomFavoriteRepository(database.favoriteDao()) }
+    override val favoriteRepository: FavoriteRepository by lazy { RoomFavoriteRepository(database.favoriteDao()) }
 
     val stopCatalog: StopCatalog by lazy { StopCatalogRepository(database.referentielDao()) }
 
@@ -99,6 +111,22 @@ class AppContainer(context: Context) : ReferentielWorkerDependencies {
             genericLabel = { directionRef -> appContext.getString(R.string.direction_generic, directionRef) },
         )
     }
+
+    // --- Widgets (S5) -------------------------------------------------------------------------------------------
+
+    override val widgetConfig: WidgetConfigRepository by lazy { RoomWidgetConfigRepository(database.widgetConfigDao()) }
+
+    override val widgetRefreshState: WidgetRefreshState by lazy { DataStoreWidgetRefreshState(dataStore) }
+
+    override val liveWidgetIds: LiveWidgetIds by lazy { systemLiveWidgetIds(appContext) }
+
+    override val widgetUpdater: WidgetUpdater = WidgetUpdater { TbmieuxWidget.updateAllWidgets(appContext) }
+
+    override val widgetScheduler: WidgetWorkScheduler by lazy { WidgetScheduler(appContext) }
+
+    /** Une seule instance : le plancher entre deux actualisations forcées vaut pour tous les widgets. */
+    override val widgetRefresher: WidgetRefresher by lazy { WidgetRefresher(this) }
+
 
     /** Relance le téléchargement des référentiels (sans doubler une exécution déjà en cours). */
     fun requestReferentielDownload() = ReferentielScheduler(appContext).schedule(refreshNow = true, replaceRunning = true)
