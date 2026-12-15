@@ -55,7 +55,7 @@ android {
             isIncludeAndroidResources = true
             all {
                 // Réponses d'exemple de specs/exemples/ lues directement (aucune copie à maintenir).
-                // Schémas Room exportés (1.json, 2.json) lus par le test de migration.
+                // Schémas Room exportés (schemas/.../N.json) lus par le test de migration.
                 it.systemProperty("tbmieux.schemas.dir", "$projectDir/schemas/dev.karmakat.tbmieux.data.db.TbmDatabase")
                 it.systemProperty("tbmieux.examples.dir", rootProject.file("../specs/exemples").absolutePath)
             }

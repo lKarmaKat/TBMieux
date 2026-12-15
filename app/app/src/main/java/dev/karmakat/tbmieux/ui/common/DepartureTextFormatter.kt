@@ -11,6 +11,8 @@ import dev.karmakat.tbmieux.domain.DepartureDisplay
 import dev.karmakat.tbmieux.domain.EmptyReason
 import dev.karmakat.tbmieux.domain.Favorite
 import dev.karmakat.tbmieux.domain.FavoriteDepartures
+import dev.karmakat.tbmieux.domain.RefreshFailure
+import dev.karmakat.tbmieux.domain.RefreshProblem
 import dev.karmakat.tbmieux.domain.TimeLabel
 import dev.karmakat.tbmieux.domain.formatClock
 
@@ -82,6 +84,26 @@ class DepartureTextFormatter(private val resources: Resources) {
 
     /** « màj il y a 2 min ». */
     fun updated(age: DataAge): String = resources.getString(R.string.data_updated, age(age))
+
+    /** « mis à jour il y a 2 minutes » : lecture vocale de [updated] (sans l'abréviation « màj » ni « min »). */
+    fun updatedSpoken(age: DataAge): String {
+        val minutes = age.minutes.toInt()
+        val spoken = when {
+            minutes < 1 -> resources.getString(R.string.age_just_now)
+            minutes < 60 -> resources.getQuantityString(R.plurals.age_minutes_ago_spoken, minutes, minutes)
+            else -> (minutes / 60).let { resources.getQuantityString(R.plurals.age_hours_ago_spoken, it, it) }
+        }
+        return resources.getString(R.string.data_updated_spoken, spoken)
+    }
+
+    /** Bandeau non bloquant après une actualisation en échec ; [age] : donnée la plus ancienne conservée, si elle existe. */
+    fun refreshProblem(problem: RefreshProblem, age: DataAge?): String = when {
+        problem.partial -> resources.getString(R.string.refresh_problem_partial)
+        problem.failure == RefreshFailure.Network && age != null -> resources.getString(R.string.refresh_problem_network, age(age))
+        problem.failure == RefreshFailure.Network -> resources.getString(R.string.refresh_problem_network_no_data)
+        age != null -> resources.getString(R.string.refresh_problem_server, age(age))
+        else -> resources.getString(R.string.refresh_problem_server_no_data)
+    }
 
     /** Texte affiché quand un favori n'a aucun passage à montrer. */
     fun emptyText(departures: FavoriteDepartures): String = when {

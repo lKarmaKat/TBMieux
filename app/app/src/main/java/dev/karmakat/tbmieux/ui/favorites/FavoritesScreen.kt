@@ -1,6 +1,5 @@
 package dev.karmakat.tbmieux.ui.favorites
 
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
@@ -51,6 +50,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.onClick
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
@@ -72,19 +72,16 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.karmakat.tbmieux.R
 import dev.karmakat.tbmieux.domain.Favorite
+import dev.karmakat.tbmieux.domain.ParisZone
 import dev.karmakat.tbmieux.domain.FavoriteDepartures
-import dev.karmakat.tbmieux.domain.RefreshFailure
 import dev.karmakat.tbmieux.ui.common.DepartureTextFormatter
 import dev.karmakat.tbmieux.ui.common.rememberDepartureTextFormatter
 import dev.karmakat.tbmieux.ui.common.LineBadge
-import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import java.time.format.FormatStyle
 import java.util.Locale
 import sh.calvin.reorderable.ReorderableItem
 import sh.calvin.reorderable.rememberReorderableLazyListState
-
-private val ParisZone: ZoneId = ZoneId.of("Europe/Paris")
 
 @Composable
 fun FavoritesRoute(viewModel: FavoritesViewModel, onAddFavorite: () -> Unit, onOpenFavorite: (Long) -> Unit) {
@@ -335,9 +332,11 @@ private fun FavoriteRow(
                 Row(
                     modifier = Modifier
                         .weight(1f)
-                        .clickable(onClickLabel = openLabel, role = Role.Button, onClick = onOpen)
-                        .semantics(mergeDescendants = true) {
+                        // Description complète unique : les textes enfants (« − », « ~ », « min ») ne sont jamais lus.
+                        .clearAndSetSemantics {
                             contentDescription = description
+                            role = Role.Button
+                            onClick(label = openLabel) { onOpen(); true }
                             customActions = buildList {
                                 if (!isFirst) add(CustomAccessibilityAction(moveUp) { onMove(-1); true })
                                 if (!isLast) add(CustomAccessibilityAction(moveDown) { onMove(1); true })
@@ -444,14 +443,7 @@ private fun StatusHeader(state: FavoritesUiState, formatter: DepartureTextFormat
     val problem = state.problem
     Column(modifier = Modifier.fillMaxWidth()) {
         if (problem != null) {
-            val message = when {
-                problem.partial -> stringResource(R.string.refresh_problem_partial)
-                problem.failure == RefreshFailure.Network && age != null ->
-                    stringResource(R.string.refresh_problem_network, formatter.age(age))
-                problem.failure == RefreshFailure.Network -> stringResource(R.string.refresh_problem_network_no_data)
-                age != null -> stringResource(R.string.refresh_problem_server, formatter.age(age))
-                else -> stringResource(R.string.refresh_problem_server_no_data)
-            }
+            val message = formatter.refreshProblem(problem, age)
             Surface(
                 modifier = Modifier.fillMaxWidth().semantics { liveRegion = LiveRegionMode.Polite },
                 color = MaterialTheme.colorScheme.errorContainer,
@@ -465,9 +457,13 @@ private fun StatusHeader(state: FavoritesUiState, formatter: DepartureTextFormat
             }
         }
         if (age != null) {
+            val spokenUpdate = formatter.updatedSpoken(age)
             Text(
                 text = formatter.updated(age),
-                modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 16.dp, vertical = 4.dp)
+                    .semantics { contentDescription = spokenUpdate },
                 style = MaterialTheme.typography.labelMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 textAlign = TextAlign.End,

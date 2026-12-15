@@ -37,6 +37,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
@@ -50,7 +51,6 @@ import dev.karmakat.tbmieux.domain.DepartureDisplay
 import dev.karmakat.tbmieux.domain.EmptyReason
 import dev.karmakat.tbmieux.domain.Favorite
 import dev.karmakat.tbmieux.domain.FavoriteDepartures
-import dev.karmakat.tbmieux.domain.RefreshFailure
 import dev.karmakat.tbmieux.domain.TimeLabel
 import dev.karmakat.tbmieux.domain.formatClock
 import dev.karmakat.tbmieux.ui.common.DepartureTextFormatter
@@ -131,8 +131,10 @@ private fun DetailContent(state: FavoriteDetailUiState.Content, formatter: Depar
     ) {
         FavoriteHeader(favorite)
         departures.age?.let { age ->
+            val spokenUpdate = formatter.updatedSpoken(age)
             Text(
                 text = formatter.updated(age),
+                modifier = Modifier.semantics { contentDescription = spokenUpdate },
                 style = MaterialTheme.typography.labelMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
@@ -212,13 +214,7 @@ private fun FavoriteHeader(favorite: Favorite) {
 
 @Composable
 private fun RefreshProblemBanner(problem: RefreshProblem, departures: FavoriteDepartures, formatter: DepartureTextFormatter) {
-    val age = departures.age
-    val message = when {
-        problem.failure == RefreshFailure.Network && age != null -> stringResource(R.string.refresh_problem_network, formatter.age(age))
-        problem.failure == RefreshFailure.Network -> stringResource(R.string.refresh_problem_network_no_data)
-        age != null -> stringResource(R.string.refresh_problem_server, formatter.age(age))
-        else -> stringResource(R.string.refresh_problem_server_no_data)
-    }
+    val message = formatter.refreshProblem(problem, departures.age)
     Surface(
         modifier = Modifier.fillMaxWidth().semantics { liveRegion = LiveRegionMode.Polite },
         shape = MaterialTheme.shapes.small,
@@ -258,7 +254,7 @@ private fun DepartureRow(departure: DepartureDisplay, formatter: DepartureTextFo
         modifier = Modifier
             .fillMaxWidth()
             .padding(vertical = 10.dp)
-            .semantics(mergeDescendants = true) { contentDescription = spoken },
+            .clearAndSetSemantics { contentDescription = spoken },
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Text(

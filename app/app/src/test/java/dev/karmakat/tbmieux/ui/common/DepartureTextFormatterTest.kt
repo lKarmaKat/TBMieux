@@ -8,6 +8,8 @@ import dev.karmakat.tbmieux.domain.DeparturePresenter
 import dev.karmakat.tbmieux.domain.EmptyReason
 import dev.karmakat.tbmieux.domain.Favorite
 import dev.karmakat.tbmieux.domain.FavoriteDepartures
+import dev.karmakat.tbmieux.domain.RefreshFailure
+import dev.karmakat.tbmieux.domain.RefreshProblem
 import dev.karmakat.tbmieux.domain.StopDepartures
 import java.time.Instant
 import org.junit.Assert.assertEquals
@@ -93,5 +95,30 @@ class DepartureTextFormatterTest {
         assertEquals("il y a 1 h", formatter.age(age(3_600)))
         assertEquals("il y a 3 h", formatter.age(age(3 * 3_600 + 1_000)))
         assertEquals("màj il y a 2 min", formatter.updated(age(150)))
+    }
+
+    @Test
+    fun `lecture vocale de la mise a jour sans abreviation`() {
+        fun age(seconds: Long) = DataAge.of(now, now.plusSeconds(seconds))
+        assertEquals("mis à jour à l'instant", formatter.updatedSpoken(age(10)))
+        assertEquals("mis à jour il y a 1 minute", formatter.updatedSpoken(age(60)))
+        assertEquals("mis à jour il y a 2 minutes", formatter.updatedSpoken(age(150)))
+        assertEquals("mis à jour il y a 1 heure", formatter.updatedSpoken(age(3_600)))
+        assertEquals("mis à jour il y a 3 heures", formatter.updatedSpoken(age(3 * 3_600)))
+    }
+
+    @Test
+    fun `bandeau d'erreur commun a la liste et au detail`() {
+        val age = DataAge.of(now, now.plusSeconds(420))
+        val network = RefreshProblem(RefreshFailure.Network, partial = false)
+        assertEquals("Pas de connexion : actualisation impossible. Dernières données conservées (il y a 7 min).", formatter.refreshProblem(network, age))
+        assertEquals("Pas de connexion : actualisation impossible.", formatter.refreshProblem(network, null))
+        val server = RefreshProblem(RefreshFailure.Server, partial = false)
+        assertEquals("Actualisation impossible pour le moment. Dernières données conservées (il y a 7 min).", formatter.refreshProblem(server, age))
+        assertEquals("Actualisation impossible pour le moment.", formatter.refreshProblem(server, null))
+        assertEquals(
+            "Certains arrêts n'ont pas pu être actualisés ; leurs dernières données sont conservées.",
+            formatter.refreshProblem(RefreshProblem(RefreshFailure.Server, partial = true), age),
+        )
     }
 }
