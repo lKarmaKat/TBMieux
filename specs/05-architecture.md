@@ -68,7 +68,7 @@ Règles :
 
 ## Sécurité et confidentialité
 
-- Permission `INTERNET` uniquement en v1 (aucune localisation, aucun accès aux contacts/fichiers).
+- Seule permission **demandée** par l'application : `INTERNET` (aucune localisation, aucun accès aux contacts/fichiers). Le manifeste fusionné contient en plus des permissions normales ajoutées par WorkManager/AndroidX (`ACCESS_NETWORK_STATE`, `WAKE_LOCK`, `RECEIVE_BOOT_COMPLETED`, `FOREGROUND_SERVICE`), sans demande à l'utilisateur.
 - Trafic HTTPS uniquement (`cleartextTrafficPermitted=false`).
 - Aucun compte, aucune télémétrie, aucune bibliothèque de publicité ou d'analytique.
 - `allowBackup` : à décider (sauvegarder les favoris est utile, mais à valider côté confidentialité) ; par défaut, désactivé tant que non tranché.

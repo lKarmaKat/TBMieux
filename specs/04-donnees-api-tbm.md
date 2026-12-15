@@ -20,7 +20,7 @@ Toutes les constatations ci-dessous viennent de **requêtes réelles faites le 2
 | Méthode | Usage dans TBMieux | Taille constatée |
 |---|---|---|
 | `lines-discovery` | Liste des lignes + libellés de directions | ~52 Ko, 202 lignes |
-| `stoppoints-discovery` | Liste des arrêts physiques, zones, lignes desservies, coordonnées | ~1,4 Mo, 5 239 arrêts physiques / 2 165 zones |
+| `stoppoints-discovery` | Liste des arrêts physiques, zones, lignes desservies, coordonnées | ~1,4 Mo, 5 239 arrêts physiques / ~2 170 zones (voir ci-dessous) |
 | `stop-monitoring` | Prochains passages à un arrêt (`MonitoringRef`, `LineRef` optionnel) | ~7 Ko pour un arrêt de la ligne 1 (11 passages) |
 | `general-message` | Perturbations et informations | ~70 Ko, 77 messages |
 
@@ -48,6 +48,8 @@ Méthodes disponibles non utilisées en v1 : `estimated-timetable`, `check-statu
 - `StopName.value` — nom affiché.
 - `Lines[].value` — lignes desservant cet arrêt physique.
 - `Location.latitude/longitude` — coordonnées (utiles pour la carte en v2).
+
+**Pièges constatés à l'implémentation (S1) :** 1 313 arrêts sur 5 239 n'ont pas de `StopAreaRef` (1 299 d'entre eux n'ont aucune ligne et ne sont pas cherchables). Les 14 arrêts sans zone mais avec des lignes sont rattachés à la zone de même nom si elle est unique, sinon à une zone synthétique `tbmieux:area:<nom normalisé>` (6 créées). Au total : 2 164 zones réelles + 6 synthétiques = 2 170. 322 noms de zone sont partagés par plusieurs zones (ex. « Quinconces » : 4) : l'écran de recherche (S2) doit regrouper les homonymes ou afficher les lignes desservies.
 
 ### `stop-monitoring`
 
