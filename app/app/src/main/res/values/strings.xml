@@ -271,7 +271,15 @@
     <string name="settings_title">Réglages</string>
     <string name="settings_open">Réglages</string>
     <string name="settings_section_referentiel">Arrêts et lignes</string>
-    <string name="settings_referentiel_counts">%1$d lignes, %2$d arrêts en mémoire</string>
+    <plurals name="settings_lines_count">
+        <item quantity="one">%1$d ligne</item>
+        <item quantity="other">%1$d lignes</item>
+    </plurals>
+    <plurals name="settings_stops_count">
+        <item quantity="one">%1$d arrêt</item>
+        <item quantity="other">%1$d arrêts</item>
+    </plurals>
+    <string name="settings_referentiel_counts">%1$s, %2$s en mémoire</string>
     <string name="settings_referentiel_updated">Dernière mise à jour : %1$s</string>
     <string name="settings_referentiel_never">Aucune mise à jour réussie pour le moment.</string>
     <string name="settings_referentiel_hint">La liste des arrêts et des lignes est mise à jour automatiquement une fois par semaine.</string>
@@ -312,7 +320,10 @@
     <string name="add_line_stops_filter">Filtrer les arrêts</string>
     <string name="add_line_stops_none">Aucun arrêt ne correspond.</string>
     <string name="add_line_stops_failed">Impossible de lire les arrêts de cette ligne. Appuyez de nouveau sur la direction pour réessayer.</string>
-    <string name="add_line_stop_same_name">Arrêt %1$d sur %2$d portant ce nom</string>
+    <plurals name="add_line_stop_same_name">
+        <item quantity="one">Arrêt %1$d sur %2$d portant ce nom</item>
+        <item quantity="other">Arrêt %1$d sur %2$d portant ce nom</item>
+    </plurals>
     <string name="add_line_stop_description">%1$s, ligne %2$s</string>
     <string name="add_intended_missing">Aucun passage n\'est annoncé à cet arrêt dans la direction « %1$s » : il dessert peut-être l\'autre sens. Choisissez une direction proposée ci-dessous ou revenez en arrière.</string>
 </resources>

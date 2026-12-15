@@ -330,6 +330,8 @@ internal fun FavoriteRow(
     favorite: Favorite,
     departures: FavoriteDepartures,
     alertLevel: AlertLevel,
+    /** Aucune donnée et la dernière actualisation a échoué : « Données indisponibles » au lieu de « Passages non chargés ». */
+    unavailable: Boolean = false,
     formatter: DepartureTextFormatter,
     onOpen: () -> Unit,
     isFirst: Boolean,
@@ -338,8 +340,6 @@ internal fun FavoriteRow(
     onRemove: () -> Unit,
     onMove: (Int) -> Unit,
     handleModifier: Modifier,
-    /** Aucune donnée et la dernière actualisation a échoué : « Données indisponibles » au lieu de « Passages non chargés ». */
-    unavailable: Boolean = false,
 ) {
     val dismissState = rememberSwipeToDismissBoxState(
         confirmValueChange = { value ->

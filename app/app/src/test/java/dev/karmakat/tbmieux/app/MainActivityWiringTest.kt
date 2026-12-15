@@ -73,7 +73,8 @@ class MainActivityWiringTest {
         awaitUntil("détail du favori affiché") {
             compose.waitForIdle()
             ShadowLooper.idleMainLooper()
-            runCatching { compose.onNodeWithText("Supprimer ce favori").assertIsDisplayed() }.isSuccess
+            // Présent dans l'arbre (défilant) : sous le pli quand « Données indisponibles » s'affiche après l'échec hermétique du réseau.
+            runCatching { compose.onNodeWithText("Supprimer ce favori").assertExists() }.isSuccess
         }
     }
 

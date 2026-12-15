@@ -27,6 +27,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
@@ -125,7 +126,13 @@ private fun Body(text: String, modifier: Modifier = Modifier) {
 @Composable
 private fun ReferentielSection(state: SettingsUiState, onUpdateNow: () -> Unit) {
     SectionHeading(stringResource(R.string.settings_section_referentiel))
-    Body(stringResource(R.string.settings_referentiel_counts, state.lineCount, state.stopPointCount))
+    Body(
+        stringResource(
+            R.string.settings_referentiel_counts,
+            pluralStringResource(R.plurals.settings_lines_count, state.lineCount, state.lineCount),
+            pluralStringResource(R.plurals.settings_stops_count, state.stopPointCount, state.stopPointCount),
+        ),
+    )
     val updated = state.referentielUpdated
     Body(
         if (updated == null) {

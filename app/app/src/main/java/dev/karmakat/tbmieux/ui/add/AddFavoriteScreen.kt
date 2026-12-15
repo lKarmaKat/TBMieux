@@ -51,6 +51,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
@@ -296,7 +297,7 @@ private fun LineStopsStep(step: AddStep.LineStops, onFilter: (String) -> Unit, o
                 ListItem(
                     headlineContent = { Text(stop.name, maxLines = 2, overflow = TextOverflow.Ellipsis) },
                     supportingContent = if (count > 1) {
-                        { Text(stringResource(R.string.add_line_stop_same_name, index, count)) }
+                        { Text(pluralStringResource(R.plurals.add_line_stop_same_name, count, index, count)) }
                     } else {
                         null
                     },
