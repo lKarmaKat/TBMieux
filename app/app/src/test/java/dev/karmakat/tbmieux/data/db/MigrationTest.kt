@@ -20,7 +20,7 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.SQLiteMode
 
 /**
- * Migrations 1 -> 2 et 2 -> 3. Une base de l'ancienne version est fabriquée à partir du schéma exporté (`1.json`,
+ * Migrations 1 -> 2, 2 -> 3 et 3 -> 4. Une base de l'ancienne version est fabriquée à partir du schéma exporté (`1.json`,
  * `2.json` : DDL réel de la version publiée), remplie, puis ouverte par Room avec les migrations de production : Room valide
  * alors le schéma obtenu contre les entités actuelles (= `2.json`) et échoue en cas d'écart.
  * (`MigrationTestHelper` n'est pas utilisé : il lit les schémas dans les assets, que Robolectric ne fournit
@@ -135,7 +135,7 @@ class MigrationTest {
         val room = openCurrent()
         try {
             val db = room.openHelper.writableDatabase
-            assertEquals(3, db.version)
+            assertEquals(TbmDatabase.VERSION, db.version)
             runBlocking {
                 // Les favoris et référentiels survivent à la migration.
                 val favorites = room.favoriteDao().getAll()
@@ -157,17 +157,90 @@ class MigrationTest {
     }
 
     @Test
-    fun `migration 1 vers 3 enchaine les deux migrations`() {
+    fun `migration 1 vers 3 enchaine les deux premieres migrations`() {
         createVersion(1) { db ->
             db.execSQL("INSERT INTO line (lineRef, code, name) VALUES ('L1', '1', 'Lianes 1')")
         }
         val room = openCurrent()
         try {
-            assertEquals(3, room.openHelper.writableDatabase.version)
+            assertEquals(TbmDatabase.VERSION, room.openHelper.writableDatabase.version)
             runBlocking { assertEquals(1, room.referentielDao().countLines()) }
         } finally {
             room.close()
         }
+    }
+
+    @Test
+    fun `migration 3 vers 4 conserve favoris, referentiels et passages et cree le cache des perturbations`() {
+        createVersion(3) { db ->
+            db.execSQL("INSERT INTO line (lineRef, code, name) VALUES ('L1', '1', 'Lianes 1')")
+            db.execSQL(
+                "INSERT INTO favorite (stopPointRef, lineRef, directionRef, stopName, lineCode, directionLabel, position, createdAt, obsolete) " +
+                    "VALUES ('S1', 'L1', '0', 'Manège', '1', 'MERIGNAC', 0, 1234, 0)",
+            )
+            db.execSQL("INSERT INTO departure_cache (stopPointRef, lineRef, directionRef, journeyRef, expectedAt, aimedAt, directionName) VALUES ('S1', 'L1', '0', 'J1', 1000, 900, 'MERIGNAC')")
+            db.execSQL("INSERT INTO stop_fetch (stopPointRef, responseAt, fetchedAt) VALUES ('S1', 10, 20)")
+        }
+
+        val room = openCurrent()
+        try {
+            val db = room.openHelper.writableDatabase // migration puis validation du schéma par Room
+            assertEquals(4, db.version)
+            runBlocking {
+                assertEquals(listOf("S1"), room.favoriteDao().getAll().map { it.stopPointRef })
+                assertEquals(1, room.referentielDao().countLines())
+                assertEquals(1, room.departureCacheDao().getAllDepartures().size)
+                assertEquals(1, room.departureCacheDao().getAllFetches().size)
+
+                // Les nouvelles tables sont vides au départ, puis utilisables.
+                assertEquals(emptyList<AlertCacheEntity>(), room.alertCacheDao().getAll())
+                assertEquals(null, room.alertCacheDao().getFetch())
+                room.alertCacheDao().replaceAll(
+                    AlertFetchEntity(fetchedAt = 20, responseAt = 10),
+                    listOf(
+                        AlertCacheEntity("m1", 1, "Perturbation", "L1", "court", "long", validUntil = null, fetchedAt = 20),
+                        AlertCacheEntity("m1", 1, "Perturbation", "L2", "court", "long", validUntil = 5_000, fetchedAt = 20),
+                    ),
+                )
+                assertEquals(2, room.alertCacheDao().getAll().size)
+            }
+        } finally {
+            room.close()
+        }
+    }
+
+    @Test
+    fun `migration 1 vers 4 enchaine les trois migrations`() {
+        createVersion(1) { db ->
+            db.execSQL("INSERT INTO line (lineRef, code, name) VALUES ('L1', '1', 'Lianes 1')")
+        }
+        val room = openCurrent()
+        try {
+            assertEquals(4, room.openHelper.writableDatabase.version)
+            runBlocking {
+                assertEquals(1, room.referentielDao().countLines())
+                room.alertCacheDao().replaceAll(AlertFetchEntity(fetchedAt = 1, responseAt = null), emptyList())
+                assertEquals(1L, room.alertCacheDao().getFetch()!!.fetchedAt)
+            }
+        } finally {
+            room.close()
+        }
+    }
+
+    @Test
+    fun `le schema 4 exporte contient le cache des perturbations sans cle etrangere`() {
+        val ddl = schemaDdl(4)
+        assertEquals(true, ddl.any { "alert_cache" in it && "PRIMARY KEY(`messageId`, `lineRef`)" in it })
+        assertEquals(true, ddl.any { "alert_fetch" in it })
+        assertEquals(false, ddl.any { "FOREIGN KEY" in it })
+        assertEquals(false, schemaDdl(3).any { "alert_cache" in it })
+    }
+
+    @Test
+    fun `aucune migration destructive en production`() {
+        val source = java.io.File(System.getProperty("user.dir"), "src/main/java/dev/karmakat/tbmieux/data/db/TbmDatabase.kt").readText()
+        assertEquals(false, "fallbackToDestructiveMigration" in source.lines().filterNot { it.trimStart().startsWith("*") || it.trimStart().startsWith("//") }.joinToString("\n"))
+        assertEquals(listOf(1 to 2, 2 to 3, 3 to 4), TbmDatabase.MIGRATIONS.map { it.startVersion to it.endVersion })
     }
 
     @Test

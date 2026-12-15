@@ -95,3 +95,9 @@ class FakeStopCatalog(
         return directions[lineRef].orEmpty()
     }
 }
+
+/** Répertoire de lignes modifiable ; vide par défaut (toutes les lignes sont « hors référentiel »). */
+class FakeLineDirectory(lines: Map<String, dev.karmakat.tbmieux.domain.LineInfo> = emptyMap()) : dev.karmakat.tbmieux.domain.LineDirectory {
+    val state = MutableStateFlow(lines)
+    override fun observe(): Flow<Map<String, dev.karmakat.tbmieux.domain.LineInfo>> = state
+}
