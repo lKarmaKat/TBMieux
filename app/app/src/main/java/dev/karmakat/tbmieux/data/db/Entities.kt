@@ -77,3 +77,32 @@ data class LineWithDirections(
     )
     val directions: List<LineDirectionEntity>,
 )
+
+/**
+ * Favori. Volontairement sans clé étrangère vers `stop_point`/`line` : les référentiels sont remplacés
+ * en entier à chaque mise à jour (une clé CASCADE supprimerait les favoris).
+ */
+@Entity(
+    tableName = "favorite",
+    indices = [Index(value = ["stopPointRef", "lineRef", "directionRef"], unique = true)],
+)
+data class FavoriteEntity(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0,
+    val stopPointRef: String,
+    val lineRef: String,
+    val directionRef: String,
+    val stopName: String,
+    val lineCode: String,
+    val directionLabel: String,
+    val position: Int,
+    /** Instant de création, en millisecondes epoch. */
+    val createdAt: Long,
+    val obsolete: Boolean = false,
+)
+
+/** Ligne desservant au moins un arrêt physique d'une zone. */
+data class AreaLineRow(
+    val areaRef: String,
+    val lineRef: String,
+    val code: String,
+)
