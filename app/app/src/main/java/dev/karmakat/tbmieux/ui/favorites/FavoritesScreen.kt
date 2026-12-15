@@ -71,6 +71,7 @@ import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.customActions
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.testTag
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -297,7 +298,7 @@ private fun FavoritesList(
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun FavoriteRow(
+internal fun FavoriteRow(
     favorite: Favorite,
     departures: FavoriteDepartures,
     alertLevel: AlertLevel,
@@ -358,6 +359,9 @@ private fun FavoriteRow(
                 Row(
                     modifier = Modifier
                         .weight(1f)
+                        // Appui tactile : ouvre E3 (régression S3 : seul l'appui TalkBack fonctionnait). Placé avant les
+                        // sémantiques, qui gardent la description unique, le rôle bouton et les actions personnalisées.
+                        .clickable(onClick = onOpen)
                         // Description complète unique : les textes enfants (« − », « ~ », « min ») ne sont jamais lus.
                         .clearAndSetSemantics {
                             contentDescription = description
@@ -393,7 +397,7 @@ private fun FavoriteRow(
                     Box(
                         // Sans sémantique propre : TalkBack lit « perturbation en cours » dans la description de la ligne,
                         // dont l'action ouvre le même écran (E3, section des messages).
-                        modifier = Modifier.size(48.dp).clearAndSetSemantics { }.clickable(onClick = onOpen),
+                        modifier = Modifier.size(48.dp).clearAndSetSemantics { testTag = ALERT_INDICATOR_TAG }.clickable(onClick = onOpen),
                         contentAlignment = Alignment.Center,
                     ) {
                         Icon(
@@ -480,9 +484,12 @@ internal fun DirectionSuspectLabel(modifier: Modifier = Modifier) {
 
 private const val DIMMED_ALPHA = 0.6f
 
+/** Repère de test de l'indicateur d'alerte (sa sémantique est effacée pour TalkBack). */
+internal const val ALERT_INDICATOR_TAG = "alert-indicator"
+
 /** Action « Perturbations » : ouvre E4 ; pastille avec le nombre de perturbations actives sur les lignes des favoris. */
 @Composable
-private fun AlertsAction(perturbationCount: Int, formatter: AlertTextFormatter, onClick: () -> Unit) {
+internal fun AlertsAction(perturbationCount: Int, formatter: AlertTextFormatter, onClick: () -> Unit) {
     val description = formatter.actionDescription(perturbationCount)
     IconButton(onClick = onClick) {
         BadgedBox(
