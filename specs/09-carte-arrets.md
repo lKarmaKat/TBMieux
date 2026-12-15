@@ -1,0 +1,200 @@
+# 09 — Carte des arrêts, fiche d'arrêt et carte des trajets
+
+Statut : **spec rédigée le 2026-12-15 à partir des demandes et validations de KarmaKat** (maquettes dans `carte/`, clair et sombre). Elle est à réaliser **après** S9 (Trajets, voir 08) ou avant, selon la réponse à la question Q5 (section 14). Elle complète 08 et ne le remplace pas.
+
+Les heures, lignes, tracés et noms de rues des maquettes sont des **exemples inventés**, posés sur un vrai fond OpenStreetMap de Mérignac. Le fond sombre des maquettes est simulé ; le vrai rendu dépendra du style sombre choisi (section 6).
+
+## 1. Objectif et périmètre
+
+KarmaKat veut « ça » (appli TBM officielle, `carte/tbm-officielle-*`) dans TBMieux : une **carte** où l'on touche un arrêt, une **fiche d'arrêt déroulante** avec les passages et les horaires, et, pour un trajet à plusieurs bus, une **carte du trajet** où l'on voit quel bus arrive quand.
+
+Décisions de KarmaKat (2026-12-15) :
+- « **Je veux tout** » : choix d'un arrêt sur la carte, tracé des lignes, position de l'utilisateur, carte d'un trajet avec les bus de chaque étape.
+- Carte **MapLibre, sans compte Google**.
+- Thèmes **clair et sombre** : les maquettes `parcours-*`, `fiche-*` et `maquette-*-2-trajet` sont validées (« j'aime beaucoup »).
+- **Localisation des bus : plus tard** (section 11), pas dans cette spec.
+
+| Dans cette spec | Plus tard | Hors périmètre |
+|---|---|---|
+| Carte, fiche déroulante, horaires du jour, détail d'une course, carte d'un trajet, position de l'utilisateur, info trafic | Position des bus en temps réel | Billets, calcul d'itinéraire par l'appli (08 : l'utilisateur compose ses trajets) |
+
+## 2. Vocabulaire
+
+- **Couple ligne + sens** : une ligne dans un sens avec son terminus (« 34 → Talence Peixotto »). Un **favori** reste un couple + un arrêt (inchangé).
+- **Fiche d'arrêt** : la feuille qui s'ouvre quand on touche un arrêt.
+- **Course** : un passage programmé d'un bus sur toute la ligne (08 §4).
+- **Cran** : une des trois hauteurs de la fiche (bas, moyen, haut).
+
+## 3. Parcours et écrans
+
+Le parcours actuel de KarmaKat : chercher l'arrêt par son nom, le sélectionner, voir les terminus de chaque sens, choisir le bon, mettre en favori. La carte **ajoute un mode** (la recherche et « par ligne » restent) et **supprime l'étape « voir les terminus »**.
+
+### 3.1 Ajouter un favori (existant, modifié)
+
+La recherche par nom est conservée. Nouveau bouton **« Choisir sur la carte »** à côté de « Par ligne ». (L'écran 1 des maquettes est ma reconstitution de l'écran actuel : à corriger s'il diffère.)
+
+| Clair | Sombre |
+|---|---|
+| ![](carte/parcours-light-1-ajout-favori.png) | ![](carte/parcours-dark-1-ajout-favori.png) |
+
+### 3.2 Carte d'exploration
+
+Carte plein écran, centrée sur la position si autorisée (section 7), sinon sur le dernier arrêt vu, sinon sur Mérignac. Barre de recherche en haut (même moteur que S2). Les arrêts apparaissent en **pastilles** à partir d'un zoom suffisant (message « Zoomez pour voir plus d'arrêts » en dessous), regroupés en amas quand ils sont trop denses. Le point bleu marque la position. La feuille du bas liste les **arrêts proches** avec leurs lignes. Toucher un arrêt (carte ou liste) ouvre sa fiche (3.3).
+
+| Clair | Sombre |
+|---|---|
+| ![](carte/parcours-light-2-carte.png) | ![](carte/parcours-dark-2-carte.png) |
+
+### 3.3 Fiche d'arrêt déroulante
+
+Modèle : l'appli TBM (`carte/tbm-officielle-ligne34-clair.jpg`, `tbm-officielle-fiche-1-carte-et-horaires.jpg`, `tbm-officielle-fiche-2-horaires-trafic.jpg`). Trois crans.
+
+**Cran moyen** (ouverture) : carte visible avec le tracé du couple sélectionné et la bulle du nom de l'arrêt ; badge de ligne, nom, sens avec sélecteur ▾ ; boutons **Favori** (étoile) et **+ Trajet** ; « Arrêt accessible » si la donnée existe ; **prochains passages** avec « Temps réel » ou « Horaire théorique », ou « Pas de passage prochainement » (avec dernier et prochain passage) ; début de « Tous les horaires ».
+
+**Choix du sens** : le sélecteur (ou, à l'ouverture depuis la carte, la liste) donne **directement tous les couples ligne + sens de l'arrêt**, chacun avec ses prochains passages et une **étoile** : une étoile = un favori. Le couple sélectionné dessine son tracé.
+
+| Clair | Sombre |
+|---|---|
+| ![](carte/parcours-light-3-fiche-sens.png) | ![](carte/parcours-dark-3-fiche-sens.png) |
+| ![](carte/fiche-light-1-fiche-mi-hauteur.png) | ![](carte/fiche-dark-1-fiche-mi-hauteur.png) |
+
+**Cran haut (plein écran)** : la fiche se réduit en **en-tête compact** (retour, badge, nom tronqué, sens ▾, étoile) ; défilent :
+1. **Tous les horaires** (« à titre indicatif ») : sélecteur de date ‹ Mer. 16 décembre ▾ ›, pastilles d'heures, liste des passages de l'heure (terminus + heure, chevron ›), pastille « Mis à jour : N s » pour le temps réel ;
+2. **Info trafic** : les perturbations de S4 filtrées sur la ligne et l'arrêt ;
+3. **Infos pratiques** (affluence, plans PDF, fiches horaires) : voir question Q3.
+
+Un bouton « Carte » redescend au cran moyen.
+
+| Clair | Sombre |
+|---|---|
+| ![](carte/fiche-light-2-fiche-plein-ecran.png) | ![](carte/fiche-dark-2-fiche-plein-ecran.png) |
+
+**Cran bas** : simple bandeau (badge, arrêt, étoile) pour mieux voir la carte.
+
+### 3.4 Détail d'une course (hypothèse H1)
+
+Toucher une heure dans la liste ouvre le **détail de cette course** : liste des arrêts avec leurs heures, arrêt de montée marqué, tracé de la course sur la carte, bouton « Ajouter à un trajet ». Heures théoriques tant qu'aucun temps réel n'existe pour la course. C'est aussi l'écran ouvert depuis une étape de trajet (3.5).
+
+| Clair | Sombre |
+|---|---|
+| ![](carte/fiche-light-3-detail-course.png) | ![](carte/fiche-dark-3-detail-course.png) |
+
+### 3.5 Carte d'un trajet (maquette validée)
+
+Depuis le détail d'un trajet (08 §3.3), un bouton **« Voir sur la carte »** ouvre la carte de l'**itinéraire choisi** (onglet 1/2/3) : tracé de chaque étape dans la couleur de sa ligne, pastilles de montée et de descente, marche entre deux étapes en pointillé, bulle « Monter ici · 34 ». La feuille du bas reprend le détail de 08 : onglets d'itinéraires avec heure d'arrivée (★ sur le plus rapide), étapes avec **les prochains bus de chaque étape et leurs heures** (le bus utilisé par l'itinéraire est repéré), correspondance avec marge, ‹ Précédent / Suivant ›.
+
+Comportements :
+- toucher une **étape** (carte ou liste) la met en avant et affiche les prochains bus de sa ligne à l'arrêt de montée (« dans N min », temps réel ou théorique, règles de S3) ;
+- toucher un **onglet** d'itinéraire redessine la carte sur celui-ci, les autres sont masqués ;
+- ‹ Précédent / Suivant › met à jour les heures sur la carte ;
+- on voit des **heures de passage**, pas la position vivante des bus (section 11).
+
+| Clair | Sombre |
+|---|---|
+| ![](carte/maquette-light-2-trajet.png) | ![](carte/maquette-dark-2-trajet.png) |
+| ![](carte/maquette-light-1-arret.png) | ![](carte/maquette-dark-1-arret.png) |
+
+### 3.6 Choisir un arrêt sur la carte dans une étape de trajet
+
+Dans le formulaire d'étape (08 §3.2), « Monter à » et « Descendre à » ont chacun deux boutons : **« Sur la carte »** et **« Rechercher »**. Sur la carte, le tracé de la ligne est affiché et **seuls les arrêts situés après la montée, dans le sens choisi, sont proposés** pour la descente.
+
+| Clair | Sombre |
+|---|---|
+| ![](carte/parcours-light-4-etape-trajet.png) | ![](carte/parcours-dark-4-etape-trajet.png) |
+
+### 3.7 Points d'entrée vers la carte
+
+Bouton « Choisir sur la carte » (3.1) ; « Voir sur la carte » dans la fiche d'un favori, dans le détail d'un trajet (3.5) et dans une alerte de perturbation (pour situer l'arrêt). Le widget n'ouvre pas la carte : il ouvre le détail du trajet, comme dans 08.
+
+## 4. Règles d'affichage
+
+- **Passages** : règles de S3 (minutes arrondies vers le bas, « À l'approche » sous 1 min, HH:mm à partir de 60 min, `~HH:mm` pour un horaire théorique seul).
+- **Horaires du jour** : toujours théoriques (GTFS) ; la liste d'une heure peut mêler passages temps réel (en gras avec minutes) et théoriques.
+- **Favoris** : l'étoile lit la base ; un couple déjà favori est plein ; retirer un favori demande confirmation. Les homonymes restent regroupés comme en S2 ; la carte montre le quai réel au zoom fort.
+- **Arrêts sur la carte** : aucun sous un seuil de zoom, puis pastilles, amas si dense ; l'arrêt sélectionné est plein, les autres cerclés.
+- **Tracés** : couleur officielle de la ligne (variante sombre contrastée) ; trajet : une couleur par étape, marche en pointillé gris.
+- **Mention OSM** « © OpenStreetMap contributors » toujours visible sur la carte.
+
+## 5. Données
+
+| Besoin | Source | État |
+|---|---|---|
+| Coordonnées des arrêts | `stoppoints-discovery` (S1) | **À vérifier** dans les exemples ; sinon `stops.txt` du GTFS |
+| Prochains passages | `stop-monitoring` (S3) | Existant |
+| Course d'un trajet, arrivée aux arrêts | `estimated-timetable` (08 §4) | Vérifié sur la ligne 1 |
+| **Tracé des lignes** | GTFS statique, `shapes.txt` | **À vérifier** (lien, licence, forme) ; absent de SIRI-Lite |
+| Couleurs officielles des lignes | GTFS `routes.txt` | À vérifier |
+| **Horaires du jour, détail d'une course** | GTFS `stop_times.txt`, `calendar.txt`, `calendar_dates.txt` | À vérifier |
+| Accessibilité des arrêts | GTFS `stops.txt` (`wheelchair_boarding`) | À vérifier |
+| Info trafic | `general-message` (S4) | Existant |
+
+**GTFS statique** : à télécharger rarement (au plus une fois par jour, contrôle de version ou d'en-tête), validé avant remplacement, **une réponse invalide ne vide jamais le cache**. Stocké dans Room (tables indexées par arrêt et par course, polylignes simplifiées), **migrations versionnées avec schéma exporté et test**, jamais destructives. Poids et durée d'import à mesurer avant de fixer la forme. Les lignes dont les données manquent (74 lignes sans destinations, 1 313 arrêts sans `StopAreaRef`, voir contexte) doivent être gérées sans planter.
+
+Contraintes reprises du projet : ne jamais marteler l'API ; une requête `estimated-timetable` par ligne + sens, mutualisée et en cache court ; horloge injectable, fuseau Europe/Paris, `CancellationException` jamais avalée, rien de bloquant sur le thread principal.
+
+## 6. Carte : MapLibre et fond de carte (décidé)
+
+MapLibre (BSD) est le moteur d'affichage ; il lui faut un style et des tuiles. Données OpenStreetMap (ODbL) : mention obligatoire.
+
+| Source de tuiles | Clé | Coût | Remarques |
+|---|---|---|---|
+| **OpenFreeMap** (vecteur, `tiles.openfreemap.org`) | non | gratuit, sans quota annoncé | service communautaire sans garantie ; style sombre à vérifier ou à fabriquer ; **proposée pour démarrer** |
+| MapTiler / Stadia / Protomaps hébergé | oui | palier gratuit limité | clé à ne jamais committer ; conditions à relire avant Play Store |
+| Serveur OSM public (raster) | non | gratuit | politique d'usage : non prévu pour une appli diffusée ; OK pour une maquette ; à éviter en publication |
+| CARTO | **oui** | — | testé le 15/12 : « API KEY REQUIRED » ; écarté |
+| Auto-hébergé (PMTiles) | non | fichier quelques dizaines de Mo | le plus durable, le plus lourd |
+
+Hors ligne : MapLibre met en cache les tuiles vues ; un fichier PMTiles Bordeaux permettrait une carte sans réseau (non nécessaire en v1, les passages exigent le réseau). Cache actif, pas de préchargement massif, User-Agent propre à l'appli. Les domaines des fournisseurs doivent être autorisés dans le réseau des agents de développement (déjà fait le 15/12 pour `tile.openstreetmap.org`, `tiles.openfreemap.org`, `basemaps.cartocdn.com`).
+
+## 7. Position et permissions
+
+Aujourd'hui : seule permission `INTERNET`, aucune collecte. Le point bleu demande `ACCESS_COARSE_LOCATION` ou `ACCESS_FINE_LOCATION`, **demandée à l'exécution au moment où l'utilisateur touche « Ma position »**, jamais au lancement ; position traitée sur l'appareil, jamais envoyée, jamais stockée, pas en arrière-plan. Un refus laisse la carte utilisable (démarrage sur Mérignac). Manifeste et spec de confidentialité à mettre à jour. **À confirmer par KarmaKat (Q1).**
+
+## 8. Thèmes (clair et sombre)
+
+Jetons de 08 §5 pour fiche, bulle et boutons (fond #EEF1F6/#0C1118, surface #FFFFFF/#18212C, accent #0B5CAD/#7DB4EE, arrivée la plus tôt #1B7A3D/#6FD08C). **Style de carte sombre obligatoire** (une carte claire sous une fiche sombre éblouit). Les tracés prennent la variante sombre de la couleur officielle de la ligne ; vérifier le contraste du vert de la 34 sur fond sombre et sur le Redmi Note 13 en plein soleil.
+
+## 9. Accessibilité et textes
+
+- Textes dans `strings.xml`.
+- Une carte est peu utilisable avec TalkBack : toujours une **alternative complète** (recherche, « par ligne », liste « Arrêts proches »). Les crans de la fiche sont aussi atteignables par boutons « Agrandir / Réduire la fiche ».
+- Fiche, étoile, pastilles d'heures, ‹ › : `clearAndSetSemantics`, libellé et état (étoile pleine/vide, heure sélectionnée), zones ≥ 48 dp.
+
+## 10. Tests de câblage (obligatoires)
+
+« Choisir sur la carte » → carte ; toucher un arrêt → fiche du bon arrêt ; sélecteur de sens → tracé et passages du bon couple ; étoile → favori créé et visible dans la liste (et retiré à confirmation) ; tirer ou toucher → cran changé ; pastille d'heure → liste de l'heure ; ‹ › date → jour suivant/précédent ; heure → détail de course ; « Voir sur la carte » (trajet) → carte de l'itinéraire ; onglet → itinéraire affiché ; étape → bus de la ligne ; « Sur la carte » dans une étape → arrêt renvoyé au formulaire, seulement des arrêts postérieurs ; retour → carte conservée à la même position ; refus de permission → appli utilisable.
+
+## 11. Plus tard : localisation des bus
+
+Demandée par KarmaKat « pour plus tard » : afficher sur la carte la position vivante des bus d'une ligne ou d'un trajet. **Hors de cette spec, mais à ne pas empêcher.** Pistes à vérifier (rien n'a été testé) : la méthode SIRI `vehicle-monitoring` du même fournisseur (non listée dans les méthodes utilisées), ou un flux GTFS-Realtime (`VehiclePositions`). Questions : disponibilité et licence, fréquence de mise à jour, coût en données et en batterie, lien entre un véhicule et une course (`DatedVehicleJourneyRef`), animation des marqueurs. Cela modifie le principe « pas de position des bus » du périmètre initial : à reformaliser dans une spec dédiée.
+
+## 12. Découpage proposé (à valider, après S9)
+
+Ce découpage est une **proposition** ; les tranches suivent le workflow habituel.
+- **C1 Socle carte** : MapLibre, import GTFS (arrêts, tracés, couleurs), carte d'exploration, fiche cran moyen, choix du sens, favori depuis la carte.
+- **C2 Fiche complète** : cran haut, tous les horaires, info trafic, détail de course.
+- **C3 Position** : permission à la demande, point bleu, arrêts proches.
+- **C4 Carte des trajets** : « Voir sur la carte », « Sur la carte » dans une étape.
+- **C5 (plus tard)** : localisation des bus.
+
+## 13. Coûts
+
+- Cartes : gratuites avec OpenFreeMap/OSM en usage personnel ; payant éventuel avec un fournisseur à clé ; conditions à relire avant Play Store.
+- GTFS : gratuit (open data) ; poids, durée d'import et fréquence à mesurer.
+- Batterie et données : tuiles + horaires + temps réel, à mesurer.
+- Développement : plusieurs tranches (section 12), plus lourdes que S9.
+
+## 14. Questions ouvertes
+
+- **Q1.** Position : localisation demandée à l'exécution (section 7) ou aucune permission de plus ?
+- **Q2.** OK pour le GTFS statique TBM (tracés, couleurs, horaires) ? Licence et lien à vérifier.
+- **Q3.** « Infos pratiques » (affluence, plans PDF, fiches horaires) : dans TBMieux, ou simple lien vers le site TBM, ou hors périmètre ?
+- **Q4.** Détail d'une course (3.4) : voulu ? « Tous les horaires » en heures théoriques « à titre indicatif » : OK ?
+- **Q5.** Ordre : cette spec avant ou après S9 (Trajets) ?
+- **Q6.** L'étiquette « Arrêt accessible » est-elle utile ?
+- **Q7.** L'écran « Ajouter un favori » actuel ressemble-t-il à ma reconstitution (3.1) ?
+- **Doutes techniques** : coordonnées d'arrêts dans `stoppoints-discovery` ; forme et poids du GTFS ; style sombre OpenFreeMap ; geste de la fiche en trois crans et conflit avec le défilement (à tester sur appareil) ; limites de débit de l'API ; hors ligne.
+
+## 15. Index des captures
+
+`carte/` : `tbm-officielle-*` (3 captures de l'appli TBM, clair) ; `parcours-{light,dark}-1…4` (favori, carte, fiche et sens, étape de trajet) ; `fiche-{light,dark}-1…3` (mi-hauteur, plein écran, détail de course) ; `maquette-{light,dark}-1-arret` et `-2-trajet` (arrêt choisi, carte d'un trajet). Source de la spec précédente (brouillon) non conservée dans le dossier.

@@ -48,6 +48,8 @@ Design validé par KarmaKat (maquette : onglet « Fusion » de https://claude.ai
 - Heure d'arrivée : `stop-monitoring` pour les minutes, puis `estimated-timetable` (ligne et sens obligatoires, ~120 Ko, chargé à la demande). La course se retrouve en ajoutant le suffixe `:LOC` à `DatedVehicleJourneyRef` (testé sur la ligne 1 à Manège).
 - À vérifier : heures prévues avant l'horaire théorique de 16 min aux premiers arrêts.
 
+### Carte (C1 à C5) : spec écrite (`09-carte-arrets.md`), à valider, après S9
+
 ### v2 — Carte
 - Choix d'un arrêt sur une carte (fond de carte tiers, coordonnées déjà présentes dans `stoppoints-discovery`). Décisions à prendre à ce moment : fournisseur de tuiles, quotas, clé éventuelle (voir 07).
 
