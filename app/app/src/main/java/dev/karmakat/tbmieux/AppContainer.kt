@@ -11,13 +11,15 @@ import dev.karmakat.tbmieux.data.db.TbmDatabase
 import dev.karmakat.tbmieux.data.repository.AlertRepository
 import dev.karmakat.tbmieux.data.repository.DepartureRepository
 import dev.karmakat.tbmieux.data.repository.ReferentielRepository
+import dev.karmakat.tbmieux.work.ReferentielRefresher
+import dev.karmakat.tbmieux.work.ReferentielWorkerDependencies
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import okhttp3.OkHttpClient
 
 /** Conteneur d'injection manuel (un seul module : pas de Hilt/Koin). Tout est créé à la demande. */
-class AppContainer(context: Context) {
+class AppContainer(context: Context) : ReferentielWorkerDependencies {
     private val appContext = context.applicationContext
 
     val okHttpClient: OkHttpClient by lazy {
@@ -38,6 +40,8 @@ class AppContainer(context: Context) {
     val referentielRepository: ReferentielRepository by lazy {
         ReferentielRepository(tbmApi, database.referentielDao(), dataStore)
     }
+
+    override val referentielRefresher: ReferentielRefresher = ReferentielRefresher { referentielRepository.refresh() }
 
     val departureRepository: DepartureRepository by lazy { DepartureRepository(tbmApi) }
 

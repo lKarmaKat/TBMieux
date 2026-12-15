@@ -3,26 +3,27 @@ package dev.karmakat.tbmieux.work
 import android.content.Context
 import androidx.work.CoroutineWorker
 import androidx.work.WorkerParameters
-import dev.karmakat.tbmieux.TbmieuxApplication
 import dev.karmakat.tbmieux.data.api.TbmApiException
 
-/** Met à jour les référentiels lignes/arrêts. Erreur réseau : nouvel essai avec backoff, puis abandon. */
+/** Met à jour les référentiels lignes/arrêts. Erreur réseau : nouvel essai avec backoff, puis abandon à la 5e tentative. */
 class ReferentielWorker(
     context: Context,
     params: WorkerParameters,
 ) : CoroutineWorker(context, params) {
 
     override suspend fun doWork(): Result {
-        val repository = (applicationContext as TbmieuxApplication).container.referentielRepository
+        val provider = applicationContext as? ReferentielWorkerDependenciesProvider
+            ?: error("L'Application doit implémenter ReferentielWorkerDependenciesProvider")
         return try {
-            repository.refresh()
+            provider.referentielWorkerDependencies.referentielRefresher.refresh()
             Result.success()
         } catch (_: TbmApiException) {
-            if (runAttemptCount < MAX_ATTEMPTS) Result.retry() else Result.failure()
+            // runAttemptCount compte depuis 0 : la 5e tentative est celle de valeur 4.
+            if (runAttemptCount + 1 < MAX_ATTEMPTS) Result.retry() else Result.failure()
         }
     }
 
-    private companion object {
+    internal companion object {
         const val MAX_ATTEMPTS = 5
     }
 }

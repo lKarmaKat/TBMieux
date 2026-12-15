@@ -2,6 +2,7 @@ package dev.karmakat.tbmieux.data.repository
 
 import android.content.Context
 import androidx.datastore.preferences.core.PreferenceDataStoreFactory
+import androidx.datastore.preferences.core.edit
 import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
 import app.cash.turbine.test
@@ -68,11 +69,16 @@ class RepositoriesTest {
 
     private fun json(body: String) = MockResponse().setHeader("Content-Type", "application/json").setBody(body)
 
-    private fun referentielRepo() = ReferentielRepository(
-        api, db.referentielDao(),
-        PreferenceDataStoreFactory.create(scope = scope, produceFile = { File(tmp.root, "ds.preferences_pb") }),
-        fixedClock,
-    )
+    private val dataStore by lazy {
+        PreferenceDataStoreFactory.create(scope = scope, produceFile = { File(tmp.root, "ds.preferences_pb") })
+    }
+
+    private fun referentielRepo(clock: Clock = fixedClock) = ReferentielRepository(api, db.referentielDao(), dataStore, clock)
+
+    private suspend fun enqueueReferentiels() {
+        server.enqueue(json(TestResources.example("lines-discovery.json")))
+        server.enqueue(json(TestResources.example("stoppoints-discovery.json")))
+    }
 
     // --- En-têtes, paramètres, retry -------------------------------------------------------
 
@@ -206,6 +212,34 @@ class RepositoriesTest {
         assertThrows(TbmApiException::class.java) { runBlocking { repo.refresh() } }
         assertEquals(2, db.referentielDao().countLines())
         assertEquals(3, db.referentielDao().countStopPoints())
+    }
+
+    @Test
+    fun `needsRefresh - base vide puis a jour puis trop vieux`() = runBlocking {
+        assertTrue(referentielRepo().needsRefresh())            // base vide
+        enqueueReferentiels()
+        referentielRepo().refresh()
+        assertFalse(referentielRepo().needsRefresh())           // à jour
+        val sixDays = Clock.fixed(fixedClock.instant().plusSeconds(6 * 86_400L), ZoneOffset.UTC)
+        val eightDays = Clock.fixed(fixedClock.instant().plusSeconds(8 * 86_400L), ZoneOffset.UTC)
+        assertFalse(referentielRepo(sixDays).needsRefresh())
+        assertTrue(referentielRepo(eightDays).needsRefresh())   // plus de 7 jours
+    }
+
+    @Test
+    fun `needsRefresh - version de normalisation differente ou date absente`() = runBlocking {
+        enqueueReferentiels()
+        referentielRepo().refresh()
+        val versionKey = androidx.datastore.preferences.core.intPreferencesKey("referentiel_normalization_version")
+        val dateKey = androidx.datastore.preferences.core.longPreferencesKey("referentiel_last_updated_epoch_ms")
+        dataStore.edit { it[versionKey] = 1 }
+        assertTrue(referentielRepo().needsRefresh())
+        // Un nouveau refresh réenregistre la version courante.
+        enqueueReferentiels()
+        referentielRepo().refresh()
+        assertFalse(referentielRepo().needsRefresh())
+        dataStore.edit { it.remove(dateKey) }
+        assertTrue(referentielRepo().needsRefresh())
     }
 
     // --- Données réelles complètes (optionnel) -----------------------------------------------

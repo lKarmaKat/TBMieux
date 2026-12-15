@@ -3,6 +3,7 @@ package dev.karmakat.tbmieux.data.repository
 import androidx.datastore.core.DataStore
 import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.edit
+import androidx.datastore.preferences.core.intPreferencesKey
 import androidx.datastore.preferences.core.longPreferencesKey
 import dev.karmakat.tbmieux.data.api.TbmApi
 import dev.karmakat.tbmieux.data.api.TbmApiException
@@ -11,11 +12,14 @@ import dev.karmakat.tbmieux.data.api.decodeStopPointsDiscovery
 import dev.karmakat.tbmieux.data.db.ReferentielDao
 import dev.karmakat.tbmieux.data.mapper.toDomain
 import dev.karmakat.tbmieux.data.mapper.toEntities
+import dev.karmakat.tbmieux.domain.SEARCH_NORMALIZATION_VERSION
 import java.time.Clock
+import java.time.Duration
 import java.time.Instant
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.withContext
 
@@ -42,6 +46,19 @@ class ReferentielRepository(
     }
 
     /**
+     * Vrai si les référentiels doivent être (re)téléchargés sans attendre la tâche périodique : base vide,
+     * aucune mise à jour enregistrée, mise à jour de plus de [MAX_AGE], ou normalisation de recherche
+     * différente de celle utilisée lors du dernier téléchargement.
+     */
+    suspend fun needsRefresh(): Boolean {
+        if (isEmpty()) return true
+        val prefs = dataStore.data.first()
+        val last = prefs[LAST_UPDATED_KEY]?.let(Instant::ofEpochMilli) ?: return true
+        if (prefs[NORMALIZATION_VERSION_KEY] != SEARCH_NORMALIZATION_VERSION) return true
+        return Duration.between(last, clock.instant()) > MAX_AGE
+    }
+
+    /**
      * Télécharge lignes et arrêts, puis remplace la base en une transaction.
      * @throws TbmApiException en cas d'erreur réseau/HTTP/réponse illisible ou vide ; la base reste alors inchangée.
      */
@@ -60,10 +77,17 @@ class ReferentielRepository(
             stopPoints = entities.stopPoints,
             stopPointLines = entities.stopPointLines,
         )
-        dataStore.edit { it[LAST_UPDATED_KEY] = clock.millis() }
+        dataStore.edit {
+            it[LAST_UPDATED_KEY] = clock.millis()
+            it[NORMALIZATION_VERSION_KEY] = SEARCH_NORMALIZATION_VERSION
+        }
     }
 
-    private companion object {
-        val LAST_UPDATED_KEY = longPreferencesKey("referentiel_last_updated_epoch_ms")
+    companion object {
+        /** Au-delà, on force un téléchargement (repli si la tâche périodique ne s'exécute jamais). */
+        val MAX_AGE: Duration = Duration.ofDays(7)
+
+        private val LAST_UPDATED_KEY = longPreferencesKey("referentiel_last_updated_epoch_ms")
+        private val NORMALIZATION_VERSION_KEY = intPreferencesKey("referentiel_normalization_version")
     }
 }
