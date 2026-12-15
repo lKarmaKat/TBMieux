@@ -43,6 +43,8 @@ fun TbmNavHost(container: AppContainer) {
                             referentiel = container.referentielRepository,
                             departureCache = container.departureCache,
                             refreshDepartures = container.refreshDepartures,
+                            alertCache = container.alertCache,
+                            refreshAlerts = container.refreshAlerts,
                             clock = container.clock,
                             suspectTracker = container.suspectDirectionTracker,
                         )
@@ -53,6 +55,7 @@ fun TbmNavHost(container: AppContainer) {
                 viewModel = viewModel,
                 onAddFavorite = { navController.navigate(Routes.ADD_FAVORITE) },
                 onOpenFavorite = { id -> navController.navigate(Routes.favoriteDetail(id)) },
+                onOpenAlerts = { navController.navigate(Routes.ALERTS) { launchSingleTop = true } },
             )
         }
         composable(

@@ -13,6 +13,9 @@ import dev.karmakat.tbmieux.domain.RefreshProblem
 import dev.karmakat.tbmieux.domain.ReferentielInfoSource
 import dev.karmakat.tbmieux.domain.StopDepartures
 import dev.karmakat.tbmieux.domain.TimeLabel
+import dev.karmakat.tbmieux.domain.RefreshAlerts
+import dev.karmakat.tbmieux.testutil.FakeAlertCache
+import dev.karmakat.tbmieux.testutil.FakeAlertSource
 import dev.karmakat.tbmieux.testutil.FakeDepartureCache
 import dev.karmakat.tbmieux.testutil.FakeDepartureSource
 import dev.karmakat.tbmieux.testutil.FakeFavoriteRepository
@@ -52,12 +55,17 @@ class FavoritesViewModelTest {
     private val repo = FakeFavoriteRepository()
     private val cache = FakeDepartureCache()
     private val source = FakeDepartureSource()
+    private val alertCache = FakeAlertCache()
+    private val alertSource = FakeAlertSource()
     private lateinit var viewModel: FavoritesViewModel
 
     // Créé après la mise en place de Dispatchers.Main par la règle (viewModelScope l'utilise).
     @Before
     fun setUp() {
-        viewModel = FavoritesViewModel(repo, FakeReferentiel(), cache, RefreshDepartures(source, cache, repo, clock), clock)
+        viewModel = FavoritesViewModel(
+            repo, FakeReferentiel(), cache, RefreshDepartures(source, cache, repo, clock),
+            alertCache, RefreshAlerts(alertSource, alertCache, clock), clock,
+        )
     }
 
     private fun dep(secondsFromNow: Long, direction: String = "0", line: String = "L1", journey: String = "J$secondsFromNow") = Departure(
@@ -500,7 +508,10 @@ class FavoritesViewModelTest {
             override fun withZone(zone: java.time.ZoneId?) = this
             override fun instant(): Instant = clock.instant().also { reads++ }
         }
-        val vm = FavoritesViewModel(repo, FakeReferentiel(), cache, RefreshDepartures(source, cache, repo, counting), counting)
+        val vm = FavoritesViewModel(
+            repo, FakeReferentiel(), cache, RefreshDepartures(source, cache, repo, counting),
+            alertCache, RefreshAlerts(alertSource, alertCache, counting), counting,
+        )
         vm.uiState.test {
             runCurrent()
             advance(Duration.ofSeconds(60)) // 2 ticks

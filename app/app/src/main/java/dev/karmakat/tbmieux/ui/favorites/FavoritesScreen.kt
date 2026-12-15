@@ -1,5 +1,6 @@
 package dev.karmakat.tbmieux.ui.favorites
 
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
@@ -21,12 +22,16 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Menu
+import androidx.compose.material.icons.filled.Notifications
 import androidx.compose.material.icons.filled.Warning
+import androidx.compose.material3.Badge
+import androidx.compose.material3.BadgedBox
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExtendedFloatingActionButton
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.material3.Scaffold
@@ -71,10 +76,14 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.karmakat.tbmieux.R
+import dev.karmakat.tbmieux.domain.AlertLevel
 import dev.karmakat.tbmieux.domain.Favorite
 import dev.karmakat.tbmieux.domain.ParisZone
 import dev.karmakat.tbmieux.domain.FavoriteDepartures
+import dev.karmakat.tbmieux.ui.common.AlertTextFormatter
 import dev.karmakat.tbmieux.ui.common.DepartureTextFormatter
+import dev.karmakat.tbmieux.ui.common.alertIcon
+import dev.karmakat.tbmieux.ui.common.rememberAlertTextFormatter
 import dev.karmakat.tbmieux.ui.common.rememberDepartureTextFormatter
 import dev.karmakat.tbmieux.ui.common.LineBadge
 import java.time.format.DateTimeFormatter
@@ -84,13 +93,19 @@ import sh.calvin.reorderable.ReorderableItem
 import sh.calvin.reorderable.rememberReorderableLazyListState
 
 @Composable
-fun FavoritesRoute(viewModel: FavoritesViewModel, onAddFavorite: () -> Unit, onOpenFavorite: (Long) -> Unit) {
+fun FavoritesRoute(
+    viewModel: FavoritesViewModel,
+    onAddFavorite: () -> Unit,
+    onOpenFavorite: (Long) -> Unit,
+    onOpenAlerts: () -> Unit,
+) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     val snackbarHostState = remember { SnackbarHostState() }
     val undoLabel = stringResource(R.string.favorites_undo)
     val restoreFailed = stringResource(R.string.favorites_restore_failed)
     val context = LocalContext.current
     val formatter = rememberDepartureTextFormatter()
+    val alertFormatter = rememberAlertTextFormatter()
 
     // Ouverture de l'écran ou retour de l'appli au premier plan : actualisation limitée à une fois par 30 s.
     LifecycleEventEffect(Lifecycle.Event.ON_START) { viewModel.onScreenStarted() }
@@ -120,8 +135,10 @@ fun FavoritesRoute(viewModel: FavoritesViewModel, onAddFavorite: () -> Unit, onO
         state = state,
         snackbarHostState = snackbarHostState,
         formatter = formatter,
+        alertFormatter = alertFormatter,
         onAddFavorite = onAddFavorite,
         onOpen = onOpenFavorite,
+        onOpenAlerts = onOpenAlerts,
         onRefresh = viewModel::refresh,
         onRemove = viewModel::remove,
         onReorder = viewModel::reorder,
@@ -135,8 +152,10 @@ fun FavoritesScreen(
     state: FavoritesUiState,
     snackbarHostState: SnackbarHostState,
     formatter: DepartureTextFormatter,
+    alertFormatter: AlertTextFormatter,
     onAddFavorite: () -> Unit,
     onOpen: (Long) -> Unit,
+    onOpenAlerts: () -> Unit,
     onRefresh: () -> Unit,
     onRemove: (Long) -> Unit,
     onReorder: (List<Long>) -> Unit,
@@ -144,7 +163,12 @@ fun FavoritesScreen(
 ) {
     val screenState = state.toScreenState()
     Scaffold(
-        topBar = { TopAppBar(title = { Text(stringResource(R.string.favorites_title)) }) },
+        topBar = {
+            TopAppBar(
+                title = { Text(stringResource(R.string.favorites_title)) },
+                actions = { AlertsAction(state.perturbationCount, alertFormatter, onOpenAlerts) },
+            )
+        },
         snackbarHost = { SnackbarHost(snackbarHostState) },
         floatingActionButton = {
             if (screenState is FavoritesScreenState.Content) {
@@ -254,6 +278,7 @@ private fun FavoritesList(
                 FavoriteRow(
                     favorite = favorite,
                     departures = state.departuresOf(favorite),
+                    alertLevel = state.alertLevelOf(favorite),
                     formatter = formatter,
                     onOpen = { onOpen(favorite.id) },
                     isFirst = favorite.id == items.first().id,
@@ -275,6 +300,7 @@ private fun FavoritesList(
 private fun FavoriteRow(
     favorite: Favorite,
     departures: FavoriteDepartures,
+    alertLevel: AlertLevel,
     formatter: DepartureTextFormatter,
     onOpen: () -> Unit,
     isFirst: Boolean,
@@ -294,7 +320,7 @@ private fun FavoriteRow(
             }
         },
     )
-    val description = formatter.favoriteDescription(favorite, departures)
+    val description = formatter.favoriteDescription(favorite, departures, alertLevel)
     val openLabel = stringResource(R.string.favorites_item_open)
     val moveUp = stringResource(R.string.favorites_move_up)
     val moveDown = stringResource(R.string.favorites_move_down)
@@ -361,6 +387,24 @@ private fun FavoriteRow(
                             overflow = TextOverflow.Ellipsis,
                         )
                         DepartureLine(departures, formatter)
+                    }
+                }
+                alertIcon(alertLevel)?.let { icon ->
+                    Box(
+                        // Sans sémantique propre : TalkBack lit « perturbation en cours » dans la description de la ligne,
+                        // dont l'action ouvre le même écran (E3, section des messages).
+                        modifier = Modifier.size(48.dp).clearAndSetSemantics { }.clickable(onClick = onOpen),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Icon(
+                            icon,
+                            contentDescription = null,
+                            tint = if (alertLevel == AlertLevel.Perturbation) {
+                                MaterialTheme.colorScheme.error
+                            } else {
+                                MaterialTheme.colorScheme.onSurfaceVariant
+                            },
+                        )
                     }
                 }
                 Box(
@@ -435,6 +479,20 @@ internal fun DirectionSuspectLabel(modifier: Modifier = Modifier) {
 }
 
 private const val DIMMED_ALPHA = 0.6f
+
+/** Action « Perturbations » : ouvre E4 ; pastille avec le nombre de perturbations actives sur les lignes des favoris. */
+@Composable
+private fun AlertsAction(perturbationCount: Int, formatter: AlertTextFormatter, onClick: () -> Unit) {
+    val description = formatter.actionDescription(perturbationCount)
+    IconButton(onClick = onClick) {
+        BadgedBox(
+            badge = { if (perturbationCount > 0) Badge { Text(perturbationCount.toString()) } },
+            modifier = Modifier.clearAndSetSemantics { contentDescription = description },
+        ) {
+            Icon(Icons.Default.Notifications, contentDescription = null)
+        }
+    }
+}
 
 /** « màj il y a 2 min » et, après un échec d'actualisation, bandeau non bloquant (dernières données conservées). */
 @Composable

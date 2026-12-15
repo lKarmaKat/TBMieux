@@ -3,6 +3,12 @@ package dev.karmakat.tbmieux.ui.favorites
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import dev.karmakat.tbmieux.domain.AddFavoriteResult
+import dev.karmakat.tbmieux.domain.AlertCache
+import dev.karmakat.tbmieux.domain.AlertLevel
+import dev.karmakat.tbmieux.domain.RefreshAlerts
+import dev.karmakat.tbmieux.domain.active
+import dev.karmakat.tbmieux.domain.levelByLine
+import dev.karmakat.tbmieux.domain.perturbationCount
 import dev.karmakat.tbmieux.domain.DataAge
 import dev.karmakat.tbmieux.domain.DepartureCache
 import dev.karmakat.tbmieux.domain.DeparturePresenter
@@ -55,8 +61,14 @@ data class FavoritesUiState(
     val refreshing: Boolean = false,
     /** Non bloquant : dernière actualisation en échec (même partiel), `null` après un succès complet. */
     val problem: RefreshProblem? = null,
+    /** Gravité des messages actifs par ligne (identifiant de ligne) ; seules les lignes des favoris y figurent. */
+    val alertLevels: Map<String, AlertLevel> = emptyMap(),
+    /** Perturbations actives (messages distincts) sur les lignes des favoris : compteur de l'action « Perturbations ». */
+    val perturbationCount: Int = 0,
 ) {
     fun departuresOf(favorite: Favorite): FavoriteDepartures = departures[favorite.id] ?: FavoriteDepartures.NoData
+
+    fun alertLevelOf(favorite: Favorite): AlertLevel = alertLevels[favorite.lineRef] ?: AlertLevel.None
 }
 
 /** Ce que l'écran « Mes favoris » affiche. */
@@ -93,6 +105,8 @@ class FavoritesViewModel(
     referentiel: ReferentielInfoSource,
     private val departureCache: DepartureCache,
     private val refreshDepartures: RefreshDepartures,
+    private val alertCache: AlertCache,
+    private val refreshAlerts: RefreshAlerts,
     private val clock: Clock,
     private val presenter: DeparturePresenter = DeparturePresenter(),
     private val suspectTracker: SuspectDirectionTracker = SuspectDirectionTracker(),
@@ -106,7 +120,12 @@ class FavoritesViewModel(
         referentiel.lastUpdated,
     ) { lines, stops, updated -> ReferentielInfo(lines, stops, updated) }
 
-    private class Board(val favorites: List<Favorite>, val departures: Map<Long, FavoriteDepartures>)
+    private class Board(
+        val favorites: List<Favorite>,
+        val departures: Map<Long, FavoriteDepartures>,
+        val alertLevels: Map<String, AlertLevel>,
+        val perturbationCount: Int,
+    )
 
     private data class RefreshState(val refreshing: Boolean = false, val problem: RefreshProblem? = null)
 
@@ -132,10 +151,21 @@ class FavoritesViewModel(
         .distinctUntilChanged()
         .flatMapLatest { stops -> departureCache.observe(stops) }
 
-    private val board: Flow<Board> = combine(favorites.favorites, cachedStops, ticker, refreshDepartures.coverage) { list, cached, _, coverage ->
+    private val board: Flow<Board> = combine(
+        favorites.favorites,
+        cachedStops,
+        ticker,
+        refreshDepartures.coverage,
+        alertCache.observe(),
+    ) { list, cached, _, coverage, alertState ->
         val now = clock.instant()
         val byStop = cached.associateBy { it.stopPointRef }
+        // Messages actifs d'après l'horloge de l'appareil, restreints aux lignes des favoris.
+        val favoriteLines = list.map { it.lineRef }.toSet()
+        val activeAlerts = alertState.alerts.active(now).filter { it.lineRef in favoriteLines }
         Board(
+            alertLevels = activeAlerts.levelByLine(),
+            perturbationCount = activeAlerts.perturbationCount(favoriteLines),
             favorites = list,
             departures = list.associate { favorite ->
                 val stop = byStop[favorite.stopPointRef]
@@ -162,6 +192,8 @@ class FavoritesViewModel(
             oldestAge = board.departures.values.mapNotNull { it.age }.maxByOrNull { it.age },
             refreshing = refresh.refreshing,
             problem = refresh.problem,
+            alertLevels = board.alertLevels,
+            perturbationCount = board.perturbationCount,
         )
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), FavoritesUiState())
 
@@ -227,6 +259,7 @@ class FavoritesViewModel(
         if (refreshState.value.refreshing) return
         lastRefreshStartedAt = clock.instant()
         refreshState.update { it.copy(refreshing = true) }
+        refreshAlertsIndependently(force)
         viewModelScope.launch {
             val problem = try {
                 val result = refreshDepartures(force = force)
@@ -238,6 +271,23 @@ class FavoritesViewModel(
                 RefreshProblem(RefreshFailure.Storage, partial = false)
             }
             refreshState.value = RefreshState(refreshing = false, problem = problem)
+        }
+    }
+
+    /**
+     * Les perturbations sont actualisées avec les passages (mêmes déclencheurs) mais dans une coroutine à part : leur
+     * échec (résultat `Failed` ou erreur imprévue) n'affecte ni l'actualisation ni l'affichage des passages. Le plafond
+     * de 5 min est celui de [RefreshAlerts]. L'écran « Perturbations » signale l'échec ; ici le cache est simplement conservé.
+     */
+    private fun refreshAlertsIndependently(force: Boolean) {
+        viewModelScope.launch {
+            try {
+                refreshAlerts(force = force)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                // Cache conservé ; rien à signaler sur cet écran.
+            }
         }
     }
 

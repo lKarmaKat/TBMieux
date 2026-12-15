@@ -6,6 +6,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import dev.karmakat.tbmieux.R
+import dev.karmakat.tbmieux.domain.AlertLevel
 import dev.karmakat.tbmieux.domain.DataAge
 import dev.karmakat.tbmieux.domain.DepartureDisplay
 import dev.karmakat.tbmieux.domain.EmptyReason
@@ -21,6 +22,7 @@ import dev.karmakat.tbmieux.domain.formatClock
  * pour que les widgets (S6) réutilisent les mêmes règles avec leurs propres écrans.
  */
 class DepartureTextFormatter(private val resources: Resources) {
+    private val alertFormatter = AlertTextFormatter(resources)
 
     /** Texte court d'un passage : « 4 min », « À l'approche », « 14:32 », « ~14:32 » (horaire théorique seul). */
     fun short(departure: DepartureDisplay): String = when (val label = departure.label) {
@@ -114,12 +116,14 @@ class DepartureTextFormatter(private val resources: Resources) {
 
     /**
      * Description vocale complète d'un favori : « Ligne 1, Manège, direction Artigues Blancherie, prochain passage
-     * dans 4 minutes, puis 12 minutes ».
+     * dans 4 minutes, puis 12 minutes » ; avec [alertLevel] : « Ligne 1, Manège, direction ..., perturbation en cours,
+     * prochain passage ... ».
      */
-    fun favoriteDescription(favorite: Favorite, departures: FavoriteDepartures): String {
+    fun favoriteDescription(favorite: Favorite, departures: FavoriteDepartures, alertLevel: AlertLevel = AlertLevel.None): String {
         val parts = mutableListOf(
             resources.getString(R.string.favorites_item_description, favorite.lineCode, favorite.stopName, favorite.directionLabel),
         )
+        alertFormatter.levelSpoken(alertLevel)?.let { parts += it }
         if (departures.departures.isEmpty()) {
             parts += when {
                 !departures.hasData -> resources.getString(R.string.spoken_no_data)
