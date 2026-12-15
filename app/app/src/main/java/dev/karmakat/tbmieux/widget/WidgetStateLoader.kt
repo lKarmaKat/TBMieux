@@ -14,7 +14,10 @@ class WidgetStateLoader(
     private val builder: WidgetStateBuilder = WidgetStateBuilder(deps.clock),
 ) {
     /** État du format compact d'un widget (un favori). */
-    suspend fun loadCompact(appWidgetId: Int): WidgetState = loadAll(listOf(appWidgetId)).getValue(appWidgetId).first()
+    suspend fun loadCompact(appWidgetId: Int): WidgetState = loadList(appWidgetId).first()
+
+    /** États de tous les favoris d'un widget, dans l'ordre configuré (`[Empty]` si aucun) : formats moyen et grand. */
+    suspend fun loadList(appWidgetId: Int): List<WidgetState> = loadAll(listOf(appWidgetId)).getValue(appWidgetId)
 
     /** États de chaque widget demandé, un par favori configuré et existant (`[Empty]` si aucun). */
     suspend fun loadAll(appWidgetIds: Collection<Int>): Map<Int, List<WidgetState>> {

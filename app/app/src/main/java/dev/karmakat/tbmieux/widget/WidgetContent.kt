@@ -39,14 +39,34 @@ import androidx.glance.unit.ColorProvider
 import dev.karmakat.tbmieux.R
 import dev.karmakat.tbmieux.domain.AlertLevel
 
-/** Tailles de la mise en page compacte (2×1) ; S6 y ajoutera les formats moyen et grand. */
+/** Présentation retenue selon la taille réellement donnée au widget. */
+enum class WidgetVariant { Compact, Medium, Large }
+
+/**
+ * Tailles déclarées à `SizeMode.Responsive` : Glance choisit la plus grande qui tient dans l'espace disponible.
+ * Objectifs de conception (specs/03), à ajuster sur appareil réel ; les valeurs suivent la grille usuelle des lanceurs
+ * (n cellules ≈ 70n − 30 dp) avec une marge : 3×2 donne ~180×110 dp, 4×3 ~250×180 dp.
+ */
 object WidgetSizes {
     val CompactNarrow = DpSize(110.dp, 40.dp)
 
     /** Assez large pour « màj HH:mm » à côté du passage. */
     val CompactWide = DpSize(180.dp, 40.dp)
 
-    val ALL = setOf(CompactNarrow, CompactWide)
+    /** Moyen (3×2, 4×2) : une liste de favoris avec deux passages chacun. */
+    val Medium = DpSize(180.dp, 100.dp)
+
+    /** Grand (4×3 et plus) : lignes plus hautes, titre de l'application. */
+    val Large = DpSize(250.dp, 180.dp)
+
+    val ALL = setOf(CompactNarrow, CompactWide, Medium, Large)
+
+    /** Variante de mise en page pour la taille [size] fournie par Glance (la plus grande taille déclarée qui tient). */
+    fun variantOf(size: DpSize): WidgetVariant = when {
+        size.width >= Large.width && size.height >= Large.height -> WidgetVariant.Large
+        size.width >= Medium.width && size.height >= Medium.height -> WidgetVariant.Medium
+        else -> WidgetVariant.Compact
+    }
 }
 
 /** Corps du widget compact : une pure fonction de [model] (aucune règle, aucun accès aux données). */
@@ -55,6 +75,23 @@ fun CompactWidgetContent(model: WidgetUiModel) {
     val context = LocalContext.current
     GlanceTheme {
         CompactLayout(model, bodyIntent(context, model))
+    }
+}
+
+/**
+ * Contenu du widget : compact, ou liste (moyen/grand) selon [LocalSize]. Un widget sans favori garde la mise en page compacte
+ * à toute taille (« Aucun favori — touchez pour configurer »).
+ */
+@Composable
+fun WidgetContent(models: WidgetModels) {
+    val context = LocalContext.current
+    val variant = WidgetSizes.variantOf(LocalSize.current)
+    GlanceTheme {
+        if (variant == WidgetVariant.Compact || models.list.rows.isEmpty()) {
+            CompactLayout(models.compact, bodyIntent(context, models.compact))
+        } else {
+            ListLayout(models.list, large = variant == WidgetVariant.Large)
+        }
     }
 }
 
@@ -123,12 +160,12 @@ private fun CompactLayout(model: WidgetUiModel, bodyIntent: Intent) {
                 }
             }
         }
-        RefreshButton(model)
+        RefreshButton(model.refreshDescription, model.refreshing)
     }
 }
 
 @Composable
-private fun AlertIcon(level: AlertLevel) {
+internal fun AlertIcon(level: AlertLevel) {
     val (icon, tint) = when (level) {
         AlertLevel.None -> return
         AlertLevel.Perturbation -> R.drawable.ic_widget_warning to GlanceTheme.colors.error
@@ -147,15 +184,15 @@ private fun AlertIcon(level: AlertLevel) {
 
 /** Bouton « Actualiser » : cible de 48 dp, indicateur de chargement pendant le travail. */
 @Composable
-private fun RefreshButton(model: WidgetUiModel) {
+internal fun RefreshButton(description: String, refreshing: Boolean) {
     Box(
         modifier = GlanceModifier
             .size(48.dp)
             .clickable(actionRunCallback<RefreshWidgetCallback>())
-            .semantics { contentDescription = model.refreshDescription },
+            .semantics { contentDescription = description },
         contentAlignment = Alignment.Center,
     ) {
-        if (model.refreshing) {
+        if (refreshing) {
             CircularProgressIndicator(modifier = GlanceModifier.size(24.dp), color = GlanceTheme.colors.primary)
         } else {
             Image(

@@ -14,8 +14,8 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
 /**
- * Widget « prochain passage ». S5 : mise en page compacte uniquement (2×1) ; `SizeMode.Responsive` est déjà en place pour que
- * S6 y ajoute les formats moyen et grand sans toucher au cycle de vie.
+ * Widget « prochain passage ». `SizeMode.Responsive` : compact (2×1, un favori), moyen et grand (liste de favoris à deux
+ * passages, avec défilement), voir [WidgetSizes].
  *
  * L'état affiché est lu dans le cache (jamais le réseau) : [provideGlance] ne fait que lire puis composer.
  */
@@ -25,23 +25,24 @@ class TbmieuxWidget : GlanceAppWidget() {
 
     override suspend fun provideGlance(context: Context, id: GlanceId) {
         val appWidgetId = GlanceAppWidgetManager(context).getAppWidgetId(id)
-        val model = try {
-            loadModel(context, appWidgetId)
+        val models = try {
+            loadModels(context, appWidgetId)
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
             // Lecture du cache impossible : on affiche l'état « non configuré » plutôt que le cadre d'erreur de Glance.
-            WidgetUiModelFactory(context.resources).create(appWidgetId, WidgetState.Empty, refreshing = false)
+            WidgetUiModelFactory(context.resources).createModels(appWidgetId, listOf(WidgetState.Empty), refreshing = false)
         }
-        provideContent { CompactWidgetContent(model) }
+        provideContent { WidgetContent(models) }
     }
 
     companion object {
-        suspend fun loadModel(context: Context, appWidgetId: Int): WidgetUiModel {
+        /** Lit le cache une seule fois pour les deux présentations (compacte et liste) ; la mise en page choisit selon la taille. */
+        suspend fun loadModels(context: Context, appWidgetId: Int): WidgetModels {
             val deps = context.widgetDependencies()
-            val state = WidgetStateLoader(deps).loadCompact(appWidgetId)
+            val states = WidgetStateLoader(deps).loadList(appWidgetId)
             val refreshing = isRefreshIndicatorShown(deps.widgetRefreshState.startedAt(), deps.clock.instant())
-            return WidgetUiModelFactory(context.resources).create(appWidgetId, state, refreshing)
+            return WidgetUiModelFactory(context.resources).createModels(appWidgetId, states, refreshing)
         }
 
         /** Redessine tous les widgets posés depuis le cache. */

@@ -66,7 +66,9 @@ class WidgetLoadModelTest {
         base.departureCache.put(StopDepartures(stop, fetched, fetched, listOf(Departure("L1", "0", null, "J", at, at))))
     }
 
-    private fun load(appWidgetId: Int = 7) = runBlocking { TbmieuxWidget.loadModel(context, appWidgetId) }
+    private fun loadModels(appWidgetId: Int = 7) = runBlocking { TbmieuxWidget.loadModels(context, appWidgetId) }
+
+    private fun load(appWidgetId: Int = 7) = loadModels(appWidgetId).compact
 
     @Test
     fun `widget non configure - invite a configurer`() {
@@ -133,5 +135,47 @@ class WidgetLoadModelTest {
         assertTrue(load().refreshing)
         base.widgetRefreshState.started = clock.instant().minusSeconds(120)
         assertEquals(false, load().refreshing)
+    }
+
+    @Test
+    fun `plusieurs favoris - la liste suit l'ordre configure et le compact montre le premier`() {
+        val a = addFavorite("S1")
+        val b = addFavorite("S2")
+        val c = addFavorite("S3")
+        runBlocking { RoomWidgetConfigRepository(db.widgetConfigDao()).setFavorites(7, listOf(c, a, b)) }
+        cacheDeparture("S1", inMinutes = 3)
+        cacheDeparture("S2", inMinutes = 9)
+        cacheDeparture("S3", inMinutes = 5)
+        val models = loadModels()
+        assertEquals(listOf(c, a, b), models.list.rows.map { it.favoriteId })
+        assertEquals(listOf("5 min"), models.list.rows[0].passages.take(1))
+        assertEquals(WidgetTarget.Favorite(c), models.compact.target)
+        assertEquals("màj 12:59", models.list.updatedText)
+    }
+
+    @Test
+    fun `deux widgets de listes differentes avec les memes favoris`() {
+        val a = addFavorite("S1")
+        val b = addFavorite("S2")
+        runBlocking {
+            val config = RoomWidgetConfigRepository(db.widgetConfigDao())
+            config.setFavorites(7, listOf(a, b))
+            config.setFavorites(8, listOf(b))
+        }
+        cacheDeparture("S1")
+        cacheDeparture("S2")
+        assertEquals(listOf(a, b), loadModels(7).list.rows.map { it.favoriteId })
+        assertEquals(listOf(b), loadModels(8).list.rows.map { it.favoriteId })
+    }
+
+    @Test
+    fun `un favori supprime disparait de la liste, les autres restent`() {
+        val a = addFavorite("S1")
+        val b = addFavorite("S2")
+        runBlocking { RoomWidgetConfigRepository(db.widgetConfigDao()).setFavorites(7, listOf(a, b)) }
+        cacheDeparture("S1")
+        cacheDeparture("S2")
+        runBlocking { favorites.remove(a) }
+        assertEquals(listOf(b), loadModels().list.rows.map { it.favoriteId })
     }
 }

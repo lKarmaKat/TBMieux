@@ -84,6 +84,19 @@ class MainActivityWiringTest {
     }
 
     @Test
+    fun `en-tete du widget moyen ou grand - onNewIntent ramene a la liste des favoris depuis le detail`() {
+        val controller = Robolectric.buildActivity(MainActivity::class.java, WidgetIntents.openFavorite(context, favoriteId)).setup()
+        detailShown()
+        controller.newIntent(WidgetIntents.openApp(context))
+        awaitUntil("retour à la liste") {
+            compose.waitForIdle()
+            ShadowLooper.idleMainLooper()
+            runCatching { compose.onNodeWithText("Mes favoris").assertIsDisplayed() }.isSuccess
+        }
+        compose.onNodeWithText("Supprimer ce favori").assertDoesNotExist()
+    }
+
+    @Test
     fun `favori supprime entre-temps - l'ecran se referme sur la liste`() {
         val container = (context as TbmieuxApplication).container
         ActivityScenario.launch<MainActivity>(WidgetIntents.openFavorite(context, favoriteId)).use {

@@ -46,11 +46,15 @@ sealed interface AppTarget {
     /** Ajout d'un favori (E2). */
     data object AddFavorite : AppTarget
 
+    /** Liste des favoris (E1) : zone « mise à jour » des widgets moyen et grand. */
+    data object Home : AppTarget
+
     companion object {
         /** Cible demandée par [intent], `null` pour un lancement normal. */
         fun from(intent: Intent?): AppTarget? =
             WidgetIntents.favoriteIdOf(intent)?.let(::OpenFavorite)
                 ?: AddFavorite.takeIf { intent?.action == WidgetIntents.ACTION_ADD_FAVORITE }
+                ?: Home.takeIf { intent?.action == WidgetIntents.ACTION_OPEN_APP }
     }
 }
 
@@ -92,6 +96,7 @@ fun TbmNavHost(
                 addOpenedByCaller = returnToCallerAfterAdd
                 navController.openAddFavorite()
             }
+            AppTarget.Home -> navController.popBackStack(Routes.FAVORITES, inclusive = false)
             null -> return@LaunchedEffect
         }
         onTargetHandled()

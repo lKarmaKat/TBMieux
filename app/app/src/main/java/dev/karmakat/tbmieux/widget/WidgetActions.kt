@@ -15,6 +15,7 @@ import kotlinx.coroutines.withContext
 object WidgetIntents {
     const val ACTION_OPEN_FAVORITE = "dev.karmakat.tbmieux.action.OPEN_FAVORITE"
     const val ACTION_ADD_FAVORITE = "dev.karmakat.tbmieux.action.ADD_FAVORITE"
+    const val ACTION_OPEN_APP = "dev.karmakat.tbmieux.action.OPEN_APP"
     const val EXTRA_FAVORITE_ID = "dev.karmakat.tbmieux.extra.FAVORITE_ID"
 
     /**
@@ -26,6 +27,13 @@ object WidgetIntents {
             .setAction(ACTION_OPEN_FAVORITE)
             .setData(Uri.parse("tbmieux://favorite/$favoriteId"))
             .putExtra(EXTRA_FAVORITE_ID, favoriteId)
+            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP)
+
+    /** Ouvre l'application sur E1 (zone « mise à jour » des formats moyen et grand). */
+    fun openApp(context: Context): Intent =
+        Intent(context, MainActivity::class.java)
+            .setAction(ACTION_OPEN_APP)
+            .setData(Uri.parse("tbmieux://home"))
             .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP)
 
     /** Favori demandé par [intent], ou `null` si l'intent n'en demande aucun (lancement normal, extra absent ou invalide). */

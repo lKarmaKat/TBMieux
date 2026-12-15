@@ -15,7 +15,8 @@ import java.time.LocalTime
 object WidgetTestData {
     val now: Instant = Instant.parse("2026-12-15T12:00:00Z")
 
-    fun favorite(alert: AlertLevel = AlertLevel.None, id: Long = 42) = WidgetFavorite(id, "1", "Manège", "ARTIGUES BLANCHERIE", alert)
+    fun favorite(alert: AlertLevel = AlertLevel.None, id: Long = 42, line: String = "1", stop: String = "Manège", direction: String = "ARTIGUES BLANCHERIE") =
+        WidgetFavorite(id, line, stop, direction, alert)
 
     /** Donnée de [ageSeconds] s, premier passage dans [inMinutes] min (avec [late] min de retard sur l'horaire théorique). */
     fun data(
@@ -25,6 +26,8 @@ object WidgetTestData {
         realTime: Boolean = true,
         alert: AlertLevel = AlertLevel.None,
         showClockTimes: Boolean = ageSeconds >= 300,
+        favorite: WidgetFavorite = favorite(alert),
+        thenInMinutes: Long? = null,
     ): WidgetState.Data {
         val target = now.plus(Duration.ofMinutes(inMinutes))
         val departure = Departure(
@@ -32,13 +35,17 @@ object WidgetTestData {
             expectedAt = target.takeIf { realTime },
             aimedAt = target.minus(Duration.ofMinutes(late)),
         )
+        val second = thenInMinutes?.let { then ->
+            val at = now.plus(Duration.ofMinutes(then))
+            Departure("L1", "0", null, "J2", expectedAt = at, aimedAt = at)
+        }
         val age = DataAge.of(now.minusSeconds(ageSeconds), now)
-        val shown = DeparturePresenter().presentAll(listOf(departure), now, showClockTimes = showClockTimes, limit = 2)
+        val shown = DeparturePresenter().presentAll(listOfNotNull(departure, second), now, showClockTimes = showClockTimes, limit = 2)
         val mode = when {
             ageSeconds < 300 -> WidgetTimeMode.Minutes
             ageSeconds <= 900 -> WidgetTimeMode.Hours
             else -> WidgetTimeMode.Dimmed
         }
-        return WidgetState.Data(favorite(alert), shown, mode, age, LocalTime.of(13, 0).minusSeconds(ageSeconds).withSecond(0))
+        return WidgetState.Data(favorite, shown, mode, age, LocalTime.of(13, 0).minusSeconds(ageSeconds).withSecond(0))
     }
 }

@@ -5,6 +5,7 @@ import dev.karmakat.tbmieux.R
 import dev.karmakat.tbmieux.domain.AlertLevel
 import dev.karmakat.tbmieux.domain.WidgetFavorite
 import dev.karmakat.tbmieux.domain.WidgetState
+import dev.karmakat.tbmieux.domain.favorite
 import dev.karmakat.tbmieux.domain.WidgetTimeMode
 import dev.karmakat.tbmieux.domain.formatClock
 import dev.karmakat.tbmieux.ui.common.AlertTextFormatter
@@ -47,6 +48,39 @@ data class WidgetUiModel(
     val refreshing: Boolean,
     val target: WidgetTarget,
 )
+
+/** Une ligne de la liste des formats moyen et grand : un favori, ses deux prochains passages (ou un message). */
+data class WidgetRowModel(
+    val favoriteId: Long,
+    val lineCode: String,
+    val stopName: String,
+    val directionLabel: String,
+    /** Au plus deux passages (« 4 min », « 12 min » ou heures) ; vide quand [message] est renseigné. */
+    val passages: List<String>,
+    /** « Aucun passage prévu », « Non chargé », « Données anciennes » ; `null` quand il y a des passages. */
+    val message: String?,
+    val dimmed: Boolean,
+    val alert: AlertLevel,
+    /** Description unique de la ligne pour TalkBack (identité, perturbation, passages, ancienneté) : la ligne est une seule cible. */
+    val description: String,
+)
+
+/** Contenu des formats moyen et grand : une ligne par favori configuré (jamais vide ; l'état « aucun favori » reste le format compact). */
+data class WidgetListUiModel(
+    val appWidgetId: Int,
+    val rows: List<WidgetRowModel>,
+    /** « màj 12:54 » : l'actualisation la plus ancienne parmi les favoris (jamais plus fraîche que la réalité) ; `null` si rien n'est chargé. */
+    val updatedText: String?,
+    /** Lecture vocale de [updatedText] (« données mises à jour à 12:54 ») ; `null` si [updatedText] l'est. */
+    val updatedSpoken: String?,
+    /** Description de la zone « mise à jour », qui ouvre l'application (E1). */
+    val headerDescription: String,
+    val refreshDescription: String,
+    val refreshing: Boolean,
+)
+
+/** Les deux présentations d'un même widget ; la mise en page choisit selon la taille réellement donnée. */
+data class WidgetModels(val compact: WidgetUiModel, val list: WidgetListUiModel)
 
 /** Fabrique de [WidgetUiModel] : pure vis-à-vis de l'état, les textes viennent de `strings.xml`. */
 class WidgetUiModelFactory(private val resources: Resources) {
@@ -107,6 +141,84 @@ class WidgetUiModelFactory(private val resources: Resources) {
                 target = WidgetTarget.Configure,
             )
         }
+    }
+
+    fun createModels(appWidgetId: Int, states: List<WidgetState>, refreshing: Boolean): WidgetModels =
+        WidgetModels(
+            compact = create(appWidgetId, states.first(), refreshing),
+            list = createList(appWidgetId, states, refreshing),
+        )
+
+    /** Modèle des formats moyen et grand : une ligne par état ayant un favori ([WidgetState.Empty] est ignoré). */
+    fun createList(appWidgetId: Int, states: List<WidgetState>, refreshing: Boolean): WidgetListUiModel {
+        val refreshDescription = resources.getString(if (refreshing) R.string.widget_refreshing else R.string.widget_refresh)
+        val rows = states.mapNotNull(::row)
+        val oldest = states.mapNotNull(::lastUpdateOf).minOrNull()
+        val updatedSpoken = oldest?.let { resources.getString(R.string.spoken_widget_updated_at, it.formatClock()) }
+        val open = resources.getString(R.string.widget_open_app)
+        return WidgetListUiModel(
+            appWidgetId = appWidgetId,
+            rows = rows,
+            updatedText = oldest?.let { resources.getString(R.string.widget_updated, it.formatClock()) },
+            updatedSpoken = updatedSpoken,
+            headerDescription = listOfNotNull(open, updatedSpoken).joinToString(", "),
+            refreshDescription = refreshDescription,
+            refreshing = refreshing,
+        )
+    }
+
+    private fun lastUpdateOf(state: WidgetState) = when (state) {
+        is WidgetState.Data -> state.lastUpdate
+        is WidgetState.NoDeparture -> state.lastUpdate
+        is WidgetState.OutOfDate -> state.lastUpdate
+        is WidgetState.NotLoaded, WidgetState.Empty -> null
+    }
+
+    private fun row(state: WidgetState): WidgetRowModel? {
+        val favorite = state.favorite ?: return null
+        val spoken = mutableListOf(identity(favorite))
+        alertFormatter.levelSpoken(favorite.alert)?.let(spoken::add)
+        var passages = emptyList<String>()
+        var message: String? = null
+        var dimmed = false
+        when (state) {
+            is WidgetState.Data -> {
+                passages = state.nextDepartures.map(formatter::short)
+                state.nextDepartures.forEachIndexed { index, departure ->
+                    val text = formatter.spoken(departure, first = index == 0)
+                    spoken += resources.getString(if (index == 0) R.string.spoken_next else R.string.spoken_then, text)
+                }
+                if (state.mode != WidgetTimeMode.Minutes) {
+                    spoken += resources.getString(R.string.spoken_widget_updated_at, state.lastUpdate.formatClock())
+                }
+                dimmed = state.mode == WidgetTimeMode.Dimmed
+            }
+            is WidgetState.NoDeparture -> {
+                message = resources.getString(R.string.departure_none)
+                spoken += resources.getString(R.string.spoken_none)
+            }
+            is WidgetState.OutOfDate -> {
+                message = resources.getString(R.string.widget_out_of_date)
+                spoken += resources.getString(R.string.spoken_out_of_date)
+                dimmed = true
+            }
+            is WidgetState.NotLoaded -> {
+                message = resources.getString(R.string.widget_not_loaded)
+                spoken += resources.getString(R.string.spoken_no_data)
+            }
+            WidgetState.Empty -> return null
+        }
+        return WidgetRowModel(
+            favoriteId = favorite.favoriteId,
+            lineCode = favorite.lineCode,
+            stopName = favorite.stopName,
+            directionLabel = favorite.directionLabel,
+            passages = passages,
+            message = message,
+            dimmed = dimmed,
+            alert = favorite.alert,
+            description = spoken.joinToString(", "),
+        )
     }
 
     private fun identity(favorite: WidgetFavorite): String =
