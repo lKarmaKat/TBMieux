@@ -40,6 +40,10 @@ Chaque tranche est **verticale** : elle livre quelque chose d'utilisable de bout
 ### S8 — Durcissement (faite en grande partie, voir « Constats de S8 »)
 - Accessibilité (TalkBack), contrastes, essais sur le matériel réel, nettoyage, documentation d'installation. Release signée uniquement si publication décidée.
 
+### S9 découpée en S9a puis S9b (décision du 15/12/2026, session S9)
+- **S9a (édition)** : modèle de données (tables `trip`, `trip_itinerary`, `trip_step`, plage d'activation), migration Room 5 → 6 testée (schéma exporté, additive), dépôt, règle « trajet actif » (horloge injectable), écran « Mes trajets » (E-liste) et écran de création/édition (nom, 1 à 3 itinéraires, étapes avec marge de marche, plage jours/heures, raccourcis Matin/Soir/Toute la journée), accès depuis E1. **Les favoris et les widgets existants ne changent pas** (la table `favorite` reste la source de E1 et des widgets).
+- **S9b (résultat)** : `estimated-timetable`, calcul des itinéraires (départ, trajet, arrivée, correspondances avec marge), détail avec onglets et Précédent/Suivant, widget trajets, conversion des favoris en trajets, tests de câblage associés.
+
 ### S9 — Trajets (après S8)
 Design validé par KarmaKat (maquette : onglet « Fusion » de https://claude.ai/artifact/UxiXq7oMaaLJwJvyiYfDXT ; les pistes 1 et 2 seules sont abandonnées).
 - Un **trajet** (ex. « Aller travail », « Retour maison », nom modifiable) contient plusieurs **itinéraires**, chacun fait d'**étapes** (arrêt + ligne + sens).
