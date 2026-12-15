@@ -11,3 +11,16 @@ interface ReferentielInfoSource {
     /** `null` : aucune mise à jour réussie à ce jour. */
     val lastUpdated: Flow<Instant?>
 }
+
+/** Avancement du téléchargement initial des référentiels. */
+enum class ReferentielDownloadState {
+    /** Aucune information (aucun téléchargement planifié ou terminé). */
+    Unknown,
+    Downloading,
+
+    /** Planifié, en attente de connexion Internet. */
+    WaitingForNetwork,
+
+    /** Dernière tentative échouée (réseau ou serveur) ; une nouvelle tentative est planifiée ou abandonnée. */
+    Failed,
+}

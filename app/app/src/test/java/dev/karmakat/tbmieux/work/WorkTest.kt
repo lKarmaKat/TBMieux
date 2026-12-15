@@ -57,6 +57,18 @@ class WorkTest {
     }
 
     @Test
+    fun `relance manuelle remplace la tache en attente alors qu'une planification normale la conserve`() {
+        val scheduler = ReferentielScheduler(WorkManager.getInstance(context))
+        scheduler.schedule(refreshNow = true)
+        val first = infos(ReferentielScheduler.INITIAL_NAME).single().id
+        scheduler.schedule(refreshNow = true)
+        assertEquals(first, infos(ReferentielScheduler.INITIAL_NAME).single { !it.state.isFinished }.id)
+        scheduler.schedule(refreshNow = true, replaceRunning = true)
+        val active = infos(ReferentielScheduler.INITIAL_NAME).single { !it.state.isFinished }
+        assertTrue(active.id != first)
+    }
+
+    @Test
     fun `sans mise a jour immediate seule la periodique est planifiee`() {
         ReferentielScheduler(WorkManager.getInstance(context)).schedule(refreshNow = false)
         assertEquals(0, infos(ReferentielScheduler.INITIAL_NAME).size)

@@ -16,6 +16,7 @@ import dev.karmakat.tbmieux.data.repository.StopCatalogRepository
 import dev.karmakat.tbmieux.domain.DepartureSource
 import dev.karmakat.tbmieux.domain.DirectionResolver
 import dev.karmakat.tbmieux.domain.FavoriteRepository
+import dev.karmakat.tbmieux.domain.ReferentielDownloadState
 import dev.karmakat.tbmieux.domain.StopCatalog
 import dev.karmakat.tbmieux.work.ReferentielScheduler
 import dev.karmakat.tbmieux.work.ReferentielRefresher
@@ -23,6 +24,7 @@ import dev.karmakat.tbmieux.work.ReferentielWorkerDependencies
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.flow.Flow
 import okhttp3.OkHttpClient
 
 /** Conteneur d'injection manuel (un seul module : pas de Hilt/Koin). Tout est créé à la demande. */
@@ -69,5 +71,9 @@ class AppContainer(context: Context) : ReferentielWorkerDependencies {
     }
 
     /** Relance le téléchargement des référentiels (sans doubler une exécution déjà en cours). */
-    fun requestReferentielDownload() = ReferentielScheduler(appContext).schedule(refreshNow = true)
+    fun requestReferentielDownload() = ReferentielScheduler(appContext).schedule(refreshNow = true, replaceRunning = true)
+
+    val referentielDownloadState: Flow<ReferentielDownloadState> by lazy {
+        ReferentielScheduler(appContext).observeDownloadState()
+    }
 }
