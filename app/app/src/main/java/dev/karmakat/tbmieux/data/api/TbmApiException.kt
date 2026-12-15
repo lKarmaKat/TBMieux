@@ -6,8 +6,11 @@ import retrofit2.HttpException
 
 /** Erreur contrôlée de l'accès à l'API : réseau, statut HTTP non 2xx, ou réponse illisible. */
 class TbmApiException(message: String, cause: Throwable? = null) : Exception(message, cause) {
-    /** Vrai pour un problème de réseau (hors ligne, délai dépassé) ; faux pour une erreur HTTP ou une réponse illisible. */
-    val isNetworkError: Boolean get() = cause is IOException
+    /**
+     * Vrai pour un problème de réseau (hors ligne, délai dépassé) ; faux pour une erreur HTTP ou une réponse illisible.
+     * Remonte toute la chaîne des causes : la récupération de traces de coroutines peut envelopper l'exception d'origine.
+     */
+    val isNetworkError: Boolean get() = generateSequence<Throwable>(cause) { it.cause }.any { it is IOException }
 }
 
 /**
