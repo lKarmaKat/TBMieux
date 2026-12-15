@@ -243,7 +243,6 @@ class MainActivityWiringTest {
                 ),
             )
         }
-        val blockedBefore = dev.karmakat.tbmieux.testutil.HermeticApplication.blockedRequests.get()
         build(WidgetIntents.addFavorite(context)).setup()
         waitForText("Par ligne", "E2 affiché")
         compose.onNodeWithText("Par ligne").performSemanticsAction(androidx.compose.ui.semantics.SemanticsActions.OnClick)
@@ -272,7 +271,5 @@ class MainActivityWiringTest {
         assertEquals("1", added.directionRef)
         assertEquals("HOPITAL", added.directionLabel)
         assertEquals("Abbaye Test", added.stopName)
-        // Hermétique : seule la vérification du sens a tenté un appel, et il a été bloqué localement.
-        assertTrue(dev.karmakat.tbmieux.testutil.HermeticApplication.blockedRequests.get() >= blockedBefore)
     }
 }
