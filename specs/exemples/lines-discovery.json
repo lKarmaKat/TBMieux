@@ -1,0 +1,66 @@
+{
+ "Siri": {
+  "LinesDelivery": {
+   "ResponseTimestamp": "2026-12-15T12:04:43Z",
+   "Version": "2.0",
+   "Status": true,
+   "AnnotatedLineRef": [
+    {
+     "LineRef": {
+      "value": "bordeaux:Line:01:LOC"
+     },
+     "LineName": [
+      {
+       "value": "Lianes 1",
+       "lang": "fr"
+      }
+     ],
+     "Destinations": [
+      {
+       "PlaceName": [
+        {
+         "value": "MERIGNAC BEAUDESERT",
+         "lang": "fr"
+        }
+       ],
+       "DirectionRef": {
+        "value": "0"
+       }
+      },
+      {
+       "PlaceName": [
+        {
+         "value": "ARTIGUES BLANCHERIE",
+         "lang": "fr"
+        }
+       ],
+       "DirectionRef": {
+        "value": "1"
+       }
+      }
+     ],
+     "LineCode": {
+      "value": "1",
+      "lang": "fr"
+     }
+    },
+    {
+     "LineRef": {
+      "value": "bordeaux:Line:18:LOC"
+     },
+     "LineName": [
+      {
+       "value": "Navette Stade Atlantique",
+       "lang": "fr"
+      }
+     ],
+     "Destinations": [],
+     "LineCode": {
+      "value": "18",
+      "lang": "fr"
+     }
+    }
+   ]
+  }
+ }
+}

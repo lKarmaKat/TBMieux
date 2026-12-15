@@ -1,0 +1,90 @@
+# 06 — Plan de réalisation par tranches (« slices »)
+
+Chaque tranche est **verticale** : elle livre quelque chose d'utilisable de bout en bout, compile en CI et produit un APK installable. On n'attaque la tranche suivante que lorsque la précédente est validée.
+
+## Tranches
+
+### S0 — Socle
+- Projet Gradle dans `app/`, écran Compose minimal, catalogue de versions.
+- CI : compilation + tests + APK debug en artefact.
+- **Accepté si** : un push déclenche la CI verte et l'APK s'installe et s'ouvre sur le téléphone.
+
+### S1 — Données
+- Client API (4 méthodes), DTO, modèles de domaine, Room, workers de mise à jour des référentiels.
+- Tests de parsing sur les fichiers de `specs/exemples/`.
+- **Accepté si** : au premier lancement, le cache contient ~200 lignes et ~5 200 arrêts ; les tests de parsing passent.
+
+### S2 — Favoris (sans passages)
+- E1 (liste vide/non vide), E2 par **recherche d'arrêt** → ligne → direction, stockage, suppression, réordonnancement.
+- **Accepté si** : on crée un favori « Manège / ligne 1 / direction Artigues Blancherie », il survit au redémarrage, pas de doublon possible.
+
+### S3 — Prochains passages dans l'application
+- `stop-monitoring`, regroupement par arrêt, règles de temps, E1 avec passages, E3 détail, tirer pour rafraîchir, hors-ligne gracieux.
+- **Accepté si** : les minutes affichées correspondent à celles de l'application TBM sur 3 favoris testés à quelques minutes d'intervalle ; coupure réseau = dernières données + âge.
+
+### S4 — Perturbations
+- `general-message`, filtrage par lignes des favoris, indicateur sur E1/E3, E4.
+- **Accepté si** : un favori sur une ligne ayant une perturbation active affiche l'indicateur et le texte court/long.
+
+### S5 — Premier widget (compact) + rafraîchissement
+- Widget Glance 1 favori, écran de configuration à la pose, `RefreshWorker` périodique, bouton de rafraîchissement, nettoyage au retrait du widget.
+- **Accepté si** : widget posé, bouton fonctionnel, rafraîchissement automatique observé, redémarrage du téléphone sans perte.
+
+### S6 — Widgets moyen/grand + règles d'ancienneté
+- Tailles réactives, plusieurs favoris par widget, bascule minutes → heures après 5 min, grisage après 15 min, indicateur de perturbation, bouton « Ajouter un widget » depuis l'application.
+- **Accepté si** : mêmes favoris, deux widgets de tailles différentes cohabitent avec des listes différentes ; aucun compte à rebours périmé n'est affiché.
+
+### S7 — Compléments
+- E2 par **ligne** (voie 2), réglages (E5), favoris obsolètes, états d'erreur finalisés.
+
+### S8 — Durcissement
+- Accessibilité (TalkBack), contrastes, essais sur le matériel réel, nettoyage, documentation d'installation. Release signée uniquement si publication décidée.
+
+### v2 — Carte
+- Choix d'un arrêt sur une carte (fond de carte tiers, coordonnées déjà présentes dans `stoppoints-discovery`). Décisions à prendre à ce moment : fournisseur de tuiles, quotas, clé éventuelle (voir 07).
+
+## Liste de contrôle manuelle des widgets (à chaque tranche S5–S8)
+
+1. Poser un widget → l'écran de configuration s'ouvre ; annuler ne laisse pas de widget.
+2. Choisir 2 favoris → ordre respecté.
+3. Bouton de rafraîchissement → heure de mise à jour change.
+4. Mode avion → dernières données + âge, aucun crash.
+5. Redémarrage du téléphone → widget conservé.
+6. Supprimer un favori utilisé par un widget → le widget se met à jour sans erreur.
+7. Redimensionner → le contenu s'adapte.
+8. Thème sombre / clair.
+
+## Méthode de travail et modèles utilisés
+
+Décision du propriétaire du projet (2026-12-15) : **un agent qui implémente, un agent qui relit**, avec les modèles suivants.
+
+| Rôle | Modèle | Effort | Quand |
+|---|---|---|---|
+| Spécification, découpage d'une tranche en tâches, coordination | Sonnet 5.5 | (réglage de la session) | Début de chaque tranche |
+| **Implémentation** d'une tâche | **Sonnet 5.5** | **medium** | Une tâche à la fois |
+| **Revue** de l'implémentation | **Sonnet 5.5** | **high** | Après chaque tâche ou groupe de tâches |
+| Escalade | Opus | — | **Uniquement en cas de problème** (voir ci-dessous) |
+
+### Déroulement d'une tranche
+
+1. **Découpage** : au début de la tranche, 5 à 10 tâches courtes (une case à cocher chacune) dans la description de la PR, avec pour chaque tâche : fichiers concernés, comportement attendu, critère de réussite.
+2. **Implémentation** : un agent Sonnet 5.5 effort medium traite **une seule tâche**, avec pour tout contexte : la tâche, les fichiers de spécification qui la concernent (jamais tout le dossier) et le code touché. Il termine par un commit et la CI.
+3. **Revue** : un agent Sonnet 5.5 effort high, **distinct de l'implémenteur**, relit uniquement le diff de la tâche par rapport aux specs et aux critères de réussite, et rend une liste de défauts classés (bloquant / à corriger / suggestion). Le contrôle automatique de la CI (compilation, tests, lint) passe **avant** la revue pour ne pas faire relire du code qui ne compile pas.
+4. **Boucle** : corrections par l'implémenteur, nouvelle revue limitée aux corrections. Deux allers-retours maximum par tâche avant escalade.
+5. **Clôture de tranche** : validation par le propriétaire du projet avec l'APK de la CI et, pour les widgets, la liste de contrôle manuelle ci-dessus.
+
+### Escalade vers Opus
+
+Opus n'est utilisé **que s'il y a un problème**, c'est-à-dire :
+- une tâche non résolue après deux allers-retours implémentation/revue ;
+- un défaut de conception que la revue juge structurel (et non un simple bug) ;
+- un blocage technique sans cause identifiée après diagnostic (ex. comportement inexpliqué de Glance/WorkManager).
+
+Chaque escalade est **signalée explicitement** dans la PR (raison, tâche concernée) pour que le surcoût reste visible. Sans problème, aucun appel à Opus.
+
+### Garde-fous de coût
+
+- Chaque agent repart sans mémoire : on lui donne un contexte **minimal et précis** plutôt que tout le dépôt.
+- Les agents travaillent sur des tâches **petites** ; une tâche trop grosse est redécoupée avant d'être implémentée.
+- La CI et les tests sur données réelles (`specs/exemples/`) servent de preuves ; on évite les longues explications en langage naturel.
+- Pas de requêtes répétées à l'API réelle depuis les sessions : les tests s'appuient sur les échantillons.

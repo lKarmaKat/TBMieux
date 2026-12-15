@@ -1,0 +1,86 @@
+{
+ "Siri": {
+  "StopPointsDelivery": {
+   "ResponseTimestamp": "2026-12-15T12:04:44Z",
+   "Version": "2.0",
+   "Status": true,
+   "AnnotatedStopPointRef": [
+    {
+     "StopPointRef": {
+      "value": "bordeaux:StopPoint:BP:4970:LOC"
+     },
+     "StopAreaRef": {
+      "value": "bordeaux:StopPoint:BP:BEPIS66:LOC"
+     },
+     "StopName": {
+      "value": "Epis",
+      "lang": "fr"
+     },
+     "Lines": [
+      {
+       "value": "bordeaux:Line:66:LOC"
+      },
+      {
+       "value": "bordeaux:Line:568:LOC"
+      },
+      {
+       "value": "bordeaux:Line:803:LOC"
+      }
+     ],
+     "Location": {
+      "latitude": 44.87317,
+      "longitude": -0.502133
+     }
+    },
+    {
+     "StopPointRef": {
+      "value": "bordeaux:StopPoint:BP:4971:LOC"
+     },
+     "StopAreaRef": {
+      "value": "bordeaux:StopPoint:BP:BEPIS66:LOC"
+     },
+     "StopName": {
+      "value": "Epis",
+      "lang": "fr"
+     },
+     "Lines": [
+      {
+       "value": "bordeaux:Line:66:LOC"
+      }
+     ],
+     "Location": {
+      "latitude": 44.872926,
+      "longitude": -0.502422
+     }
+    },
+    {
+     "StopPointRef": {
+      "value": "bordeaux:StopPoint:BP:3638:LOC"
+     },
+     "StopAreaRef": {
+      "value": "bordeaux:StopPoint:BP:BLAFERM:LOC"
+     },
+     "StopName": {
+      "value": "La Ferme",
+      "lang": "fr"
+     },
+     "Lines": [
+      {
+       "value": "bordeaux:Line:67:LOC"
+      },
+      {
+       "value": "bordeaux:Line:568:LOC"
+      },
+      {
+       "value": "bordeaux:Line:803:LOC"
+      }
+     ],
+     "Location": {
+      "latitude": 44.872304,
+      "longitude": -0.481522
+     }
+    }
+   ]
+  }
+ }
+}

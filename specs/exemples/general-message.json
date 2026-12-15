@@ -1,0 +1,91 @@
+{
+ "Siri": {
+  "ServiceDelivery": {
+   "Version": "2.0",
+   "ProducerRef": "bordeaux",
+   "ResponseMessageIdentifier": "bordeaux:GeneralMessage:292185",
+   "GeneralMessageDelivery": [
+    {
+     "ResponseTimestamp": "2026-12-15T12:04:46Z",
+     "Version": "2.0",
+     "Status": false,
+     "GeneralMessage": [
+      {
+       "InfoMessageIdentifier": {
+        "value": "bordeaux:InfoMessage:19916:LOC"
+       },
+       "InfoMessageVersion": 1768379954,
+       "InfoChannelRef": {
+        "value": "Perturbation"
+       },
+       "ValidUntilTime": "2026-12-31T22:59:00Z",
+       "Content": {
+        "LineRef": [
+         {
+          "value": "bordeaux:Line:460:LOC"
+         },
+         {
+          "value": "bordeaux:Line:07:LOC"
+         }
+        ],
+        "StopPointRef": [],
+        "Message": [
+         {
+          "MessageType": "shortMessage",
+          "MessageText": {
+           "value": "Dimanche matin : Marché de Bassens",
+           "lang": "fr"
+          }
+         },
+         {
+          "MessageType": "longMessage",
+          "MessageText": {
+           "value": "Le dimanche matin",
+           "lang": "fr"
+          }
+         }
+        ]
+       },
+       "formatRef": "France"
+      },
+      {
+       "InfoMessageIdentifier": {
+        "value": "bordeaux:InfoMessage:19918:LOC"
+       },
+       "InfoMessageVersion": 1768383255,
+       "InfoChannelRef": {
+        "value": "Information"
+       },
+       "ValidUntilTime": "2026-12-31T22:59:00Z",
+       "Content": {
+        "LineRef": [
+         {
+          "value": "bordeaux:Line:05:LOC"
+         }
+        ],
+        "StopPointRef": [],
+        "Message": [
+         {
+          "MessageType": "shortMessage",
+          "MessageText": {
+           "value": "Ouverture du Pont du Pertuis : Report Terminus Bassins à Flot",
+           "lang": "fr"
+          }
+         },
+         {
+          "MessageType": "longMessage",
+          "MessageText": {
+           "value": "Lors de l'ouverture du Pont du Pertuis aux Bassins à Flot, les autobus de la ligne 5 peuvent être déviés dans les deux directions.\n\nDirection Bassins à Flot :\n\nLigne déviée par cours Edouard Vaillant, cours du Raccordement (Terminus).\n\nArrêts reportés :\n\nFaure - Brunet et Terminus Bassins à Flot : au Terminus provisoire arrêt Cité Chantecrit situé au 58 cours du Raccordement\n\nDirection Courréjean : \n\nLigne déviée par cours du Raccordement, rue Lucien Faure, cours Louis Fargues, rue Jean Hameau, cours du Raccordement.\n\nArrêt reporté :\n\n-  Faure - Brunet : à l'arrêt Cité Chantecrit situé devant le collège Edouard Vaillant",
+           "lang": "fr"
+          }
+         }
+        ]
+       },
+       "formatRef": "France"
+      }
+     ]
+    }
+   ]
+  }
+ }
+}

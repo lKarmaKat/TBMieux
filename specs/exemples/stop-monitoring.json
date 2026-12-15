@@ -1,0 +1,187 @@
+{
+ "Siri": {
+  "ServiceDelivery": {
+   "ResponseTimestamp": "2026-12-15T12:04:55Z",
+   "Version": "2.0",
+   "ProducerRef": "bordeaux",
+   "ResponseMessageIdentifier": "bordeaux:StopMonitoring:2640704",
+   "StopMonitoringDelivery": [
+    {
+     "ResponseTimestamp": "2026-12-15T12:04:55Z",
+     "Version": "2.0",
+     "Status": true,
+     "MonitoredStopVisit": [
+      {
+       "RecordedAtTime": "2026-12-15T12:04:44Z",
+       "MonitoringRef": {
+        "value": "bordeaux:StopPoint:BP:279:LOC"
+       },
+       "MonitoredVehicleJourney": {
+        "LineRef": {
+         "value": "bordeaux:Line:01:LOC"
+        },
+        "DirectionRef": {
+         "value": "1"
+        },
+        "FramedVehicleJourneyRef": {
+         "DatedVehicleJourneyRef": "bordeaux:ServiceJourney:b_268435588_15"
+        },
+        "DirectionName": [
+         {
+          "value": "ARTIGUES BLANCHERIE"
+         }
+        ],
+        "DestinationRef": {
+         "value": "bordeaux:StopPoint:BP:9829:LOC"
+        },
+        "DestinationName": [
+         {
+          "value": "ARTIGUES BLANCHERIE"
+         }
+        ],
+        "MonitoredCall": {
+         "StopPointName": [
+          {
+           "value": "Manège"
+          }
+         ],
+         "Order": 28,
+         "ExpectedArrivalTime": "2026-12-15T12:05:46Z",
+         "ExpectedDepartureTime": "2026-12-15T12:05:46Z",
+         "AimedArrivalTime": "2026-12-15T12:06:36Z",
+         "AimedDepartureTime": "2026-12-15T12:06:36Z"
+        }
+       }
+      },
+      {
+       "RecordedAtTime": "2026-12-15T12:04:44Z",
+       "MonitoringRef": {
+        "value": "bordeaux:StopPoint:BP:279:LOC"
+       },
+       "MonitoredVehicleJourney": {
+        "LineRef": {
+         "value": "bordeaux:Line:01:LOC"
+        },
+        "DirectionRef": {
+         "value": "1"
+        },
+        "FramedVehicleJourneyRef": {
+         "DatedVehicleJourneyRef": "bordeaux:ServiceJourney:b_268435463_15"
+        },
+        "DirectionName": [
+         {
+          "value": "ARTIGUES BLANCHERIE"
+         }
+        ],
+        "DestinationRef": {
+         "value": "bordeaux:StopPoint:BP:9829:LOC"
+        },
+        "DestinationName": [
+         {
+          "value": "ARTIGUES BLANCHERIE"
+         }
+        ],
+        "MonitoredCall": {
+         "StopPointName": [
+          {
+           "value": "Manège"
+          }
+         ],
+         "Order": 28,
+         "ExpectedArrivalTime": "2026-12-15T12:21:11Z",
+         "ExpectedDepartureTime": "2026-12-15T12:21:11Z",
+         "AimedArrivalTime": "2026-12-15T12:18:36Z",
+         "AimedDepartureTime": "2026-12-15T12:18:36Z"
+        }
+       }
+      },
+      {
+       "RecordedAtTime": "2026-12-15T12:04:44Z",
+       "MonitoringRef": {
+        "value": "bordeaux:StopPoint:BP:279:LOC"
+       },
+       "MonitoredVehicleJourney": {
+        "LineRef": {
+         "value": "bordeaux:Line:01:LOC"
+        },
+        "DirectionRef": {
+         "value": "1"
+        },
+        "FramedVehicleJourneyRef": {
+         "DatedVehicleJourneyRef": "bordeaux:ServiceJourney:b_268435626_15"
+        },
+        "DirectionName": [
+         {
+          "value": "ARTIGUES BLANCHERIE"
+         }
+        ],
+        "DestinationRef": {
+         "value": "bordeaux:StopPoint:BP:9829:LOC"
+        },
+        "DestinationName": [
+         {
+          "value": "ARTIGUES BLANCHERIE"
+         }
+        ],
+        "MonitoredCall": {
+         "StopPointName": [
+          {
+           "value": "Manège"
+          }
+         ],
+         "Order": 28,
+         "ExpectedArrivalTime": "2026-12-15T12:31:45Z",
+         "ExpectedDepartureTime": "2026-12-15T12:31:45Z",
+         "AimedArrivalTime": "2026-12-15T12:30:36Z",
+         "AimedDepartureTime": "2026-12-15T12:30:36Z"
+        }
+       }
+      },
+      {
+       "RecordedAtTime": "2026-12-15T11:57:44Z",
+       "MonitoringRef": {
+        "value": "bordeaux:StopPoint:BP:279:LOC"
+       },
+       "MonitoredVehicleJourney": {
+        "LineRef": {
+         "value": "bordeaux:Line:01:LOC"
+        },
+        "DirectionRef": {
+         "value": "1"
+        },
+        "FramedVehicleJourneyRef": {
+         "DatedVehicleJourneyRef": "bordeaux:ServiceJourney:b_268435636_15"
+        },
+        "DirectionName": [
+         {
+          "value": "ARTIGUES BLANCHERIE"
+         }
+        ],
+        "DestinationRef": {
+         "value": "bordeaux:StopPoint:BP:9829:LOC"
+        },
+        "DestinationName": [
+         {
+          "value": "ARTIGUES BLANCHERIE"
+         }
+        ],
+        "MonitoredCall": {
+         "StopPointName": [
+          {
+           "value": "Manège"
+          }
+         ],
+         "Order": 28,
+         "ExpectedArrivalTime": "2026-12-15T12:42:36Z",
+         "ExpectedDepartureTime": "2026-12-15T12:42:36Z",
+         "AimedArrivalTime": "2026-12-15T12:42:36Z",
+         "AimedDepartureTime": "2026-12-15T12:42:36Z"
+        }
+       }
+      }
+     ]
+    }
+   ]
+  }
+ }
+}
