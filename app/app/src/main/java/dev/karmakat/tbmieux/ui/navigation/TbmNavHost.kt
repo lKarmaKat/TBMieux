@@ -189,7 +189,6 @@ fun TbmNavHost(
                     initializer {
                         SettingsViewModel(
                             referentiel = container.referentielRepository,
-                            widgetConfig = container.widgetConfig,
                             batteryStatus = container.batteryOptimizationHelper,
                             bannerPreferences = container.batteryBannerPreferences,
                             requestUpdate = container::requestReferentielDownload,

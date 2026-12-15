@@ -4,18 +4,16 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import dev.karmakat.tbmieux.domain.ReferentielDownloadState
 import dev.karmakat.tbmieux.domain.ReferentielInfoSource
-import dev.karmakat.tbmieux.domain.WidgetConfigRepository
 import dev.karmakat.tbmieux.widget.BatteryBannerPreferences
 import dev.karmakat.tbmieux.widget.BatteryOptimizationStatus
 import java.time.Instant
-import java.util.concurrent.CancellationException
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.flowOf
-import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 
@@ -29,7 +27,6 @@ data class SettingsUiState(
     val batteryExempt: Boolean = true,
     /** L'utilisateur a masqué le bandeau d'aide de E1 (révocable ici). */
     val bannerDismissed: Boolean = false,
-    val widgetCount: Int = 0,
 ) {
     /** Une mise à jour est déjà demandée ou en cours : le bouton est désactivé (pas de doublon). */
     val updating: Boolean
@@ -44,7 +41,6 @@ data class SettingsUiState(
  */
 class SettingsViewModel(
     referentiel: ReferentielInfoSource,
-    widgetConfig: WidgetConfigRepository,
     private val batteryStatus: BatteryOptimizationStatus,
     private val bannerPreferences: BatteryBannerPreferences,
     private val requestUpdate: () -> Unit,
@@ -57,11 +53,7 @@ class SettingsViewModel(
         Triple(lines, stops, updated)
     }
 
-    private val battery = combine(exempt, bannerPreferences.dismissed, widgetConfig.observeConfiguredWidgetIds().map { it.size }) { exempt, dismissed, widgets ->
-        Triple(exempt, dismissed, widgets)
-    }
-
-    val uiState: StateFlow<SettingsUiState> = combine(referentielInfo, downloadState, battery) { (lines, stops, updated), download, (exempt, dismissed, widgets) ->
+    val uiState: StateFlow<SettingsUiState> = combine(referentielInfo, downloadState, exempt, bannerPreferences.dismissed) { (lines, stops, updated), download, exempt, dismissed ->
         SettingsUiState(
             lineCount = lines,
             stopPointCount = stops,
@@ -69,7 +61,6 @@ class SettingsViewModel(
             download = download,
             batteryExempt = exempt,
             bannerDismissed = dismissed,
-            widgetCount = widgets,
         )
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), SettingsUiState())
 

@@ -18,7 +18,6 @@ import dev.karmakat.tbmieux.domain.ReferentielDownloadState
 import dev.karmakat.tbmieux.domain.ReferentielInfoSource
 import dev.karmakat.tbmieux.testutil.FakeBatteryBannerPreferences
 import dev.karmakat.tbmieux.testutil.FakeBatteryStatus
-import dev.karmakat.tbmieux.testutil.FakeWidgetConfigRepository
 import dev.karmakat.tbmieux.testutil.MainDispatcherRule
 import dev.karmakat.tbmieux.ui.theme.TBMieuxTheme
 import java.time.Instant
@@ -52,19 +51,17 @@ class SettingsTest {
     }
 
     private val referentiel = FakeReferentiel()
-    private val config = FakeWidgetConfigRepository()
     private val battery = FakeBatteryStatus(exempt = false)
     private val prefs = FakeBatteryBannerPreferences()
     private val download = MutableStateFlow(ReferentielDownloadState.Unknown)
     private var updates = 0
 
-    private fun viewModel() = SettingsViewModel(referentiel, config, battery, prefs, requestUpdate = { updates++ }, downloadState = download)
+    private fun viewModel() = SettingsViewModel(referentiel, battery, prefs, requestUpdate = { updates++ }, downloadState = download)
 
     // --- Logique ------------------------------------------------------------------------------------------------
 
     @Test
-    fun `etat - compteurs, date, exemption, bandeau masque et widgets`() = runTest {
-        config.put(1, listOf(1))
+    fun `etat - compteurs, date, exemption, bandeau masque`() = runTest {
         prefs.setDismissed()
         viewModel().uiState.test {
             val state = expectMostRecentItem()
@@ -73,7 +70,6 @@ class SettingsTest {
             assertEquals(Instant.parse("2026-12-15T10:00:00Z"), state.referentielUpdated)
             assertFalse(state.batteryExempt)
             assertTrue(state.bannerDismissed)
-            assertEquals(1, state.widgetCount)
             cancelAndIgnoreRemainingEvents()
         }
     }
@@ -152,7 +148,7 @@ class SettingsTest {
 
     private val base = SettingsUiState(
         lineCount = 202, stopPointCount = 3_926, referentielUpdated = Instant.parse("2026-12-15T10:00:00Z"),
-        batteryExempt = false, bannerDismissed = false, widgetCount = 1,
+        batteryExempt = false, bannerDismissed = false,
     )
 
     @Test
