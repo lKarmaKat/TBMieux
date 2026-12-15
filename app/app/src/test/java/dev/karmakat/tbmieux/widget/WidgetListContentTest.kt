@@ -84,6 +84,17 @@ class WidgetListContentTest {
         }
 
     @Test
+    fun `horaire theorique - heure sans tilde dans la liste, signalee par le modele (icone pas de suivi)`() {
+        val theoretical = data(ageSeconds = 30, inMinutes = 8, realTime = false, showClockTimes = true)
+        val m = models(theoretical, manege)
+        assertEquals(listOf("13:08"), m.list.rows[0].passages)
+        assertEquals(listOf(true), m.list.rows[0].theoretical)
+        assertEquals(listOf(false, false), m.list.rows[1].theoretical)
+        assertTrue(m.list.rows[0].description.contains("selon l'horaire théorique, sans temps réel"))
+        render(m, WidgetSizes.Medium) { onNode(hasText("13:08")).assertExists() }
+    }
+
+    @Test
     fun `grand - meme contenu avec le titre de l'application`() = render(models(manege, quinconces), WidgetSizes.Large) {
         onNode(hasText("TBMieux")).assertExists()
         onNode(hasText("Manège")).assertExists()

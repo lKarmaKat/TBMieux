@@ -114,15 +114,19 @@ private fun FavoriteRow(row: WidgetRowModel, large: Boolean) {
                 Text(text = row.message, style = TextStyle(color = colors.onSurfaceVariant, fontSize = 12.sp), maxLines = 2)
             } else {
                 row.passages.forEachIndexed { index, text ->
-                    Text(
-                        text = text,
-                        style = TextStyle(
-                            color = textColor,
-                            fontWeight = if (index == 0) FontWeight.Bold else FontWeight.Normal,
-                            fontSize = if (index == 0) (if (large) 18.sp else 16.sp) else 12.sp,
-                        ),
-                        maxLines = 1,
-                    )
+                    if (row.theoretical.getOrElse(index) { false }) {
+                        TheoreticalTime(text, colors.onSurfaceVariant, 12.sp)
+                    } else {
+                        Text(
+                            text = text,
+                            style = TextStyle(
+                                color = textColor,
+                                fontWeight = if (index == 0) FontWeight.Bold else FontWeight.Normal,
+                                fontSize = if (index == 0) (if (large) 18.sp else 16.sp) else 12.sp,
+                            ),
+                            maxLines = 1,
+                        )
+                    }
                 }
             }
         }

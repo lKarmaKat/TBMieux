@@ -58,7 +58,10 @@ class DepartureTextFormatterTest {
     fun `libelles courts`() {
         fun shorts(d: FavoriteDepartures) = d.departures.map(formatter::short)
         assertEquals(listOf("À l'approche", "4 min", "14:32"), shorts(present(dep(30), dep(4 * 60 + 5), dep(92 * 60))))
-        assertEquals(listOf("~13:04"), shorts(present(dep(4 * 60, expected = false))))
+        // Plus de « ~ » : l'icône « pas de suivi » est portée par isTheoretical.
+        assertEquals(listOf("13:04"), shorts(present(dep(4 * 60, expected = false))))
+        assertEquals(listOf(true), present(dep(4 * 60, expected = false)).departures.map(formatter::isTheoretical))
+        assertEquals(listOf(false, false, false), present(dep(30), dep(4 * 60 + 5), dep(92 * 60)).departures.map(formatter::isTheoretical))
         assertEquals("+2 min", formatter.deviation(2))
         assertEquals("−1 min", formatter.deviation(-1))
         assertEquals("2 min de retard", formatter.deviationLong(2))

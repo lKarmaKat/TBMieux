@@ -4,6 +4,8 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.size
+import androidx.compose.ui.res.painterResource
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
@@ -369,12 +371,30 @@ private fun DepartureRow(departure: DepartureDisplay, formatter: DepartureTextFo
             .clearAndSetSemantics { contentDescription = spoken },
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Text(
-            text = if (departure.realTime) clock else stringResource(R.string.departure_theoretical, clock),
-            style = MaterialTheme.typography.titleLarge,
-            fontWeight = FontWeight.SemiBold,
-            modifier = Modifier.padding(end = 16.dp),
-        )
+        if (departure.realTime) {
+            Text(
+                text = clock,
+                style = MaterialTheme.typography.titleLarge,
+                fontWeight = FontWeight.SemiBold,
+                modifier = Modifier.padding(end = 16.dp),
+            )
+        } else {
+            // Horaire théorique seul : icône « pas de suivi » + heure en petit (le texte « Horaire théorique… » suit).
+            Row(modifier = Modifier.padding(end = 16.dp), verticalAlignment = Alignment.CenterVertically) {
+                Icon(
+                    painter = painterResource(R.drawable.ic_no_tracking),
+                    contentDescription = null,
+                    modifier = Modifier.size(16.dp),
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                Text(
+                    text = clock,
+                    modifier = Modifier.padding(start = 4.dp),
+                    style = MaterialTheme.typography.titleMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+        }
         Column(modifier = Modifier.weight(1f)) {
             // Les minutes restantes n'apparaissent que si elles sont fiables (donnée récente, temps réel).
             if (departure.label !is TimeLabel.Clock) {

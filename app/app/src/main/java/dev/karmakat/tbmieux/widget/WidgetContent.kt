@@ -139,15 +139,19 @@ private fun CompactLayout(model: WidgetUiModel, bodyIntent: Intent) {
                     Text(text = stop, style = TextStyle(color = secondaryColor, fontSize = 12.sp), maxLines = 1)
                 }
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text(
-                        text = model.primaryText,
-                        style = TextStyle(
-                            color = textColor,
-                            fontWeight = if (model.isDeparture) FontWeight.Bold else FontWeight.Medium,
-                            fontSize = if (model.isDeparture) 18.sp else 13.sp,
-                        ),
-                        maxLines = if (model.isDeparture) 1 else 2,
-                    )
+                    if (model.primaryTheoretical) {
+                        TheoreticalTime(model.primaryText, colors.onSurfaceVariant, 14.sp)
+                    } else {
+                        Text(
+                            text = model.primaryText,
+                            style = TextStyle(
+                                color = textColor,
+                                fontWeight = if (model.isDeparture) FontWeight.Bold else FontWeight.Medium,
+                                fontSize = if (model.isDeparture) 18.sp else 13.sp,
+                            ),
+                            maxLines = if (model.isDeparture) 1 else 2,
+                        )
+                    }
                     AlertIcon(model.alert)
                 }
                 if (showUpdated) {
@@ -182,6 +186,21 @@ internal fun LineBadgeWidget(code: String, fontSize: TextUnit, name: String? = n
             ),
             maxLines = 1,
         )
+    }
+}
+
+/** Horaire théorique seul : icône « pas de suivi » (décorative, la description du corps le dit) puis l'heure en petit. */
+@Composable
+internal fun TheoreticalTime(text: String, color: ColorProvider, fontSize: TextUnit) {
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Image(
+            provider = ImageProvider(R.drawable.ic_widget_no_tracking),
+            contentDescription = null,
+            modifier = GlanceModifier.size(14.dp),
+            colorFilter = ColorFilter.tint(color),
+        )
+        Spacer(modifier = GlanceModifier.width(2.dp))
+        Text(text = text, style = TextStyle(color = color, fontSize = fontSize), maxLines = 1)
     }
 }
 

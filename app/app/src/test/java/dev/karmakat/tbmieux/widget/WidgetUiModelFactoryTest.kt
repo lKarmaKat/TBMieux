@@ -58,12 +58,14 @@ class WidgetUiModelFactoryTest {
         assertTrue(m.dimmed)
         assertTrue(m.updatedRequired)
         assertEquals("13:08", m.primaryText)
+        assertFalse(m.primaryTheoretical)
     }
 
     @Test
-    fun `horaire theorique seul - tilde et description sans temps reel`() {
+    fun `horaire theorique seul - icone pas de suivi et description sans temps reel`() {
         val m = model(data(inMinutes = 8, realTime = false, showClockTimes = true))
-        assertEquals("~13:08", m.primaryText)
+        assertEquals("13:08", m.primaryText)
+        assertTrue(m.primaryTheoretical)
         assertTrue(m.bodyDescription.contains("horaire théorique, sans temps réel"))
     }
 

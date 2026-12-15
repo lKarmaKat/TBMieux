@@ -39,6 +39,8 @@ data class WidgetUiModel(
     val dimmed: Boolean,
     /** Texte principal en gras (un vrai passage) ou message discret. */
     val isDeparture: Boolean,
+    /** Le passage affiché est un horaire théorique seul : icône « pas de suivi » + heure en petit (le texte n'a plus de « ~ »). */
+    val primaryTheoretical: Boolean = false,
     val alert: AlertLevel,
     /** Libellé de l'icône d'alerte (« Perturbation », « Information ») ; `null` sans alerte. */
     val alertLabel: String?,
@@ -57,6 +59,8 @@ data class WidgetRowModel(
     val directionLabel: String,
     /** Au plus deux passages (« 4 min », « 12 min » ou heures) ; vide quand [message] est renseigné. */
     val passages: List<String>,
+    /** Parallèle à [passages] : vrai pour un horaire théorique seul (icône « pas de suivi » + heure en petit). */
+    val theoretical: List<Boolean> = emptyList(),
     /** « Aucun passage prévu », « Non chargé », « Données anciennes » ; `null` quand il y a des passages. */
     val message: String?,
     val dimmed: Boolean,
@@ -108,6 +112,7 @@ class WidgetUiModelFactory(private val resources: Resources) {
                     updatedRequired = state.mode != WidgetTimeMode.Minutes,
                     dimmed = state.mode == WidgetTimeMode.Dimmed,
                     isDeparture = true,
+                    primaryTheoretical = formatter.isTheoretical(first),
                     description = spoken.joinToString(", "),
                     refreshDescription = refreshDescription, refreshing = refreshing,
                 )
@@ -187,11 +192,13 @@ class WidgetUiModelFactory(private val resources: Resources) {
         val spoken = mutableListOf(identity(favorite))
         alertFormatter.levelSpoken(favorite.alert)?.let(spoken::add)
         var passages = emptyList<String>()
+        var theoretical = emptyList<Boolean>()
         var message: String? = null
         var dimmed = false
         when (state) {
             is WidgetState.Data -> {
                 passages = state.nextDepartures.map(formatter::short)
+                theoretical = state.nextDepartures.map(formatter::isTheoretical)
                 state.nextDepartures.forEachIndexed { index, departure ->
                     val text = formatter.spoken(departure, first = index == 0)
                     spoken += resources.getString(if (index == 0) R.string.spoken_next else R.string.spoken_then, text)
@@ -231,6 +238,7 @@ class WidgetUiModelFactory(private val resources: Resources) {
             stopName = favorite.stopName,
             directionLabel = favorite.directionLabel,
             passages = passages,
+            theoretical = theoretical,
             message = message,
             dimmed = dimmed,
             alert = favorite.alert,
@@ -273,6 +281,7 @@ class WidgetUiModelFactory(private val resources: Resources) {
         updatedRequired: Boolean,
         dimmed: Boolean,
         isDeparture: Boolean,
+        primaryTheoretical: Boolean = false,
         description: String,
         refreshDescription: String,
         refreshing: Boolean,
@@ -285,6 +294,7 @@ class WidgetUiModelFactory(private val resources: Resources) {
         updatedRequired = updatedRequired,
         dimmed = dimmed,
         isDeparture = isDeparture,
+        primaryTheoretical = primaryTheoretical,
         alert = favorite.alert,
         alertLabel = when (favorite.alert) {
             AlertLevel.None -> null

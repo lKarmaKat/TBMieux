@@ -89,6 +89,7 @@ import dev.karmakat.tbmieux.ui.common.DepartureTextFormatter
 import dev.karmakat.tbmieux.ui.common.alertIcon
 import dev.karmakat.tbmieux.ui.common.rememberAlertTextFormatter
 import dev.karmakat.tbmieux.ui.common.rememberDepartureTextFormatter
+import dev.karmakat.tbmieux.ui.common.DepartureTimeView
 import dev.karmakat.tbmieux.ui.common.LineBadge
 import dev.karmakat.tbmieux.ui.common.UnavailableNotice
 import dev.karmakat.tbmieux.widget.BatteryOptimizationHelper
@@ -479,11 +480,7 @@ private fun DepartureLine(departures: FavoriteDepartures, formatter: DepartureTe
             FlowRow(horizontalArrangement = Arrangement.spacedBy(16.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                 departures.departures.forEach { departure ->
                     Row(verticalAlignment = Alignment.Bottom) {
-                        Text(
-                            text = formatter.short(departure),
-                            style = MaterialTheme.typography.titleMedium,
-                            fontWeight = FontWeight.SemiBold,
-                        )
+                        DepartureTimeView(departure, formatter, MaterialTheme.typography.titleMedium)
                         departure.deviationMinutes?.let { deviation ->
                             Text(
                                 text = formatter.deviation(deviation),

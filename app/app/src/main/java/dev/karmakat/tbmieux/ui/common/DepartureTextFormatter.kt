@@ -24,17 +24,19 @@ import dev.karmakat.tbmieux.domain.formatClock
 class DepartureTextFormatter(private val resources: Resources) {
     private val alertFormatter = AlertTextFormatter(resources)
 
-    /** Texte court d'un passage : « 4 min », « À l'approche », « 14:32 », « ~14:32 » (horaire théorique seul). */
+    /**
+     * Texte court d'un passage : « 4 min », « À l'approche », « 14:32 ». L'horaire théorique seul ([isTheoretical]) donne
+     * aussi « 14:32 » : c'est l'icône « pas de suivi » ([DepartureTimeView], widgets) qui le distingue, jamais un caractère.
+     */
     fun short(departure: DepartureDisplay): String = when (val label = departure.label) {
         TimeLabel.Approaching -> resources.getString(R.string.departure_approaching)
         is TimeLabel.Minutes -> resources.getString(R.string.departure_minutes, label.minutes)
         is TimeLabel.Clock ->
-            if (departure.realTime) {
-                resources.getString(R.string.departure_clock, label.time.formatClock())
-            } else {
-                resources.getString(R.string.departure_theoretical, label.time.formatClock())
-            }
+            resources.getString(R.string.departure_clock, label.time.formatClock())
     }
+
+    /** Vrai pour un horaire théorique seul (aucun suivi en temps réel) : à signaler par l'icône « pas de suivi ». */
+    fun isTheoretical(departure: DepartureDisplay): Boolean = departure.label is TimeLabel.Clock && !departure.realTime
 
     /** « +2 min » (retard) ou « −1 min » (avance). */
     fun deviation(minutes: Int): String =

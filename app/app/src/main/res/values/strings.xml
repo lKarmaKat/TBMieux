@@ -27,7 +27,6 @@
     <string name="departure_approaching">À l\'approche</string>
     <string name="departure_minutes">%1$d min</string>
     <string name="departure_clock">%1$s</string>
-    <string name="departure_theoretical">~%1$s</string>
     <string name="departure_late">+%1$d min</string>
     <string name="departure_early">−%1$d min</string>
     <string name="departure_none">Aucun passage prévu</string>
