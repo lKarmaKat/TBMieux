@@ -8,6 +8,7 @@ import dev.karmakat.tbmieux.domain.DirectionResolver
 import dev.karmakat.tbmieux.domain.FavoriteRepository
 import dev.karmakat.tbmieux.domain.LineSummary
 import dev.karmakat.tbmieux.domain.NewFavorite
+import dev.karmakat.tbmieux.domain.ReferentielDownloadState
 import dev.karmakat.tbmieux.domain.StopCatalog
 import dev.karmakat.tbmieux.domain.StopGroup
 import dev.karmakat.tbmieux.domain.StopPointChoice
@@ -22,6 +23,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.debounce
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
@@ -31,7 +33,9 @@ sealed interface SearchState {
     data object Loading : SearchState
     data object Error : SearchState
     data class NoResults(val query: String) : SearchState
-    data class Results(val groups: List<StopGroup>) : SearchState
+
+    /** @property truncated vrai si d'autres arrêts correspondent : l'utilisateur doit affiner sa recherche. */
+    data class Results(val groups: List<StopGroup>, val truncated: Boolean = false) : SearchState
 }
 
 sealed interface DirectionsState {
@@ -52,8 +56,17 @@ sealed interface AddStep {
         val line: LineSummary,
         val directions: DirectionsState = DirectionsState.Loading,
         val selectedDirectionRef: String? = null,
+        /** Case « j'ai compris » : exigée pour ajouter quand la direction n'a pas pu être confirmée. */
+        val unconfirmedAcknowledged: Boolean = false,
         val submitting: Boolean = false,
-    ) : AddStep
+    ) : AddStep {
+        val needsAcknowledgement: Boolean
+            get() = (directions as? DirectionsState.Loaded)?.proposal?.confirmed == false
+
+        val canConfirm: Boolean
+            get() = directions is DirectionsState.Loaded && selectedDirectionRef != null && !submitting &&
+                (!needsAcknowledgement || unconfirmedAcknowledged)
+    }
 }
 
 data class AddFavoriteUiState(
@@ -61,6 +74,7 @@ data class AddFavoriteUiState(
     val search: SearchState = SearchState.Idle,
     /** `null` tant que l'état des référentiels n'est pas connu. */
     val referentielEmpty: Boolean? = null,
+    val download: ReferentielDownloadState = ReferentielDownloadState.Unknown,
     val stack: List<AddStep> = listOf(AddStep.Search),
 ) {
     val step: AddStep get() = stack.last()
@@ -79,6 +93,7 @@ class AddFavoriteViewModel(
     private val directionResolver: DirectionResolver,
     private val favorites: FavoriteRepository,
     private val requestReferentielDownload: () -> Unit,
+    private val downloadState: Flow<ReferentielDownloadState> = flowOf(ReferentielDownloadState.Unknown),
     private val searchDebounceMillis: Long = SEARCH_DEBOUNCE_MILLIS,
 ) : ViewModel() {
 
@@ -87,6 +102,7 @@ class AddFavoriteViewModel(
 
     private val query = MutableStateFlow("")
     private var directionsJob: Job? = null
+    private var groupJob: Job? = null
 
     private val _events = Channel<AddFavoriteEvent>(Channel.BUFFERED)
     val events: Flow<AddFavoriteEvent> = _events.receiveAsFlow()
@@ -94,6 +110,9 @@ class AddFavoriteViewModel(
     init {
         viewModelScope.launch {
             catalog.isEmpty.collect { empty -> _state.update { it.copy(referentielEmpty = empty) } }
+        }
+        viewModelScope.launch {
+            downloadState.collect { download -> _state.update { it.copy(download = download) } }
         }
         viewModelScope.launch {
             query.debounce(searchDebounceMillis).distinctUntilChanged().collectLatest { runSearch(it) }
@@ -114,8 +133,13 @@ class AddFavoriteViewModel(
         }
         _state.update { it.copy(search = SearchState.Loading) }
         val result = try {
-            val groups = catalog.searchStops(text)
-            if (groups.isEmpty()) SearchState.NoResults(text.trim()) else SearchState.Results(groups)
+            // Un résultat de plus que le maximum affiché permet de détecter la troncature.
+            val groups = catalog.searchStops(text, MAX_RESULTS + 1)
+            if (groups.isEmpty()) {
+                SearchState.NoResults(text.trim())
+            } else {
+                SearchState.Results(groups.take(MAX_RESULTS), truncated = groups.size > MAX_RESULTS)
+            }
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
@@ -127,7 +151,9 @@ class AddFavoriteViewModel(
     // --- Étapes -----------------------------------------------------------------------------
 
     fun selectGroup(group: StopGroup) {
-        viewModelScope.launch {
+        // Anti double appui : une seule sélection à la fois, et seulement depuis la recherche.
+        if (_state.value.step !is AddStep.Search || groupJob?.isActive == true) return
+        groupJob = viewModelScope.launch {
             val choices = try {
                 catalog.stopPointsOf(group.areaRefs)
             } catch (e: CancellationException) {
@@ -145,7 +171,10 @@ class AddFavoriteViewModel(
         }
     }
 
-    fun selectStopPoint(choice: StopPointChoice) = push(AddStep.Lines(choice))
+    fun selectStopPoint(choice: StopPointChoice) {
+        val step = _state.value.step as? AddStep.StopPoints ?: return
+        if (choice in step.choices) push(AddStep.Lines(choice))
+    }
 
     fun selectLine(line: LineSummary) {
         val stopPoint = when (val step = _state.value.step) {
@@ -153,11 +182,29 @@ class AddFavoriteViewModel(
             else -> return
         }
         push(AddStep.Directions(stopPoint, line))
+        loadDirections(stopPoint, line)
+    }
+
+    /** Relance la recherche des directions (ex. quand un bus est annoncé) ; annule l'appel précédent. */
+    fun retryDirections() {
+        val step = _state.value.step as? AddStep.Directions ?: return
+        if (step.directions is DirectionsState.Loading) return
+        updateDirections {
+            it.copy(directions = DirectionsState.Loading, selectedDirectionRef = null, unconfirmedAcknowledged = false)
+        }
+        loadDirections(step.stopPoint, step.line)
+    }
+
+    private fun loadDirections(stopPoint: StopPointChoice, line: LineSummary) {
         directionsJob?.cancel()
         directionsJob = viewModelScope.launch {
             val proposal = directionResolver.propose(stopPoint.stopPointRef, line.lineRef)
             updateDirections { it.copy(directions = DirectionsState.Loaded(proposal)) }
         }
+    }
+
+    fun setUnconfirmedAcknowledged(acknowledged: Boolean) {
+        updateDirections { it.copy(unconfirmedAcknowledged = acknowledged) }
     }
 
     fun selectDirection(directionRef: String) {
@@ -168,7 +215,7 @@ class AddFavoriteViewModel(
         val step = _state.value.step as? AddStep.Directions ?: return
         val loaded = step.directions as? DirectionsState.Loaded ?: return
         val option = loaded.proposal.options.firstOrNull { it.directionRef == step.selectedDirectionRef } ?: return
-        if (step.submitting) return
+        if (!step.canConfirm) return
         updateDirections { it.copy(submitting = true) }
         viewModelScope.launch {
             val event = try {
@@ -217,5 +264,6 @@ class AddFavoriteViewModel(
 
     companion object {
         const val SEARCH_DEBOUNCE_MILLIS = 250L
+        const val MAX_RESULTS = 50
     }
 }

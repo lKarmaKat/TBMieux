@@ -3,6 +3,7 @@ package dev.karmakat.tbmieux.ui.add
 import app.cash.turbine.test
 import dev.karmakat.tbmieux.domain.Departure
 import dev.karmakat.tbmieux.domain.DepartureBatch
+import dev.karmakat.tbmieux.domain.DepartureSource
 import dev.karmakat.tbmieux.domain.DirectionOption
 import dev.karmakat.tbmieux.domain.DirectionResolver
 import dev.karmakat.tbmieux.domain.LineDirection
@@ -14,7 +15,11 @@ import dev.karmakat.tbmieux.testutil.FakeStopCatalog
 import dev.karmakat.tbmieux.testutil.MainDispatcherRule
 import java.io.IOException
 import java.time.Instant
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.test.TestScope
+import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.runTest
@@ -24,6 +29,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 
+@OptIn(ExperimentalCoroutinesApi::class)
 class AddFavoriteViewModelTest {
     @get:Rule
     val main = MainDispatcherRule()
@@ -52,10 +58,12 @@ class AddFavoriteViewModelTest {
     private fun departure(direction: String, name: String?) =
         Departure("L1", direction, name, null, Instant.EPOCH, Instant.EPOCH)
 
-    private fun viewModel() = AddFavoriteViewModel(
+    private fun viewModel(
+        source: DepartureSource = DepartureSource { stop, _ -> DepartureBatch(stop, null, departures()) },
+    ) = AddFavoriteViewModel(
         catalog = catalog,
         directionResolver = DirectionResolver(
-            departureSource = { stop, line -> DepartureBatch(stop, null, departures()) },
+            departureSource = source,
             catalog = catalog,
             genericLabel = { "Sens $it" },
         ),
@@ -192,37 +200,165 @@ class AddFavoriteViewModelTest {
         }
     }
 
-    @Test
-    fun `reseau indisponible - directions connues signalees comme non confirmees`() = runTest(main.dispatcher) {
-        departures = { throw IOException("hors ligne") }
-        val vm = viewModel()
+    private suspend fun TestScope.openDirections(vm: AddFavoriteViewModel, line: LineSummary = l1) {
         vm.selectGroup(manege); advanceUntilIdle()
         vm.selectStopPoint(sp1)
-        vm.selectLine(l1); advanceUntilIdle()
-        val proposal = ((vm.uiState.value.step as AddStep.Directions).directions as DirectionsState.Loaded).proposal
+        vm.selectLine(line); advanceUntilIdle()
+    }
+
+    private fun AddFavoriteViewModel.directionsStep() = uiState.value.step as AddStep.Directions
+
+    @Test
+    fun `reseau indisponible - ajout refuse tant que le sens non verifie n'est pas explicitement accepte`() = runTest(main.dispatcher) {
+        departures = { throw IOException("hors ligne") }
+        val vm = viewModel()
+        openDirections(vm)
+        val proposal = (vm.directionsStep().directions as DirectionsState.Loaded).proposal
         assertFalse(proposal.confirmed)
         assertEquals(listOf("MERIGNAC", "ARTIGUES"), proposal.options.map { it.label })
-        // Le favori peut quand même être créé, avec le libellé de repli.
+
         vm.selectDirection("0")
+        assertFalse(vm.directionsStep().canConfirm)
         vm.events.test {
+            vm.confirm() // refusé : pas de confirmation explicite
+            advanceUntilIdle()
+            expectNoEvents()
+            assertTrue(favorites.current.isEmpty())
+
+            vm.setUnconfirmedAcknowledged(true)
+            assertTrue(vm.directionsStep().canConfirm)
             vm.confirm()
             assertEquals(AddFavoriteEvent.Added, awaitItem())
         }
+        // Le libellé stocké est celui de la ligne, sans le suffixe « (non confirmé) » réservé à l'affichage.
         assertEquals("MERIGNAC", favorites.current.single().directionLabel)
     }
 
     @Test
-    fun `retour pendant le chargement des directions annule l'appel`() = runTest(main.dispatcher) {
+    fun `reessayer relance le resolveur et reinitialise la confirmation`() = runTest(main.dispatcher) {
+        departures = { throw IOException("hors ligne") }
         val vm = viewModel()
+        openDirections(vm)
+        vm.selectDirection("0")
+        vm.setUnconfirmedAcknowledged(true)
+
+        departures = { listOf(departure("1", "ARTIGUES BLANCHERIE")) }
+        vm.retryDirections()
+        assertEquals(DirectionsState.Loading, vm.directionsStep().directions)
+        assertEquals(null, vm.directionsStep().selectedDirectionRef)
+        assertFalse(vm.directionsStep().unconfirmedAcknowledged)
+        advanceUntilIdle()
+        val proposal = (vm.directionsStep().directions as DirectionsState.Loaded).proposal
+        assertTrue(proposal.confirmed)
+        assertEquals(listOf(DirectionOption("1", "ARTIGUES BLANCHERIE")), proposal.options)
+
+        // Sens confirmé : aucune case à cocher n'est nécessaire.
+        vm.selectDirection("1")
+        assertTrue(vm.directionsStep().canConfirm)
+    }
+
+    @Test
+    fun `reessayer est ignore pendant le chargement puis relance l'appel`() = runTest(main.dispatcher) {
+        val gates = mutableListOf<CompletableDeferred<DepartureBatch>>()
+        val vm = viewModel(
+            DepartureSource { _, _ -> CompletableDeferred<DepartureBatch>().also { gates += it }.await() },
+        )
         vm.selectGroup(manege); advanceUntilIdle()
         vm.selectStopPoint(sp1)
-        vm.selectLine(l1)
-        assertTrue(vm.back())
+        vm.selectLine(l1); runCurrent()
+        // Un appel est en cours : « Réessayer » n'est pas proposé pendant le chargement (ignoré).
+        vm.retryDirections()
+        runCurrent()
+        assertEquals(1, gates.size)
+        gates[0].complete(DepartureBatch("S1", null, emptyList()))
         advanceUntilIdle()
-        assertTrue(vm.uiState.value.step is AddStep.Lines)
-        // Un second choix de ligne repart proprement.
-        vm.selectLine(l10); advanceUntilIdle()
-        assertEquals(l10, (vm.uiState.value.step as AddStep.Directions).line)
+        vm.retryDirections(); runCurrent()
+        assertEquals(2, gates.size)
+        gates[1].complete(DepartureBatch("S1", null, listOf(departure("1", "ARTIGUES"))))
+        advanceUntilIdle()
+        assertTrue(((vm.directionsStep().directions) as DirectionsState.Loaded).proposal.confirmed)
+    }
+
+    @Test
+    fun `retour puis autre ligne - la reponse tardive de la premiere ligne est ignoree et sa coroutine annulee`() = runTest(main.dispatcher) {
+        val gateA = CompletableDeferred<DepartureBatch>()
+        val gateB = CompletableDeferred<DepartureBatch>()
+        var cancelledA = false
+        val vm = viewModel(
+            DepartureSource { stop, line ->
+                if (line == "L1") {
+                    try {
+                        gateA.await()
+                    } catch (e: CancellationException) {
+                        cancelledA = true
+                        throw e
+                    }
+                } else {
+                    gateB.await()
+                }
+            },
+        )
+        vm.selectGroup(manege); advanceUntilIdle()
+        vm.selectStopPoint(sp1)
+        vm.selectLine(l1); runCurrent() // A : appel bloqué
+        assertTrue(vm.back())
+        runCurrent()
+        assertTrue("la coroutine de A doit être annulée par le retour", cancelledA)
+
+        vm.selectLine(l10); runCurrent() // B : appel bloqué
+        // Réponse de A débloquée après coup : sans effet sur l'étape de B.
+        gateA.complete(DepartureBatch("S1", null, listOf(departure("1", "DIRECTION DE A"))))
+        runCurrent()
+        assertEquals(l10, vm.directionsStep().line)
+        assertEquals(DirectionsState.Loading, vm.directionsStep().directions)
+
+        gateB.complete(DepartureBatch("S1", null, listOf(Departure("L10", "0", "DIRECTION DE B", null, Instant.EPOCH, Instant.EPOCH))))
+        advanceUntilIdle()
+        val options = ((vm.directionsStep().directions) as DirectionsState.Loaded).proposal.options
+        assertEquals(listOf(DirectionOption("0", "DIRECTION DE B")), options)
+    }
+
+    @Test
+    fun `gardes anti double appui`() = runTest(main.dispatcher) {
+        val vm = viewModel()
+        // Double appui sur un résultat : une seule étape empilée.
+        vm.selectGroup(manege)
+        vm.selectGroup(manege)
+        advanceUntilIdle()
+        assertEquals(2, vm.uiState.value.stack.size)
+        // Sélection d'un groupe hors de l'étape de recherche : ignorée.
+        vm.selectGroup(quinconces)
+        advanceUntilIdle()
+        assertEquals(2, vm.uiState.value.stack.size)
+        // Double appui sur un arrêt physique.
+        vm.selectStopPoint(sp1)
+        vm.selectStopPoint(sp2)
+        assertEquals(3, vm.uiState.value.stack.size)
+        assertEquals(AddStep.Lines(sp1), vm.uiState.value.step)
+        // Un arrêt qui n'appartient pas à l'étape est refusé.
+        vm.back()
+        vm.selectStopPoint(StopPointChoice("X", "Inconnu", listOf(l1)))
+        assertTrue(vm.uiState.value.step is AddStep.StopPoints)
+        // Double appui sur une ligne.
+        vm.selectStopPoint(sp2)
+        vm.selectLine(l1)
+        vm.selectLine(l1)
+        assertEquals(4, vm.uiState.value.stack.size)
+    }
+
+    @Test
+    fun `resultats tronques signales`() = runTest(main.dispatcher) {
+        val many = (1..AddFavoriteViewModel.MAX_RESULTS + 1).map {
+            StopGroup("Arrêt $it", "arret $it", listOf("A$it"), listOf(l1))
+        }
+        catalog.groups = many
+        val vm = viewModel()
+        search(vm, "arret")
+        val results = vm.uiState.value.search as SearchState.Results
+        assertEquals(AddFavoriteViewModel.MAX_RESULTS, results.groups.size)
+        assertTrue(results.truncated)
+        search(vm, "arret 1")
+        assertFalse((vm.uiState.value.search as SearchState.Results).truncated)
     }
 
     @Test

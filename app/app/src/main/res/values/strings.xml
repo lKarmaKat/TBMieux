@@ -14,7 +14,6 @@
     <string name="favorites_empty_message">Un favori associe un arrêt, une ligne et une direction. Ajoutez celui que vous prenez le plus souvent pour le retrouver ici.</string>
     <string name="favorites_loading">Chargement des favoris…</string>
     <string name="favorites_item_description">Ligne %1$s, %2$s, direction %3$s</string>
-    <string name="favorites_drag_handle">Déplacer %1$s</string>
     <string name="favorites_move_up">Monter</string>
     <string name="favorites_move_down">Descendre</string>
     <string name="favorites_delete">Supprimer</string>
@@ -43,7 +42,13 @@
     <string name="add_line_description">Ligne %1$s</string>
     <string name="add_directions_title">Choisissez la direction</string>
     <string name="add_directions_loading">Recherche des directions desservies…</string>
-    <string name="add_directions_unconfirmed">La direction n\'a pas pu être confirmée (aucun passage disponible ou réseau indisponible). Vérifiez le sens avant d\'ajouter.</string>
+    <string name="add_directions_unconfirmed">Le sens n\'a pas pu être vérifié : aucun passage n\'est annoncé à cet arrêt ou le réseau est indisponible. Pour le vérifier, appuyez sur « Réessayer » quand un bus est annoncé à cet arrêt.</string>
+    <string name="add_directions_retry">Réessayer</string>
+    <string name="add_direction_unconfirmed_suffix">%1$s (non confirmé)</string>
+    <string name="add_directions_acknowledge">J\'ajoute ce favori sans avoir pu vérifier le sens</string>
+    <string name="add_search_truncated">Seuls les %1$d premiers arrêts sont affichés. Affinez votre recherche.</string>
+    <string name="add_referentiel_waiting">En attente de connexion Internet…</string>
+    <string name="add_referentiel_failed">Téléchargement impossible pour le moment. Vérifiez votre connexion puis relancez-le.</string>
     <string name="add_directions_confirmed">Directions observées sur les passages à cet arrêt.</string>
     <string name="add_confirm">Ajouter aux favoris</string>
     <string name="add_already_present">Déjà dans vos favoris</string>

@@ -40,6 +40,7 @@ fun TbmNavHost(container: AppContainer) {
                             directionResolver = container.directionResolver,
                             favorites = container.favoriteRepository,
                             requestReferentielDownload = container::requestReferentielDownload,
+                            downloadState = container.referentielDownloadState,
                         )
                     }
                 },
