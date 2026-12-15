@@ -8,6 +8,9 @@ import dev.karmakat.tbmieux.domain.RefreshDepartures
 import dev.karmakat.tbmieux.domain.RefreshFailure
 import dev.karmakat.tbmieux.domain.StopDepartures
 import dev.karmakat.tbmieux.domain.TimeLabel
+import dev.karmakat.tbmieux.domain.RefreshAlerts
+import dev.karmakat.tbmieux.testutil.FakeAlertCache
+import dev.karmakat.tbmieux.testutil.FakeAlertSource
 import dev.karmakat.tbmieux.testutil.FakeDepartureCache
 import dev.karmakat.tbmieux.testutil.FakeDepartureSource
 import dev.karmakat.tbmieux.testutil.FakeFavoriteRepository
@@ -39,14 +42,18 @@ class FavoriteDetailViewModelTest {
     private val repo = FakeFavoriteRepository()
     private val cache = FakeDepartureCache()
     private val source = FakeDepartureSource()
+    private val alertCache = FakeAlertCache()
+    private val alertSource = FakeAlertSource()
     private lateinit var refresh: RefreshDepartures
+    private lateinit var refreshAlerts: RefreshAlerts
 
     @Before
     fun setUp() {
         refresh = RefreshDepartures(source, cache, repo, clock)
+        refreshAlerts = RefreshAlerts(alertSource, alertCache, clock)
     }
 
-    private fun viewModel(id: Long) = FavoriteDetailViewModel(id, repo, cache, refresh, clock)
+    private fun viewModel(id: Long) = FavoriteDetailViewModel(id, repo, cache, refresh, alertCache, refreshAlerts, clock)
 
     private suspend fun add(stop: String, line: String = "L1", direction: String = "0") =
         repo.add(NewFavorite(stop, line, direction, "Arrêt $stop", line.removePrefix("L"), "Dir $direction"))
@@ -83,7 +90,7 @@ class FavoriteDetailViewModelTest {
         add("S1")
         cache.put(StopDepartures("S1", clock.now, clock.now, listOf(dep(60, direction = "1"))))
         val tracker = dev.karmakat.tbmieux.domain.SuspectDirectionTracker()
-        val viewModel = FavoriteDetailViewModel(repo.current[0].id, repo, cache, refresh, clock, suspectTracker = tracker)
+        val viewModel = FavoriteDetailViewModel(repo.current[0].id, repo, cache, refresh, alertCache, refreshAlerts, clock, suspectTracker = tracker)
         viewModel.uiState.test {
             assertFalse(content(this).departures.directionSuspect) // première observation
             clock.advance(Duration.ofSeconds(20))

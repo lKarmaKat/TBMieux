@@ -53,7 +53,11 @@ import dev.karmakat.tbmieux.domain.Favorite
 import dev.karmakat.tbmieux.domain.FavoriteDepartures
 import dev.karmakat.tbmieux.domain.TimeLabel
 import dev.karmakat.tbmieux.domain.formatClock
+import dev.karmakat.tbmieux.ui.common.AlertCard
+import dev.karmakat.tbmieux.ui.common.AlertTextFormatter
 import dev.karmakat.tbmieux.ui.common.DepartureTextFormatter
+import dev.karmakat.tbmieux.ui.common.SectionTitle
+import dev.karmakat.tbmieux.ui.common.rememberAlertTextFormatter
 import dev.karmakat.tbmieux.ui.common.LineBadge
 import dev.karmakat.tbmieux.ui.common.rememberDepartureTextFormatter
 import dev.karmakat.tbmieux.ui.favorites.DirectionSuspectLabel
@@ -63,6 +67,7 @@ import dev.karmakat.tbmieux.domain.RefreshProblem
 fun FavoriteDetailRoute(viewModel: FavoriteDetailViewModel, onClose: () -> Unit) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     val formatter = rememberDepartureTextFormatter()
+    val alertFormatter = rememberAlertTextFormatter()
 
     LifecycleEventEffect(Lifecycle.Event.ON_START) { viewModel.onScreenStarted() }
     // Favori supprimé (ici ou ailleurs) : l'écran se referme une seule fois, par ce chemin unique.
@@ -73,6 +78,7 @@ fun FavoriteDetailRoute(viewModel: FavoriteDetailViewModel, onClose: () -> Unit)
     FavoriteDetailScreen(
         state = state,
         formatter = formatter,
+        alertFormatter = alertFormatter,
         onBack = onClose,
         onRefresh = viewModel::refresh,
         onDelete = viewModel::delete,
@@ -84,6 +90,7 @@ fun FavoriteDetailRoute(viewModel: FavoriteDetailViewModel, onClose: () -> Unit)
 fun FavoriteDetailScreen(
     state: FavoriteDetailUiState,
     formatter: DepartureTextFormatter,
+    alertFormatter: AlertTextFormatter,
     onBack: () -> Unit,
     onRefresh: () -> Unit,
     onDelete: () -> Unit,
@@ -113,14 +120,19 @@ fun FavoriteDetailScreen(
                 onRefresh = onRefresh,
                 modifier = Modifier.fillMaxSize().padding(innerPadding),
             ) {
-                DetailContent(state, formatter, onDelete)
+                DetailContent(state, formatter, alertFormatter, onDelete)
             }
         }
     }
 }
 
 @Composable
-private fun DetailContent(state: FavoriteDetailUiState.Content, formatter: DepartureTextFormatter, onDelete: () -> Unit) {
+private fun DetailContent(
+    state: FavoriteDetailUiState.Content,
+    formatter: DepartureTextFormatter,
+    alertFormatter: AlertTextFormatter,
+    onDelete: () -> Unit,
+) {
     val favorite = state.favorite
     val departures = state.departures
     var confirming by rememberSaveable { mutableStateOf(false) }
@@ -155,6 +167,7 @@ private fun DetailContent(state: FavoriteDetailUiState.Content, formatter: Depar
         }
         Text(stringResource(R.string.detail_next_departures), style = MaterialTheme.typography.titleMedium)
         DepartureList(departures, formatter)
+        AlertsSection(state, alertFormatter)
         OutlinedButton(
             onClick = { confirming = true },
             modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
@@ -185,6 +198,34 @@ private fun DetailContent(state: FavoriteDetailUiState.Content, formatter: Depar
                 TextButton(onClick = { confirming = false }) { Text(stringResource(R.string.action_cancel)) }
             },
         )
+    }
+}
+
+/** Messages actifs sur la ligne du favori (une ligne entière : un message peut toucher un autre tronçon). */
+@Composable
+private fun AlertsSection(state: FavoriteDetailUiState.Content, formatter: AlertTextFormatter) {
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        SectionTitle(stringResource(R.string.detail_alerts_title))
+        when {
+            state.alerts.isNotEmpty() -> {
+                state.alerts.forEach { alert -> AlertCard(alert, state.now, formatter) }
+                Text(
+                    text = stringResource(R.string.detail_alerts_hint),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+            state.alertsLoaded -> Text(
+                text = stringResource(R.string.detail_alerts_none),
+                style = MaterialTheme.typography.bodyLarge,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            else -> Text(
+                text = stringResource(R.string.detail_alerts_not_loaded),
+                style = MaterialTheme.typography.bodyLarge,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
     }
 }
 

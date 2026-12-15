@@ -71,6 +71,8 @@ fun TbmNavHost(container: AppContainer) {
                             favorites = container.favoriteRepository,
                             departureCache = container.departureCache,
                             refreshDepartures = container.refreshDepartures,
+                            alertCache = container.alertCache,
+                            refreshAlerts = container.refreshAlerts,
                             clock = container.clock,
                             suspectTracker = container.suspectDirectionTracker,
                         )

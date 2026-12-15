@@ -2,7 +2,12 @@ package dev.karmakat.tbmieux.ui.detail
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import dev.karmakat.tbmieux.domain.Alert
+import dev.karmakat.tbmieux.domain.AlertCache
 import dev.karmakat.tbmieux.domain.DepartureCache
+import dev.karmakat.tbmieux.domain.RefreshAlerts
+import dev.karmakat.tbmieux.domain.active
+import dev.karmakat.tbmieux.domain.alertComparator
 import dev.karmakat.tbmieux.domain.DeparturePresenter
 import dev.karmakat.tbmieux.domain.Favorite
 import dev.karmakat.tbmieux.domain.FavoriteDepartures
@@ -14,6 +19,7 @@ import dev.karmakat.tbmieux.domain.StopDepartures
 import dev.karmakat.tbmieux.domain.SuspectDirectionTracker
 import java.time.Clock
 import java.time.Duration
+import java.time.Instant
 import java.util.concurrent.CancellationException
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.delay
@@ -32,6 +38,9 @@ import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 
+/** Une seule ligne : Perturbation avant Information, puis identifiant. */
+private val AlertOrder = alertComparator { it }
+
 /** Nombre maximal de passages affichés sur l'écran de détail (specs/02 : « jusqu'à ~8 »). */
 const val DETAIL_DEPARTURES = 8
 
@@ -47,6 +56,12 @@ sealed interface FavoriteDetailUiState {
         val departures: FavoriteDepartures,
         val refreshing: Boolean,
         val problem: RefreshProblem?,
+        /** Messages actifs sur la ligne du favori : perturbations d'abord, puis informations. Vide : rien à signaler. */
+        val alerts: List<Alert> = emptyList(),
+        /** Au moins une récupération des messages a réussi : « aucun message » est alors une information fiable. */
+        val alertsLoaded: Boolean = false,
+        /** Instant du calcul (horloge injectée) : année de référence des dates de fin de validité. */
+        val now: Instant = Instant.EPOCH,
     ) : FavoriteDetailUiState
 }
 
@@ -55,6 +70,8 @@ class FavoriteDetailViewModel(
     private val favorites: FavoriteRepository,
     private val departureCache: DepartureCache,
     private val refreshDepartures: RefreshDepartures,
+    private val alertCache: AlertCache,
+    private val refreshAlerts: RefreshAlerts,
     private val clock: Clock,
     private val presenter: DeparturePresenter = DeparturePresenter(),
     private val suspectTracker: SuspectDirectionTracker = SuspectDirectionTracker(),
@@ -85,7 +102,13 @@ class FavoriteDetailViewModel(
         .distinctUntilChanged()
         .flatMapLatest { stop -> if (stop == null) flowOf(null) else departureCache.observe(listOf(stop)).map { it.firstOrNull() } }
 
-    private val board: Flow<FavoriteDetailUiState> = combine(favorite, cachedStop, ticker, refreshDepartures.coverage) { favorite, stop, _, coverage ->
+    private val board: Flow<FavoriteDetailUiState> = combine(
+        favorite,
+        cachedStop,
+        ticker,
+        refreshDepartures.coverage,
+        alertCache.observe(),
+    ) { favorite, stop, _, coverage, alertState ->
         if (favorite == null) {
             FavoriteDetailUiState.NotFound
         } else {
@@ -100,6 +123,9 @@ class FavoriteDetailViewModel(
                 },
                 refreshing = false,
                 problem = null,
+                alerts = alertState.alerts.filter { it.lineRef == favorite.lineRef }.active(now).sortedWith(AlertOrder),
+                alertsLoaded = alertState.fetchedAt != null,
+                now = now,
             )
         }
     }
@@ -110,6 +136,7 @@ class FavoriteDetailViewModel(
 
     /** Ouverture de l'écran : actualise l'arrêt si sa donnée a plus de [staleAfter] (ou n'existe pas). */
     fun onScreenStarted() {
+        refreshAlertsIndependently(force = false)
         viewModelScope.launch {
             val content = uiState.first { it !is FavoriteDetailUiState.Loading } as? FavoriteDetailUiState.Content ?: return@launch
             val age = content.departures.age?.age
@@ -119,6 +146,7 @@ class FavoriteDetailViewModel(
 
     /** Tirer pour rafraîchir : l'arrêt de ce favori seulement (une requête). */
     fun refresh() {
+        refreshAlertsIndependently(force = true)
         viewModelScope.launch {
             val content = uiState.first { it !is FavoriteDetailUiState.Loading } as? FavoriteDetailUiState.Content ?: return@launch
             refreshStop(content.favorite, force = true)
@@ -137,6 +165,19 @@ class FavoriteDetailViewModel(
             RefreshProblem(RefreshFailure.Storage, partial = false)
         }
         refreshState.value = RefreshState(refreshing = false, problem = problem)
+    }
+
+    /** Perturbations de la ligne : même plafond de 5 min que partout, échec sans effet sur les passages (cache conservé). */
+    private fun refreshAlertsIndependently(force: Boolean) {
+        viewModelScope.launch {
+            try {
+                refreshAlerts(force = force)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                // Cache conservé.
+            }
+        }
     }
 
     /** Supprime le favori ; l'écran se referme quand l'état passe à [FavoriteDetailUiState.NotFound]. */
