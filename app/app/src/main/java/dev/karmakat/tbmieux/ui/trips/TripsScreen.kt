@@ -7,6 +7,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
@@ -120,7 +121,7 @@ fun TripsScreen(
                     TripCard(trip, texts, isFirst = trip.id == state.trips.first().id, isLast = trip.id == state.trips.last().id, onOpenTrip, onMove)
                 }
                 item {
-                    Button(onClick = onCreate, modifier = Modifier.fillMaxWidth().padding(top = 4.dp)) {
+                    Button(onClick = onCreate, modifier = Modifier.fillMaxWidth().padding(top = 4.dp).defaultMinSize(minHeight = 48.dp)) {
                         Text(stringResource(R.string.trips_create))
                     }
                 }
@@ -142,9 +143,14 @@ private fun TripCard(
     val itineraryCount = pluralStringResource(R.plurals.trips_itinerary_count, trip.itineraries.size, trip.itineraries.size)
     val range = texts.cardRange(trip)
     val codes = texts.lineCodes(trip)
-    val noStep = stringResource(R.string.trips_card_lines_none)
-    val linesText = codes.filter { it.isNotEmpty() }.joinToString("; ") { it.joinToString(", ") }.ifEmpty { noStep }
-    val description = stringResource(R.string.trips_card_description, trip.name, itineraryCount, range, linesText)
+    val itinerarySeparator = stringResource(R.string.trips_card_itinerary_separator)
+    val codeSeparator = stringResource(R.string.trip_list_separator)
+    val linesText = codes.filter { it.isNotEmpty() }.joinToString(itinerarySeparator) { it.joinToString(codeSeparator) }
+    val description = if (linesText.isEmpty()) {
+        stringResource(R.string.trips_card_description_no_step, trip.name, itineraryCount, range)
+    } else {
+        stringResource(R.string.trips_card_description, trip.name, itineraryCount, range, linesText)
+    }
     Card(modifier = Modifier.fillMaxWidth()) {
         Row(verticalAlignment = Alignment.Top) {
             Column(

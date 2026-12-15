@@ -224,9 +224,13 @@ private fun EditContent(state: TripEditUiState, actions: TripEditActions, modifi
             title = { Text(stringResource(R.string.trip_delete_title)) },
             text = { Text(stringResource(R.string.trip_delete_message, state.name)) },
             confirmButton = {
-                TextButton(onClick = { confirmDelete = false; actions.delete() }) { Text(stringResource(R.string.trip_delete_confirm)) }
+                TextButton(onClick = { confirmDelete = false; actions.delete() }, modifier = Modifier.defaultMinSize(minHeight = 48.dp)) { Text(stringResource(R.string.trip_delete_confirm)) }
             },
-            dismissButton = { TextButton(onClick = { confirmDelete = false }) { Text(stringResource(R.string.action_cancel)) } },
+            dismissButton = {
+                TextButton(onClick = { confirmDelete = false }, modifier = Modifier.defaultMinSize(minHeight = 48.dp)) {
+                    Text(stringResource(R.string.action_cancel))
+                }
+            },
         )
     }
 }
@@ -352,7 +356,7 @@ private fun StepFormCard(form: StepForm, isFirstStep: Boolean, actions: TripEdit
             Text(stringResource(R.string.trip_form_title), style = MaterialTheme.typography.titleSmall, modifier = Modifier.semantics { heading() })
             if (form.linesFailed) {
                 Text(stringResource(R.string.trip_form_lines_failed), color = MaterialTheme.colorScheme.error)
-                OutlinedButton(onClick = actions.retryLines) { Text(stringResource(R.string.trip_form_retry)) }
+                OutlinedButton(onClick = actions.retryLines, modifier = Modifier.defaultMinSize(minHeight = 48.dp)) { Text(stringResource(R.string.trip_form_retry)) }
             }
             FormField(
                 label = stringResource(R.string.trip_form_line),
@@ -380,7 +384,7 @@ private fun StepFormCard(form: StepForm, isFirstStep: Boolean, actions: TripEdit
             )
             if (form.stopsFailed) {
                 Text(stringResource(R.string.trip_form_stops_failed), color = MaterialTheme.colorScheme.error)
-                OutlinedButton(onClick = actions.retryStops) { Text(stringResource(R.string.trip_form_retry)) }
+                OutlinedButton(onClick = actions.retryStops, modifier = Modifier.defaultMinSize(minHeight = 48.dp)) { Text(stringResource(R.string.trip_form_retry)) }
             }
             if (!isFirstStep) {
                 FormField(
@@ -462,12 +466,21 @@ private fun numberedStops(stops: List<LineStop>): List<PickerItem> {
 }
 
 @Composable
-private fun FormField(label: String, value: String, enabled: Boolean, onClick: () -> Unit) {
+private fun FormField(
+    label: String,
+    value: String,
+    enabled: Boolean,
+    modifier: Modifier = Modifier,
+    /** Description lue par TalkBack à la place de « libellé, valeur » ; posée sur le champ cliquable lui-même (jamais sur un parent). */
+    description: String? = null,
+    onClick: () -> Unit,
+) {
     Surface(
-        modifier = Modifier
+        modifier = modifier
             .fillMaxWidth()
             .defaultMinSize(minHeight = 56.dp)
-            .clickable(enabled = enabled, role = Role.Button, onClick = onClick),
+            .clickable(enabled = enabled, role = Role.Button, onClick = onClick)
+            .semantics { if (description != null) contentDescription = description },
         shape = MaterialTheme.shapes.small,
         color = MaterialTheme.colorScheme.surface,
         tonalElevation = 1.dp,
@@ -525,7 +538,9 @@ private fun PickerDialog(
                 }
             }
         },
-        confirmButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.trip_picker_close)) } },
+        confirmButton = {
+            TextButton(onClick = onDismiss, modifier = Modifier.defaultMinSize(minHeight = 48.dp)) { Text(stringResource(R.string.trip_picker_close)) }
+        },
     )
 }
 
@@ -554,12 +569,14 @@ private fun RangeCard(state: TripEditUiState, actions: TripEditActions) {
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             val startDescription = stringResource(R.string.trip_range_start_description, texts.time(state.start))
             val endDescription = stringResource(R.string.trip_range_end_description, texts.time(state.end))
-            Box(Modifier.weight(1f).semantics { contentDescription = startDescription }.testTag("range_start")) {
-                FormField(stringResource(R.string.trip_range_start), texts.time(state.start), true) { timeDialog = true }
-            }
-            Box(Modifier.weight(1f).semantics { contentDescription = endDescription }.testTag("range_end")) {
-                FormField(stringResource(R.string.trip_range_end), texts.time(state.end), true) { timeDialog = false }
-            }
+            FormField(
+                stringResource(R.string.trip_range_start), texts.time(state.start), true,
+                modifier = Modifier.weight(1f).testTag("range_start"), description = startDescription,
+            ) { timeDialog = true }
+            FormField(
+                stringResource(R.string.trip_range_end), texts.time(state.end), true,
+                modifier = Modifier.weight(1f).testTag("range_end"), description = endDescription,
+            ) { timeDialog = false }
         }
         Text(
             texts.rangeSummary(state.range),
@@ -618,8 +635,15 @@ private fun TimeDialog(title: String, initial: LocalTime, onConfirm: (LocalTime)
         onDismissRequest = onDismiss,
         title = { Text(title) },
         text = { TimeInput(state = picker) },
-        confirmButton = { TextButton(onClick = { onConfirm(LocalTime.of(picker.hour, picker.minute)) }) { Text(stringResource(R.string.trip_time_ok)) } },
-        dismissButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.action_cancel)) } },
+        confirmButton = {
+            TextButton(
+                onClick = { onConfirm(LocalTime.of(picker.hour, picker.minute)) },
+                modifier = Modifier.defaultMinSize(minHeight = 48.dp),
+            ) { Text(stringResource(R.string.trip_time_ok)) }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss, modifier = Modifier.defaultMinSize(minHeight = 48.dp)) { Text(stringResource(R.string.action_cancel)) }
+        },
     )
 }
 
@@ -643,7 +667,7 @@ private fun ErrorsCard(errors: List<TripError>) {
                         if (error.error == RangeError.NoDay) R.string.trip_range_summary_no_day else R.string.trip_range_summary_bad_hours,
                     )
                 }
-                Text("• $text", color = MaterialTheme.colorScheme.onErrorContainer)
+                Text(stringResource(R.string.trip_error_bullet, text), color = MaterialTheme.colorScheme.onErrorContainer)
             }
         }
     }

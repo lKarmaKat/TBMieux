@@ -36,7 +36,7 @@ class TripTexts(private val resources: Resources) {
             sorted.size >= 3 && sorted.last().value - sorted.first().value == sorted.size - 1 ->
                 resources.getString(R.string.trip_days_from_to, dayName(sorted.first()), dayName(sorted.last()))
             sorted.size == 1 -> dayName(sorted.first())
-            else -> sorted.dropLast(1).joinToString(", ") { dayName(it) } +
+            else -> sorted.dropLast(1).joinToString(resources.getString(R.string.trip_list_separator)) { dayName(it) } +
                 " " + resources.getString(R.string.trip_days_and) + " " + dayName(sorted.last())
         }
     }

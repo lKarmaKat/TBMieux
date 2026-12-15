@@ -347,7 +347,10 @@
         <item quantity="other">%d itinéraires</item>
     </plurals>
     <string name="trips_card_description">%1$s, %2$s, %3$s, lignes %4$s. Appuyez pour modifier.</string>
-    <string name="trips_card_lines_none">aucune étape</string>
+    <string name="trips_card_description_no_step">%1$s, %2$s, %3$s, aucune étape. Appuyez pour modifier.</string>
+    <!-- Séparateurs entre itinéraires (« 1, 2 ; 3 ») et entre éléments d'une liste : entre guillemets pour garder l'espace final. -->
+    <string name="trips_card_itinerary_separator">"; "</string>
+    <string name="trip_list_separator">", "</string>
     <string name="trips_card_range">%1$s, de %2$s à %3$s</string>
     <string name="trips_move_up_description">Monter le trajet %1$s</string>
     <string name="trips_move_down_description">Descendre le trajet %1$s</string>
@@ -368,7 +371,6 @@
     <string name="trip_step_margin">Marge de marche avant l\'étape : %1$d min</string>
     <string name="trip_step_description">Étape %1$d, ligne %2$s, monter à %3$s, sens %4$s, descendre à %5$s</string>
     <string name="trip_step_description_margin">%1$s, marge de marche %2$d minutes</string>
-    <string name="trip_step_remove">Supprimer l\'étape</string>
     <string name="trip_step_remove_description">Supprimer l\'étape %1$d de l\'itinéraire %2$d</string>
     <string name="trip_step_add">+ Ajouter une étape</string>
     <string name="trip_form_title">Nouvelle étape</string>
@@ -378,7 +380,6 @@
     <string name="trip_form_alight">Descendre à</string>
     <string name="trip_form_margin">Marge de marche avant cette étape</string>
     <string name="trip_form_choose">Choisir</string>
-    <string name="trip_form_field_description">%1$s : %2$s</string>
     <string name="trip_form_margin_value">%1$d min</string>
     <string name="trip_form_choose_line_first">Choisissez d\'abord la ligne</string>
     <string name="trip_form_loading">Chargement…</string>
@@ -401,11 +402,9 @@
     <string name="trip_picker_margin">Choisir la marge de marche</string>
 
     <string name="trip_range_title">Quand ce trajet est prioritaire</string>
-    <string name="trip_range_shortcuts">Raccourcis</string>
     <string name="trip_range_morning">Matin</string>
     <string name="trip_range_evening">Soir</string>
     <string name="trip_range_all_day">Toute la journée</string>
-    <string name="trip_range_days">Jours</string>
     <string name="trip_range_start">Début</string>
     <string name="trip_range_end">Fin</string>
     <string name="trip_range_start_description">Heure de début : %1$s</string>
@@ -445,6 +444,7 @@
     <string name="trip_saving">Enregistrement…</string>
     <string name="trip_save_failed">Le trajet n\'a pas pu être enregistré. Réessayez.</string>
     <string name="trip_errors_title">À corriger avant d\'enregistrer</string>
+    <string name="trip_error_bullet">• %1$s</string>
     <string name="trip_error_name">Donnez un nom au trajet.</string>
     <string name="trip_error_no_itinerary">Ajoutez au moins un itinéraire.</string>
     <string name="trip_error_too_many">Trois itinéraires au plus.</string>
