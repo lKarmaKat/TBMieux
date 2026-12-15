@@ -1,0 +1,210 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Parcours des trajets TBMieux</title>
+<meta name="claude:search" content="Maquette cliquable en trois écrans d'une appli Android de transports à Bordeaux : liste des trajets (aller travail, retour maison), création d'un trajet avec ses itinéraires, étapes et plages horaires, puis résultat avec widget et détail des horaires. Thème clair et sombre.">
+<style>
+/* Plan : écran de téléphone 400px, accent bleu TBM, neutres bleutés. Mise en page : barre d'outils de maquette au-dessus, téléphone centré. */
+:root{
+  --bg:#eef1f6; --surface:#ffffff; --surface2:#f1f4f9; --ink:#14202e; --muted:#5a6878; --line:#d5dce6;
+  --accent:#0b5cad; --on-accent:#fff; --accent-soft:#dce9f8;
+  --ok:#1b7a3d; --ok-soft:#dff3e5; --dim:#8a96a5;
+  --tram:#7b2a86; --bus:#0b5cad;
+  --display:"Bricolage Grotesque","Segoe UI",system-ui,sans-serif; --body:"Source Sans 3","Segoe UI",system-ui,sans-serif;
+}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){
+  --bg:#0c1118; --surface:#18212c; --surface2:#202b38; --ink:#e8eef6; --muted:#9aa8b8; --line:#2f3c4c;
+  --accent:#7db4ee; --on-accent:#0a1b2e; --accent-soft:#1f3550; --ok:#6fd08c; --ok-soft:#1d3b29; --dim:#6f7d8e;
+  --tram:#d79be0; --bus:#7db4ee; color-scheme:dark;}}
+:root[data-theme="dark"]{
+  --bg:#0c1118; --surface:#18212c; --surface2:#202b38; --ink:#e8eef6; --muted:#9aa8b8; --line:#2f3c4c;
+  --accent:#7db4ee; --on-accent:#0a1b2e; --accent-soft:#1f3550; --ok:#6fd08c; --ok-soft:#1d3b29; --dim:#6f7d8e;
+  --tram:#d79be0; --bus:#7db4ee; color-scheme:dark;}
+*{box-sizing:border-box}
+html,body{margin:0}
+body{background:var(--bg);color:var(--ink);font-family:var(--body);font-size:16px;line-height:1.35;padding:16px;display:flex;flex-direction:column;align-items:center;gap:14px}
+.bar{display:flex;flex-wrap:wrap;gap:8px;align-items:center;justify-content:center;max-width:420px}
+.bar button,.tabs button{font:inherit;border:1px solid var(--line);background:var(--surface);color:var(--ink);padding:8px 14px;border-radius:999px;cursor:pointer;min-height:40px}
+.tabs{display:flex;gap:8px;flex-wrap:wrap;justify-content:center}
+.tabs button[aria-selected="true"]{background:var(--accent);color:var(--on-accent);border-color:var(--accent)}
+button:focus-visible,input:focus-visible{outline:3px solid var(--accent);outline-offset:2px}
+.phone{width:100%;max-width:400px;background:var(--surface);border:1px solid var(--line);border-radius:28px;overflow:hidden;box-shadow:0 8px 30px rgba(0,0,0,.12)}
+.status{display:flex;justify-content:space-between;padding:10px 20px 4px;font-size:13px;color:var(--muted)}
+.top{display:flex;align-items:center;gap:10px;padding:8px 16px 12px}
+.top h1{font:600 20px var(--display);margin:0;flex:1}
+.back{border:0;background:var(--surface2);color:var(--ink);width:40px;height:40px;border-radius:50%;font-size:18px}
+.scroll{padding:0 16px 20px;display:flex;flex-direction:column;gap:16px}
+.card{background:var(--surface2);border-radius:18px;padding:14px;display:flex;flex-direction:column;gap:10px}
+.card h2{font:600 15px var(--display);margin:0;color:var(--muted);letter-spacing:.02em;text-transform:uppercase}
+.fav{display:flex;gap:10px;align-items:center}
+.badge{min-width:40px;height:34px;border-radius:10px;display:grid;place-items:center;font:700 16px var(--display);color:#fff;background:var(--tram)}
+.badge.bus{background:#0b5cad}
+:root[data-theme="dark"] .badge{color:#10151c}
+.fav b{display:block}.fav span{color:var(--muted);font-size:14px}
+.range{background:var(--surface);border:1px solid var(--line);border-radius:14px;padding:12px;display:flex;flex-direction:column;gap:10px}
+.rhead{display:flex;justify-content:space-between;align-items:center;gap:8px}
+.rhead strong{font-size:15px}
+.days{display:flex;gap:6px}
+.days button{flex:1;min-width:0;height:40px;border-radius:50%;border:1px solid var(--line);background:transparent;color:var(--ink);font:600 14px var(--body);padding:0;cursor:pointer}
+.days button[aria-pressed="true"]{background:var(--accent);color:var(--on-accent);border-color:var(--accent)}
+.times{display:flex;gap:10px;align-items:center}
+.times label{flex:1;min-width:0;display:flex;flex-direction:column;gap:4px;font-size:13px;color:var(--muted)}
+.times input{font:600 17px var(--display);color:var(--ink);background:var(--surface2);border:1px solid var(--line);border-radius:12px;padding:8px 10px;width:100%;min-height:48px}
+.times .arrow{color:var(--muted);padding-top:18px}
+.link{border:0;background:none;color:var(--accent);font:600 15px var(--body);padding:8px 4px;cursor:pointer;min-height:40px}
+.link.danger{color:#b3261e}:root[data-theme="dark"] .link.danger{color:#f2928b}
+.add{border:1.5px dashed var(--accent);background:transparent;color:var(--accent);border-radius:14px;min-height:48px;font:600 16px var(--body);cursor:pointer}
+.hint{font-size:14px;color:var(--muted);margin:0}
+.simu{display:flex;flex-direction:column;gap:8px}
+.simu .row{display:flex;justify-content:space-between;align-items:center;gap:8px}
+.simu output{font:700 20px var(--display)}
+input[type=range]{width:100%;accent-color:var(--accent);min-height:32px}
+.quick{display:flex;gap:6px;flex-wrap:wrap}
+.quick button{font:inherit;font-size:14px;border:1px solid var(--line);background:var(--surface);color:var(--ink);border-radius:999px;padding:6px 12px;cursor:pointer;min-height:36px}
+.wall{background:linear-gradient(160deg,#2b5a8c,#1c2f4a);border-radius:18px;padding:16px}
+.widget{background:var(--surface);border-radius:22px;padding:10px 12px;display:flex;flex-direction:column;gap:2px;box-shadow:0 4px 14px rgba(0,0,0,.25)}
+.wrow{display:grid;grid-template-columns:40px 1fr auto;gap:10px;align-items:center;padding:8px 2px;border-bottom:1px solid var(--line);transition:opacity .2s}
+.wrow:last-child{border-bottom:0}
+.wrow .badge{height:30px;font-size:14px}
+.wrow .nm{font-weight:600;font-size:15px;line-height:1.15}
+.wrow .dir{font-size:12.5px;color:var(--muted)}
+.wrow .min{font:700 22px var(--display);text-align:right;line-height:1}
+.wrow .min small{font:600 12px var(--body);color:var(--muted);display:block;margin-top:2px}
+.wrow.out{opacity:.55}
+.wrow.out .min{font-size:17px}
+.tag{display:inline-block;font-size:11px;font-weight:700;border-radius:6px;padding:1px 6px;background:var(--ok-soft);color:var(--ok);margin-left:6px;vertical-align:1px}
+.sep{font-size:11.5px;color:var(--muted);text-transform:uppercase;letter-spacing:.06em;padding:6px 2px 0}
+.cmp{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.cmp>div{display:flex;flex-direction:column;gap:6px}
+.cmp h3{margin:0;font-size:13px;color:var(--muted);font-weight:600}
+.seg{display:flex;background:var(--surface);border:1px solid var(--line);border-radius:999px;padding:3px}
+.seg button{flex:1;border:0;background:transparent;color:var(--ink);font:600 15px var(--body);padding:8px;border-radius:999px;cursor:pointer;min-height:40px}
+.seg button[aria-pressed="true"]{background:var(--accent);color:var(--on-accent)}
+.tg{display:flex;align-items:center;justify-content:space-between;gap:10px;background:var(--surface);border:1px solid var(--line);border-radius:14px;padding:10px 12px}
+.sw{width:48px;height:28px;border-radius:999px;border:0;background:var(--dim);position:relative;cursor:pointer;flex:none}
+.sw::after{content:"";position:absolute;top:3px;left:3px;width:22px;height:22px;border-radius:50%;background:#fff;transition:left .15s}
+.sw[aria-checked="true"]{background:var(--accent)}.sw[aria-checked="true"]::after{left:23px}
+.note{max-width:400px;font-size:14px;color:var(--muted);margin:0;text-align:center}
+.step{display:grid;grid-template-columns:40px 1fr auto;gap:10px;align-items:center}
+.step .badge{height:30px;font-size:14px}
+.step small{color:var(--muted);display:block;font-size:13px}
+.itin{background:var(--surface);border:1px solid var(--line);border-radius:14px;padding:12px;display:flex;flex-direction:column;gap:10px}
+.chip{font:600 14px var(--body);border:1px solid var(--accent);color:var(--accent);background:transparent;border-radius:999px;padding:6px 12px;cursor:pointer;min-height:36px}
+.chips{display:flex;gap:8px;flex-wrap:wrap}
+.arr{font:700 13px var(--display);color:var(--ok);background:var(--ok-soft);border-radius:8px;padding:2px 8px;display:inline-block}
+.wsteps{display:flex;flex-wrap:wrap;gap:4px;align-items:center;font-size:12.5px;color:var(--muted)}
+.wsteps .badge{min-width:26px;height:20px;font-size:11px;border-radius:6px}
+.pros{display:grid;gap:6px;font-size:14px}
+.pros p{margin:0}
+.pros .p::before{content:"+ ";color:var(--ok);font-weight:700}.pros .c::before{content:"− ";color:#b3261e;font-weight:700}
+[hidden]{display:none!important}
+@media (prefers-reduced-motion:reduce){*{transition:none!important}}
+.stepper{display:flex;gap:8px;flex-wrap:wrap;justify-content:center;max-width:420px}
+.stepper button{font:inherit;border:1px solid var(--line);background:var(--surface);color:var(--ink);padding:8px 14px;border-radius:999px;cursor:pointer;min-height:40px}
+.stepper button[aria-current="step"]{background:var(--accent);color:var(--on-accent);border-color:var(--accent)}
+select,.field{font:600 16px var(--body);color:var(--ink);background:var(--surface);border:1px solid var(--line);border-radius:12px;padding:10px;min-height:46px;width:100%}
+.form{display:grid;gap:8px;background:var(--surface2);border-radius:12px;padding:10px}
+.form label{display:grid;gap:4px;font-size:13px;color:var(--muted)}
+.tr{display:flex;flex-direction:column;gap:6px;background:var(--surface2);border-radius:16px;padding:14px;text-align:left;border:1px solid var(--line);color:var(--ink);font:inherit;cursor:pointer;width:100%}
+.btn{border:0;background:var(--accent);color:var(--on-accent);font:700 16px var(--body);border-radius:999px;min-height:48px;padding:0 20px;cursor:pointer}
+</style></head>
+<body>
+<div class="bar"><div class="stepper" id="stp"><button data-p="1" aria-current="step">1 · Mes trajets</button><button data-p="2">2 · Créer un trajet</button><button data-p="3">3 · Résultat</button></div><button id="theme">Thème : clair</button></div>
+
+<main class="phone" id="pg1">
+  <div class="status"><span>7:50</span><span>5G ▮▮▮</span></div>
+  <div class="top"><h1>Mes trajets</h1></div>
+  <div class="scroll">
+    <p class="hint">Un trajet regroupe jusqu'à 3 itinéraires pour aller au même endroit, et se déclenche à certaines heures. Les trajets restent dans cet ordre dans le widget.</p>
+    <button class="tr" data-edit="aller"><b style="font:600 18px var(--display)">Aller travail</b><span class="hint">2 itinéraires · lun–ven · 6:30 → 12:00</span><span class="wsteps"><span class="badge bus">34</span>›<span class="badge">A</span>&nbsp;&nbsp;<span class="badge bus">30</span>›<span class="badge">A</span></span></button>
+    <button class="tr" data-edit="retour"><b style="font:600 18px var(--display)">Retour maison</b><span class="hint">3 itinéraires · lun–ven · 16:30 → 20:00</span><span class="wsteps"><span class="badge">A</span>›<span class="badge bus">34</span></span></button>
+    <button class="add" id="new">+ Créer un trajet</button>
+    <p class="hint">Touchez un trajet pour le modifier. Dans la maquette, les deux ouvrent « Retour maison ».</p>
+  </div>
+</main>
+
+<main class="phone" id="pg2" hidden>
+  <div class="status"><span>7:51</span><span>5G ▮▮▮</span></div>
+  <div class="top"><button class="back" data-p="1" aria-label="Retour">←</button><h1>Créer un trajet</h1></div>
+  <div class="scroll">
+    <div class="card"><h2>1 · Nom</h2><input class="field" id="nm" value="Retour maison" aria-label="Nom du trajet"><p class="hint">À vous de le choisir, modifiable ensuite.</p></div>
+    <div class="card"><h2>2 · Itinéraires (1 à 3)</h2><p class="hint">Un itinéraire est une suite d'étapes : à chaque étape, une ligne, un arrêt de montée, un sens et un arrêt de descente.</p>
+      <div id="its" style="display:grid;gap:10px"></div><button class="add" id="addit">+ Ajouter un itinéraire</button></div>
+    <div class="card"><h2>3 · Quand ce trajet est prioritaire</h2>
+      <div class="chips"><button class="chip" data-q="m">Matin</button><button class="chip" data-q="s">Soir</button><button class="chip" data-q="j">Toute la journée</button></div>
+      <div class="range"><div class="days" id="days"></div><div class="times"><label>Début<input type="time" id="ts" value="16:30"></label><span class="arrow">→</span><label>Fin<input type="time" id="te" value="20:00"></label></div></div>
+      <p class="hint" id="when"></p></div>
+    <button class="btn" id="save">Enregistrer le trajet</button>
+  </div>
+</main>
+
+<main class="phone" id="pg3" hidden>
+  <div class="status"><span id="st3">18:10</span><span>5G ▮▮▮</span></div>
+  <div class="top"><button class="back" data-p="1" aria-label="Retour">←</button><h1>Résultat</h1></div>
+  <div class="scroll">
+    <div class="card"><h2>Sur l'écran d'accueil</h2><div class="wall"><div class="widget" id="w"></div></div><p class="hint">Aller en haut, Retour en bas, toujours. À 18:10 le Retour est actif (en grand), l'Aller est atténué. Touchez le Retour pour ouvrir le détail.</p></div>
+    <div class="card" id="det"><h2>Détail du trajet</h2><div class="wall"><div class="widget" id="d"></div></div></div>
+  </div>
+</main>
+<p class="note">Maquette : rien n'est enregistré. Lignes, arrêts et heures sont des exemples inventés.</p>
+<script>
+const $=s=>document.querySelector(s);
+let theme=matchMedia('(prefers-color-scheme:dark)').matches?'dark':'light';
+const applyTheme=()=>{document.documentElement.dataset.theme=theme;$('#theme').textContent='Thème : '+(theme==='dark'?'sombre':'clair')};
+$('#theme').onclick=()=>{theme=theme==='dark'?'light':'dark';applyTheme()};applyTheme();
+function go(n){[1,2,3].forEach(i=>{$('#pg'+i).hidden=i!==n;$('#stp [data-p="'+i+'"]').toggleAttribute('aria-current',i===n);if(i===n)$('#stp [data-p="'+i+'"]').setAttribute('aria-current','step')});if(n===3)draw3()}
+document.addEventListener('click',e=>{const b=e.target.closest('[data-p]');if(b)go(+b.dataset.p)});
+document.querySelectorAll('[data-edit]').forEach(b=>b.onclick=()=>go(2));$('#new').onclick=()=>go(2);
+
+const LINES={'A':['','Tram A'],'B':['','Tram B'],'C':['','Tram C'],'1':['bus','Bus 1'],'30':['bus','Bus 30'],'34':['bus','Bus 34'],'44':['bus','Bus 44']};
+const STOPS=['Quinconces','Arlac','Gare de Pessac','Pin Galant','Mérignac Centre','Gare St-Jean','Maison (Le Haillan)'];
+const DIRS=['Le Haillan','Pessac','Centre-ville','Gare'];
+let ITS=[
+ {steps:[{l:'A',a:'Quinconces',d:'Le Haillan',z:'Arlac'},{l:'34',a:'Arlac',d:'Pessac',z:'Maison (Le Haillan)'}]},
+ {steps:[{l:'A',a:'Quinconces',d:'Le Haillan',z:'Gare de Pessac'},{l:'30',a:'Gare de Pessac',d:'Pessac',z:'Pin Galant'},{l:'44',a:'Pin Galant',d:'Pessac',z:'Maison (Le Haillan)'}]}];
+let adding=-1;
+const DN=['L','M','M','J','V','S','D'],DNN=['lundi','mardi','mercredi','jeudi','vendredi','samedi','dimanche'];let days=[0,1,2,3,4];
+const opt=(a,v)=>a.map(x=>`<option ${x===v?'selected':''}>${x}</option>`).join('');
+const badge=l=>`<span class="badge ${(LINES[l]||['',''])[0]}">${l}</span>`;
+function drawIts(){
+ $('#its').innerHTML=ITS.map((it,i)=>`<div class="itin"><div class="rhead"><strong>Itinéraire ${i+1}</strong>${ITS.length>1?`<button class="link danger" data-di="${i}">Supprimer</button>`:''}</div>
+ ${it.steps.map((s,k)=>`<div class="step" style="grid-template-columns:40px 1fr auto">${badge(s.l)}<div><b>${s.a}</b><small>sens ${s.d} · descendre à ${s.z}${k?' · marge '+(s.m??2)+' min':''}</small></div><button class="link danger" data-ds="${i}.${k}" aria-label="Supprimer l'étape">✕</button></div>`).join('')}
+ ${adding===i?`<div class="form"><label>Ligne<select id="fl">${opt(Object.keys(LINES),'A')}</select></label><label>Monter à<select id="fa">${opt(STOPS,ITS[i].steps.length?ITS[i].steps.slice(-1)[0].z:'Quinconces')}</select></label><label>Sens<select id="fd">${opt(DIRS,DIRS[0])}</select></label><label>Descendre à<select id="fz">${opt(STOPS,'Maison (Le Haillan)')}</select></label>${ITS[i].steps.length?'<label>Marge de marche avant cette étape<select id="fm">'+[0,1,2,3,5,10].map(x=>`<option ${x===2?'selected':''} value="${x}">${x} min</option>`).join('')+'</select></label>':''}<div class="quick"><button class="chip" data-ok="${i}">Ajouter l'étape</button><button class="link" data-no="1">Annuler</button></div></div>`:`<button class="chip" style="align-self:flex-start" data-as="${i}">+ Ajouter une étape</button>`}</div>`).join('');
+ $('#addit').hidden=ITS.length>=3}
+$('#its').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;const d=b.dataset;
+ if(d.di!==undefined){ITS.splice(+d.di,1);adding=-1}
+ else if(d.ds){const[i,k]=d.ds.split('.').map(Number);ITS[i].steps.splice(k,1)}
+ else if(d.as!==undefined)adding=+d.as;
+ else if(d.no)adding=-1;
+ else if(d.ok!==undefined){ITS[+d.ok].steps.push({l:$('#fl').value,a:$('#fa').value,d:$('#fd').value,z:$('#fz').value,m:$('#fm')?+$('#fm').value:0});adding=-1}
+ else return;drawIts()});
+$('#addit').onclick=()=>{ITS.push({steps:[]});adding=ITS.length-1;drawIts()};
+function drawDays(){$('#days').innerHTML=DN.map((l,k)=>`<button aria-label="${DNN[k]}" aria-pressed="${days.includes(k)}" data-k="${k}">${l}</button>`).join('');
+ $('#when').textContent='Prioritaire '+(days.length?days.map(k=>DNN[k]).join(', '):'aucun jour')+' de '+$('#ts').value+' à '+$('#te').value+'. Hors plage, le trajet reste à sa place, atténué.'}
+$('#days').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;const k=+b.dataset.k;days=days.includes(k)?days.filter(x=>x!==k):[...days,k].sort();drawDays()});
+$('#ts').onchange=$('#te').onchange=drawDays;
+document.querySelectorAll('[data-q]').forEach(b=>b.onclick=()=>{const q=b.dataset.q;$('#ts').value=q==='m'?'06:30':q==='s'?'16:30':'00:00';$('#te').value=q==='m'?'12:00':q==='s'?'20:00':'23:59';drawDays()});
+$('#save').onclick=()=>go(3);
+drawIts();drawDays();
+
+/* page 3 : horaires fabriqués à partir de ce qui a été saisi */
+const HM=m=>Math.floor(m/60)+':'+String(m%60).padStart(2,'0');const NOW=1090;let SEL=0,IDX=[0,0,0];
+function plan(it,i,off){let t=NOW+4+i*3+off*15;return it.steps.map((s,k)=>{if(k)t+=(s.m??2)+((i+k)%3);const dep=t;t+=9+((i*2+k*3)%7);return{...s,dep,arr:t}})}
+function sum(it,i,off){const L=plan(it,i,off);return{L,dep:L[0].dep,arr:L[L.length-1].arr,dur:L[L.length-1].arr-L[0].dep,wait:L[0].dep-NOW}}
+function draw3(){const its=ITS.filter(x=>x.steps.length);if(!its.length){$('#w').innerHTML='<p class="hint">Ajoutez au moins une étape.</p>';$('#d').innerHTML='';return}
+ if(SEL>=its.length)SEL=0;
+ const best=its.map((x,i)=>sum(x,i,IDX[i]).arr);const bi=best.indexOf(Math.min(...best));
+ $('#w').innerHTML=`<div class="wrow out" style="grid-template-columns:1fr auto"><div><div class="nm">Aller travail</div><div class="wsteps">${badge('34')} › ${badge('A')}</div></div><div class="min">demain<small>dès 6:30</small></div></div>
+  <button class="tr" id="open" style="background:transparent;border:0;padding:8px 2px"><div class="nm">${$('#nm').value}<span class="tag">actif</span></div>${its.map((x,i)=>{const v=sum(x,i,0);return `<div class="rhead"><div><div class="wsteps">${x.steps.map(s=>badge(s.l)).join(' › ')}</div><div class="dir">départ ${HM(v.dep)} · dans ${v.wait} min · ${v.dur} min</div></div><span class="arr" style="${i===bi?'':'background:transparent;color:var(--ink)'}">${HM(v.arr)}</span></div>`}).join('')}</button>`;
+ $('#open').onclick=()=>$('#det').scrollIntoView({behavior:'smooth'});
+ const it=its[SEL],v=sum(it,SEL,IDX[SEL]);
+ const tabs=`<div class="quick">${its.map((x,i)=>{const w=sum(x,i,IDX[i]);return `<button data-sel="${i}" aria-selected="${i===SEL}" style="${i===SEL?'background:var(--accent);color:var(--on-accent);border-color:var(--accent)':''}">${i+1} · ${HM(w.arr)}${i===bi?' ★':''}</button>`}).join('')}</div>`;
+ const rows=v.L.map((l,k)=>`<div class="step" style="grid-template-columns:40px 1fr auto">${badge(l.l)}<div><b>${l.a}</b> <span class="dir">${HM(l.dep)}</span><small>→ ${l.z} ${HM(l.arr)}</small></div><div class="dir">${l.arr-l.dep} min</div></div>`+(k<v.L.length-1?`<div class="dir" style="padding-left:50px">Correspondance : attente ${v.L[k+1].dep-l.arr} min (marge ${v.L[k+1].m??2} min comprise)</div>`:'')).join('');
+ $('#d').innerHTML=`<div class="nm" style="padding:8px 2px 2px">${$('#nm').value}</div>${tabs}<div class="dir" style="margin:4px 0">Itinéraire ${SEL+1} sur ${its.length} · ★ = arrivée la plus tôt</div>${rows}<div class="rhead" style="margin-top:8px"><span class="dir">Départ ${HM(v.dep)} (dans ${v.wait} min) · trajet ${v.dur} min</span><span class="arr">arrivée ${HM(v.arr)}</span></div>
+ <div class="quick" style="margin-top:6px"><button data-n="-1" ${IDX[SEL]<=0?'disabled style="opacity:.4"':''}>‹ Précédent</button><button data-n="1" ${IDX[SEL]>=2?'disabled style="opacity:.4"':''}>${IDX[SEL]>=2?'Plus de départ':'Suivant › '+HM(sum(it,SEL,IDX[SEL]+1).dep)}</button></div>`}
+$('#pg3').addEventListener('click',e=>{const t=e.target.closest('[data-sel]');if(t){SEL=+t.dataset.sel;draw3();return}const n=e.target.closest('[data-n]');if(n&&!n.disabled){IDX[SEL]=Math.max(0,Math.min(2,IDX[SEL]+ +n.dataset.n));draw3()}});
+</script>
+</body>
+</html>
