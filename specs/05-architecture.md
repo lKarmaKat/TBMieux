@@ -55,7 +55,7 @@ Règles :
 - `StopArea(areaRef PK, name, normalizedName)` et `StopPoint(stopPointRef PK, areaRef, name, lat, lon)` ; `StopPointLine(stopPointRef, lineRef)`.
 - `Favorite(id PK, stopPointRef, lineRef, directionRef, stopName, lineCode, directionLabel, position, createdAt, obsolete)` ; contrainte d'unicité sur (`stopPointRef`, `lineRef`, `directionRef`).
 - `WidgetConfig(appWidgetId, favoriteId, position)`.
-- `DepartureCache(stopPointRef, lineRef, directionRef, expectedAt, aimedAt, journeyRef, fetchedAt)` ; purge des passages échus.
+- `DepartureCache(stopPointRef, lineRef, directionRef, journeyRef, expectedAt, aimedAt, directionName)` (table `departure_cache`) et `StopFetch(stopPointRef, responseAt, fetchedAt)` (table `stop_fetch`, âge de la donnée par arrêt, y compris « arrêt interrogé sans passage ») ; purge des passages échus (> 2 min). Le cache conserve **toutes les directions** des lignes favorites à un arrêt (nécessaire au signalement « sens à vérifier ») ; le filtre par direction se fait à l'affichage.
 - `AlertCache(messageId, version, channel, lineRef, shortText, longText, validUntil, fetchedAt)`.
 - Migrations Room versionnées dès le départ (les favoris de l'utilisateur ne doivent jamais être perdus lors d'une mise à jour).
 
