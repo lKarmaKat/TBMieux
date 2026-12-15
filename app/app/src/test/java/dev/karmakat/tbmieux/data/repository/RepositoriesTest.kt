@@ -106,6 +106,20 @@ class RepositoriesTest {
     }
 
     @Test
+    fun `source de rafraichissement - 200 casse classe serveur, jamais aucun passage`() {
+        server.enqueue(json("{}"))
+        val e = assertThrows(dev.karmakat.tbmieux.domain.DepartureFetchException::class.java) {
+            runBlocking { DepartureRepository(api).asRefreshSource().fetch("s", null) }
+        }
+        assertEquals(dev.karmakat.tbmieux.domain.RefreshFailure.Server, e.failure)
+        repeat(4) { server.enqueue(MockResponse().setSocketPolicy(SocketPolicy.DISCONNECT_AT_START)) }
+        val n = assertThrows(dev.karmakat.tbmieux.domain.DepartureFetchException::class.java) {
+            runBlocking { DepartureRepository(api).asRefreshSource().fetch("s", null) }
+        }
+        assertEquals(dev.karmakat.tbmieux.domain.RefreshFailure.Network, n.failure)
+    }
+
+    @Test
     fun `retry unique apres erreur reseau`() = runBlocking {
         server.enqueue(MockResponse().setSocketPolicy(SocketPolicy.DISCONNECT_AT_START))
         server.enqueue(json(TestResources.example("general-message.json")))

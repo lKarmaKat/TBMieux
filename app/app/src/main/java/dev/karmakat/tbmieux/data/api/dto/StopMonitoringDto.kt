@@ -22,6 +22,8 @@ data class StopMonitoringServiceDeliveryDto(
 @Serializable
 data class StopMonitoringDeliveryDto(
     @SerialName("ResponseTimestamp") val responseTimestamp: String? = null,
+    /** `false` : le serveur déclare la livraison en échec (à ne pas confondre avec « aucun passage »). */
+    @SerialName("Status") val status: Boolean? = null,
     @SerialName("MonitoredStopVisit") val visits: List<MonitoredStopVisitDto> = emptyList(),
 )
 

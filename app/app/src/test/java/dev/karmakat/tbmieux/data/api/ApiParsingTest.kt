@@ -1,6 +1,7 @@
 package dev.karmakat.tbmieux.data.api
 
 import dev.karmakat.tbmieux.TestResources
+import dev.karmakat.tbmieux.data.api.TbmApiException
 import dev.karmakat.tbmieux.data.api.dto.GeneralMessageResponse
 import dev.karmakat.tbmieux.data.api.dto.LinesDiscoveryResponse
 import dev.karmakat.tbmieux.data.api.dto.StopMonitoringResponse
@@ -12,6 +13,8 @@ import java.time.Instant
 import java.time.temporal.ChronoUnit
 import kotlinx.serialization.decodeFromString
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertThrows
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -115,7 +118,7 @@ class ApiParsingTest {
 
     @Test
     fun `stop-monitoring - heure temps reel absente`() {
-        val json = """{"Siri":{"ServiceDelivery":{"StopMonitoringDelivery":[{"MonitoredStopVisit":[
+        val json = """{"Siri":{"ServiceDelivery":{"StopMonitoringDelivery":[{"ResponseTimestamp":"2026-12-15T13:00:00Z","MonitoredStopVisit":[
           {"MonitoredVehicleJourney":{"LineRef":{"value":"L"},"DirectionRef":{"value":"0"},
            "DestinationName":[{"value":"Dest"}],
            "MonitoredCall":{"AimedArrivalTime":"2026-12-15T13:30:36Z"}}},
@@ -127,8 +130,51 @@ class ApiParsingTest {
         assertNull(d.expectedAt)
         assertEquals(Instant.parse("2026-12-15T13:30:36Z"), d.aimedAt)
         assertNull(d.directionName)
-        assertNull(batch.responseAt)
-        assertTrue(TbmJson.decodeFromString<StopMonitoringResponse>("{}").toDomain("s").departures.isEmpty())
+        assertEquals(Instant.parse("2026-12-15T13:00:00Z"), batch.responseAt)
+    }
+
+    private fun stopMonitoring(json: String) = TbmJson.decodeFromString<StopMonitoringResponse>(json).toDomain("s")
+
+    private fun assertInvalid(json: String) {
+        val e = assertThrows(TbmApiException::class.java) { stopMonitoring(json) }
+        assertFalse(e.isNetworkError) // classée « serveur »
+    }
+
+    @Test
+    fun `stop-monitoring - reponses 200 cassees levent une erreur au lieu d'un aucun passage`() {
+        assertInvalid("{}")
+        assertInvalid("""{"Siri":{}}""")
+        assertInvalid("""{"Siri":{"ServiceDelivery":{"ResponseTimestamp":"2026-12-15T13:00:00Z"}}}""") // pas de livraison
+        assertInvalid("""{"Siri":{"ServiceDelivery":{"StopMonitoringDelivery":[]}}}""")
+        // Aucun ResponseTimestamp ni sur la livraison ni sur le service.
+        assertInvalid("""{"Siri":{"ServiceDelivery":{"StopMonitoringDelivery":[{"Status":true,"MonitoredStopVisit":[]}]}}}""")
+        // Status false.
+        assertInvalid("""{"Siri":{"ServiceDelivery":{"StopMonitoringDelivery":[{"ResponseTimestamp":"2026-12-15T13:00:00Z","Status":false}]}}}""")
+        // Des visites, mais aucune exploitable (sans ligne, sans direction ou sans heure).
+        assertInvalid(
+            """{"Siri":{"ServiceDelivery":{"StopMonitoringDelivery":[{"ResponseTimestamp":"2026-12-15T13:00:00Z","Status":true,"MonitoredStopVisit":[
+              {"MonitoredVehicleJourney":{"DirectionRef":{"value":"0"}}},
+              {"MonitoredVehicleJourney":{"LineRef":{"value":"L"},"DirectionRef":{"value":"0"},"MonitoredCall":{}}}]}]}}}""",
+        )
+    }
+
+    @Test
+    fun `stop-monitoring - arret de nuit valide, horodatage du service accepte, visite invalide ignoree si une autre est bonne`() {
+        val night = stopMonitoring(
+            """{"Siri":{"ServiceDelivery":{"StopMonitoringDelivery":[{"ResponseTimestamp":"2026-12-15T23:00:00Z","Status":true,"MonitoredStopVisit":[]}]}}}""",
+        )
+        assertTrue(night.departures.isEmpty())
+        assertEquals(Instant.parse("2026-12-15T23:00:00Z"), night.responseAt)
+        val serviceStamp = stopMonitoring(
+            """{"Siri":{"ServiceDelivery":{"ResponseTimestamp":"2026-12-15T22:00:00Z","StopMonitoringDelivery":[{}]}}}""",
+        )
+        assertEquals(Instant.parse("2026-12-15T22:00:00Z"), serviceStamp.responseAt)
+        val mixed = stopMonitoring(
+            """{"Siri":{"ServiceDelivery":{"StopMonitoringDelivery":[{"ResponseTimestamp":"2026-12-15T13:00:00Z","MonitoredStopVisit":[
+              {"MonitoredVehicleJourney":{"DirectionRef":{"value":"0"}}},
+              {"MonitoredVehicleJourney":{"LineRef":{"value":"L"},"DirectionRef":{"value":"0"},"MonitoredCall":{"AimedArrivalTime":"2026-12-15T13:30:00Z"}}}]}]}}}""",
+        )
+        assertEquals(1, mixed.departures.size)
     }
 
     @Test
@@ -165,7 +211,7 @@ class ApiParsingTest {
 
     @Test
     fun `stop-monitoring - sans DirectionName pas de repli sur DestinationName`() {
-        val json = """{"Siri":{"ServiceDelivery":{"StopMonitoringDelivery":[{"MonitoredStopVisit":[
+        val json = """{"Siri":{"ServiceDelivery":{"StopMonitoringDelivery":[{"ResponseTimestamp":"2026-12-15T13:00:00Z","MonitoredStopVisit":[
           {"MonitoredVehicleJourney":{"LineRef":{"value":"L"},"DirectionRef":{"value":"1"},
            "DestinationName":[{"value":"Dest"}],"MonitoredCall":{"AimedArrivalTime":"2026-12-15T13:30:36Z"}}}
         ]}]}}}"""
@@ -182,7 +228,7 @@ class ApiParsingTest {
         assertTrue(line.directions.isEmpty())
         assertEquals("1", line.name)
 
-        val monitoring = """{"Siri":{"ServiceDelivery":{"StopMonitoringDelivery":[{"MonitoredStopVisit":[
+        val monitoring = """{"Siri":{"ServiceDelivery":{"StopMonitoringDelivery":[{"ResponseTimestamp":"2026-12-15T13:00:00Z","MonitoredStopVisit":[
           {"RecordedAtTime":12345,"MonitoringRef":["x"],"MonitoredVehicleJourney":{"LineRef":{"value":"L"},
            "DirectionRef":{"value":"0"},"MonitoredCall":{"Order":"28","AimedArrivalTime":"2026-12-15T13:30:36Z"}}}
         ]}]}}}"""
