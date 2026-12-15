@@ -20,6 +20,7 @@ import dev.karmakat.tbmieux.ui.alerts.AlertsViewModel
 import dev.karmakat.tbmieux.ui.detail.FavoriteDetailRoute
 import dev.karmakat.tbmieux.ui.detail.FavoriteDetailViewModel
 import dev.karmakat.tbmieux.ui.favorites.FavoritesRoute
+import dev.karmakat.tbmieux.ui.favorites.BatteryBannerViewModel
 import dev.karmakat.tbmieux.ui.favorites.FavoritesViewModel
 import dev.karmakat.tbmieux.widget.WidgetIntents
 
@@ -98,8 +99,20 @@ fun TbmNavHost(container: AppContainer, target: AppTarget? = null, onTargetHandl
                     }
                 },
             )
+            val batteryBanner: BatteryBannerViewModel = viewModel(
+                factory = viewModelFactory {
+                    initializer {
+                        BatteryBannerViewModel(
+                            widgetConfig = container.widgetConfig,
+                            status = container.batteryOptimizationHelper,
+                            preferences = container.batteryBannerPreferences,
+                        )
+                    }
+                },
+            )
             FavoritesRoute(
                 viewModel = viewModel,
+                batteryBanner = batteryBanner,
                 onAddFavorite = { navController.navigate(Routes.ADD_FAVORITE) },
                 onOpenFavorite = { id -> navController.navigate(Routes.favoriteDetail(id)) },
                 onOpenAlerts = { navController.navigate(Routes.ALERTS) { launchSingleTop = true } },

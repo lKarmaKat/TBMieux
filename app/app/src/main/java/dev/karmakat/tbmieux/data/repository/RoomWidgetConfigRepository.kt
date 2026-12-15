@@ -15,6 +15,8 @@ class RoomWidgetConfigRepository(private val dao: WidgetConfigDao) : WidgetConfi
 
     override suspend fun configuredWidgetIds(): List<Int> = dao.configuredWidgetIds()
 
+    override fun observeConfiguredWidgetIds(): Flow<List<Int>> = dao.observeConfiguredWidgetIds()
+
     override suspend fun all(): Map<Int, List<Long>> =
         dao.getAll().groupBy({ it.appWidgetId }, { it.favoriteId })
 

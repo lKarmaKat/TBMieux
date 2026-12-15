@@ -221,4 +221,18 @@
     <string name="widget_config_add_favorite">Ajouter un favori</string>
     <string name="widget_config_item_description">Ligne %1$s, %2$s, direction %3$s</string>
     <string name="widget_config_item_selected">sélectionné</string>
+
+    <!-- Xiaomi / HyperOS : actualisation automatique des widgets -->
+    <string name="battery_banner_title">Actualisation automatique limitée</string>
+    <string name="battery_banner_message">Votre téléphone peut bloquer l\'actualisation automatique des widgets. Le bouton du widget reste le moyen fiable.</string>
+    <string name="battery_banner_help">Comment faire</string>
+    <string name="battery_banner_dismiss">Ignorer</string>
+    <string name="battery_help_title">Actualisation des widgets</string>
+    <string name="battery_help_intro">Les surcouches Xiaomi (HyperOS, MIUI) arrêtent agressivement les tâches d\'arrière-plan. Pour que les widgets s\'actualisent seuls :</string>
+    <string name="battery_help_step_battery">Économie de batterie : « Aucune restriction » pour TBMieux (Paramètres, Applications, TBMieux, Économie de batterie).</string>
+    <string name="battery_help_step_autostart">Démarrage automatique : activé pour TBMieux.</string>
+    <string name="battery_help_step_lock">Verrouillez l\'application dans les applications récentes (appui long sur sa carte, puis cadenas).</string>
+    <string name="battery_help_reliable">Même ainsi, l\'actualisation automatique n\'est jamais garantie : le bouton d\'actualisation du widget et l\'ouverture de l\'application restent les moyens fiables d\'obtenir des passages à jour.</string>
+    <string name="battery_help_open_settings">Ouvrir les réglages de batterie</string>
+    <string name="battery_help_close">Fermer</string>
 </resources>

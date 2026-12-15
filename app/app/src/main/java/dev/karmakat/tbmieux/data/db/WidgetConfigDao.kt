@@ -23,6 +23,9 @@ abstract class WidgetConfigDao {
     @Query("SELECT DISTINCT appWidgetId FROM widget_config ORDER BY appWidgetId")
     abstract suspend fun configuredWidgetIds(): List<Int>
 
+    @Query("SELECT DISTINCT appWidgetId FROM widget_config ORDER BY appWidgetId")
+    abstract fun observeConfiguredWidgetIds(): Flow<List<Int>>
+
     @Query("DELETE FROM widget_config WHERE appWidgetId = :appWidgetId")
     abstract suspend fun deleteWidget(appWidgetId: Int)
 

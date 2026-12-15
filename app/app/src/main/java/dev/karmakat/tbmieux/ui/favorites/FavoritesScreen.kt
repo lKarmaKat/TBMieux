@@ -87,6 +87,7 @@ import dev.karmakat.tbmieux.ui.common.alertIcon
 import dev.karmakat.tbmieux.ui.common.rememberAlertTextFormatter
 import dev.karmakat.tbmieux.ui.common.rememberDepartureTextFormatter
 import dev.karmakat.tbmieux.ui.common.LineBadge
+import dev.karmakat.tbmieux.widget.BatteryOptimizationHelper
 import java.time.format.DateTimeFormatter
 import java.time.format.FormatStyle
 import java.util.Locale
@@ -99,6 +100,7 @@ fun FavoritesRoute(
     onAddFavorite: () -> Unit,
     onOpenFavorite: (Long) -> Unit,
     onOpenAlerts: () -> Unit,
+    batteryBanner: BatteryBannerViewModel? = null,
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     val snackbarHostState = remember { SnackbarHostState() }
@@ -109,7 +111,10 @@ fun FavoritesRoute(
     val alertFormatter = rememberAlertTextFormatter()
 
     // Ouverture de l'écran ou retour de l'appli au premier plan : actualisation limitée à une fois par 30 s.
-    LifecycleEventEffect(Lifecycle.Event.ON_START) { viewModel.onScreenStarted() }
+    LifecycleEventEffect(Lifecycle.Event.ON_START) {
+        viewModel.onScreenStarted()
+        batteryBanner?.refreshStatus() // retour des réglages de batterie
+    }
 
     LaunchedEffect(viewModel) {
         viewModel.events.collect { event ->
@@ -144,6 +149,12 @@ fun FavoritesRoute(
         onRemove = viewModel::remove,
         onReorder = viewModel::reorder,
         onMove = viewModel::move,
+        banner = {
+            if (batteryBanner != null) {
+                val helper = remember(context) { BatteryOptimizationHelper(context) }
+                BatteryBannerHost(batteryBanner, openSettings = { helper.openSettings() })
+            }
+        },
     )
 }
 
@@ -161,6 +172,8 @@ fun FavoritesScreen(
     onRemove: (Long) -> Unit,
     onReorder: (List<Long>) -> Unit,
     onMove: (Long, Int) -> Unit,
+    /** Bandeau d'aide Xiaomi (S5), placé au-dessus de la liste ; vide si inutile. */
+    banner: @Composable () -> Unit = {},
 ) {
     val screenState = state.toScreenState()
     Scaffold(
@@ -192,6 +205,7 @@ fun FavoritesScreen(
             }
             FavoritesScreenState.Empty -> EmptyFavorites(onAddFavorite, Modifier.padding(innerPadding))
             is FavoritesScreenState.Content -> Column(modifier = Modifier.fillMaxSize().padding(top = innerPadding.calculateTopPadding())) {
+                banner()
                 StatusHeader(state, formatter, alertFormatter)
                 PullToRefreshBox(
                     isRefreshing = state.refreshing,

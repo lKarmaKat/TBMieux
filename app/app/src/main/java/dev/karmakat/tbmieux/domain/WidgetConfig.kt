@@ -17,6 +17,9 @@ interface WidgetConfigRepository {
     /** Identifiants des widgets ayant au moins un favori configuré. */
     suspend fun configuredWidgetIds(): List<Int>
 
+    /** Identifiants des widgets configurés, réémis à chaque changement (bandeau de l'écran E1). */
+    fun observeConfiguredWidgetIds(): Flow<List<Int>>
+
     /** Toutes les configurations (`appWidgetId` vers favoris ordonnés). */
     suspend fun all(): Map<Int, List<Long>>
 

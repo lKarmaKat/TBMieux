@@ -29,6 +29,9 @@ import dev.karmakat.tbmieux.domain.SuspectDirectionTracker
 import dev.karmakat.tbmieux.domain.StopCatalog
 import dev.karmakat.tbmieux.data.repository.RoomWidgetConfigRepository
 import dev.karmakat.tbmieux.domain.WidgetConfigRepository
+import dev.karmakat.tbmieux.widget.BatteryBannerPreferences
+import dev.karmakat.tbmieux.widget.BatteryOptimizationHelper
+import dev.karmakat.tbmieux.widget.DataStoreBatteryBannerPreferences
 import dev.karmakat.tbmieux.widget.DataStoreWidgetRefreshState
 import dev.karmakat.tbmieux.widget.LiveWidgetIds
 import dev.karmakat.tbmieux.widget.TbmieuxWidget
@@ -127,6 +130,9 @@ class AppContainer(context: Context) : ReferentielWorkerDependencies, WidgetDepe
     /** Une seule instance : le plancher entre deux actualisations forcées vaut pour tous les widgets. */
     override val widgetRefresher: WidgetRefresher by lazy { WidgetRefresher(this) }
 
+    val batteryOptimizationHelper: BatteryOptimizationHelper by lazy { BatteryOptimizationHelper(appContext) }
+
+    val batteryBannerPreferences: BatteryBannerPreferences by lazy { DataStoreBatteryBannerPreferences(dataStore) }
 
     /** Relance le téléchargement des référentiels (sans doubler une exécution déjà en cours). */
     fun requestReferentielDownload() = ReferentielScheduler(appContext).schedule(refreshNow = true, replaceRunning = true)
