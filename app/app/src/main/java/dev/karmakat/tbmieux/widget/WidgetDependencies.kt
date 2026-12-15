@@ -12,6 +12,13 @@ import dev.karmakat.tbmieux.work.WidgetWorkScheduler
 import java.time.Clock
 import java.time.Duration
 import java.time.Instant
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 
 /** Identifiants des widgets réellement posés (système), pour nettoyer les configurations orphelines. */
 fun interface LiveWidgetIds {
@@ -58,6 +65,39 @@ interface WidgetDependencies {
 
     /** Favori d'où vient une demande « Ajouter un widget », consommé par la configuration du nouveau widget. */
     val pendingWidgetPin: PendingWidgetPin
+
+    /** Portée qui survit aux écrans (jamais `lifecycleScope`) : redessins différés après la pose d'un widget. */
+    val backgroundScope: CoroutineScope get() = ProcessCoroutineScope
+
+    /** Instants (depuis la validation de la configuration) des redessins supplémentaires : l'hôte n'a pas encore lié le widget. */
+    val postConfigRedrawDelays: List<Duration> get() = POST_CONFIG_REDRAW_DELAYS
+}
+
+private val ProcessCoroutineScope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+
+val POST_CONFIG_REDRAW_DELAYS: List<Duration> = listOf(Duration.ofMillis(500), Duration.ofSeconds(2))
+
+/**
+ * À la POSE, l'hôte (lanceur) ne lie le widget qu'une fois la configuration terminée (`RESULT_OK` + fermeture) : un redessin
+ * fait avant peut être écrasé par l'état initial « vide ». On redessine donc encore, hors de l'activité, peu après.
+ * Ne bloque personne ; l'annulation se propage.
+ */
+fun WidgetDependencies.redrawAfterConfiguration(): Job {
+    val delays = postConfigRedrawDelays
+    return backgroundScope.launch {
+        var elapsed = Duration.ZERO
+        for (target in delays) {
+            delay((target - elapsed).toMillis().coerceAtLeast(0))
+            elapsed = target
+            try {
+                widgetRefresher.redraw()
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                // Le redessin périodique rattrape un échec ponctuel.
+            }
+        }
+    }
 }
 
 /** À implémenter par la classe `Application`. */

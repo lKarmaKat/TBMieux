@@ -137,6 +137,8 @@ class WidgetConfigActivity : ComponentActivity() {
                     onSaved = {
                         setResult(RESULT_OK, resultIntent())
                         finish()
+                        // Après le résultat : l'hôte lie le widget seulement maintenant (voir redrawAfterConfiguration).
+                        widgetDependencies().redrawAfterConfiguration()
                     },
                     onAddFavorite = {
                         addFavoriteLauncher.launch(WidgetIntents.addFavorite(this))

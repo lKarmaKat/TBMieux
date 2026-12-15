@@ -116,6 +116,43 @@ class WidgetConfigActivityTest {
     }
 
     @Test
+    fun `valider - un redessin supplementaire est demande APRES le resultat, a 500 ms puis 2 s`() {
+        addFavorite("S1")
+        val scenario = launch(7)
+        compose.waitForIdle()
+        node("S1").performClick()
+        compose.waitForIdle()
+        compose.onNodeWithText("Valider").performClick()
+        awaitFinished(scenario)
+        assertEquals(Activity.RESULT_OK, scenario.result.resultCode)
+        val afterSave = deps.widgetUpdater.count
+        val scope = deps.backgroundTestScope
+        scope.testScheduler.runCurrent()
+        assertEquals("pas de redessin immédiat supplémentaire", afterSave, deps.widgetUpdater.count)
+        scope.testScheduler.advanceTimeBy(501)
+        scope.testScheduler.runCurrent()
+        assertEquals(afterSave + 1, deps.widgetUpdater.count)
+        scope.testScheduler.advanceTimeBy(1_500)
+        scope.testScheduler.runCurrent()
+        assertEquals(afterSave + 2, deps.widgetUpdater.count)
+        scope.testScheduler.advanceUntilIdle()
+        assertEquals(afterSave + 2, deps.widgetUpdater.count)
+    }
+
+    @Test
+    fun `annuler - aucun redessin differe`() {
+        addFavorite("S1")
+        val scenario = launch(7)
+        compose.waitForIdle()
+        compose.onNodeWithText("Annuler").performClick()
+        compose.waitForIdle()
+        deps.backgroundTestScope.testScheduler.advanceTimeBy(5_000)
+        deps.backgroundTestScope.testScheduler.runCurrent()
+        assertEquals(0, deps.widgetUpdater.count)
+        assertEquals(Activity.RESULT_CANCELED, scenario.result.resultCode)
+    }
+
+    @Test
     fun `valider est impossible sans choix`() {
         addFavorite("S1")
         val scenario = launch(7)

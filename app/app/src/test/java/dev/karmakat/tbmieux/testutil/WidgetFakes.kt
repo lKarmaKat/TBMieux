@@ -147,6 +147,9 @@ class TestWidgetDependencies(
     /** Messages de journal du rafraîchisseur (jamais `Log` : absent des tests JVM purs). */
     val logs = mutableListOf<String>()
     override val widgetRefresher: WidgetRefresher = WidgetRefresher(this, log = { message, _ -> logs += message })
+    /** Portée de test des redessins différés (temps virtuel : avancée explicite). */
+    val backgroundTestScope = kotlinx.coroutines.test.TestScope()
+    override val backgroundScope: kotlinx.coroutines.CoroutineScope get() = backgroundTestScope
     val scheduler: RecordingWidgetScheduler get() = widgetScheduler as RecordingWidgetScheduler
 }
 
