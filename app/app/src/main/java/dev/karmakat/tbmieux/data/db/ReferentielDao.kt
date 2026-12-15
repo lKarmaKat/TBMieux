@@ -68,6 +68,10 @@ abstract class ReferentielDao {
 
     // --- Comptages ----------------------------------------------------------------------
 
+    /** Toutes les lignes du référentiel, réémises à chaque remplacement (codes affichés des perturbations). */
+    @Query("SELECT * FROM line")
+    abstract fun observeLines(): Flow<List<LineEntity>>
+
     @Query("SELECT COUNT(*) FROM line")
     abstract fun observeLineCount(): Flow<Int>
 

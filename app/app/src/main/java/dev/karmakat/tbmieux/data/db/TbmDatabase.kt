@@ -42,9 +42,28 @@ val MIGRATION_2_3: Migration = object : Migration(2, 3) {
 }
 
 /**
+ * 3 -> 4 : ajoute le cache des perturbations (`alert_cache`, une ligne par couple message/ligne) et la date de la dernière
+ * récupération réussie (`alert_fetch`). Favoris, référentiels et cache des passages ne sont pas touchés.
+ * Doit rester identique à `schemas/4.json`.
+ */
+val MIGRATION_3_4: Migration = object : Migration(3, 4) {
+    override fun migrate(db: SupportSQLiteDatabase) {
+        db.execSQL(
+            "CREATE TABLE IF NOT EXISTS `alert_cache` (`messageId` TEXT NOT NULL, `version` INTEGER NOT NULL, " +
+                "`channel` TEXT NOT NULL, `lineRef` TEXT NOT NULL, `shortText` TEXT, `longText` TEXT, " +
+                "`validUntil` INTEGER, `fetchedAt` INTEGER NOT NULL, PRIMARY KEY(`messageId`, `lineRef`))",
+        )
+        db.execSQL(
+            "CREATE TABLE IF NOT EXISTS `alert_fetch` (`id` INTEGER NOT NULL, `fetchedAt` INTEGER NOT NULL, " +
+                "`responseAt` INTEGER, PRIMARY KEY(`id`))",
+        )
+    }
+}
+
+/**
  * Base locale. Version 1 = référentiels (lignes, arrêts) ; version 2 = table des favoris (S2) ;
- * version 3 = cache des passages (S3).
- * Les tables AlertCache et WidgetConfig seront ajoutées par des migrations explicites dans leurs tranches :
+ * version 3 = cache des passages (S3) ; version 4 = cache des perturbations (S4).
+ * La table WidgetConfig sera ajoutée par une migration explicite dans sa tranche :
  * jamais de `fallbackToDestructiveMigration` (les favoris de l'utilisateur ne doivent pas être perdus).
  * Les schémas exportés sont versionnés dans `app/app/schemas`.
  */
@@ -58,6 +77,8 @@ val MIGRATION_2_3: Migration = object : Migration(2, 3) {
         FavoriteEntity::class,
         DepartureCacheEntity::class,
         StopFetchEntity::class,
+        AlertCacheEntity::class,
+        AlertFetchEntity::class,
     ],
     version = TbmDatabase.VERSION,
     exportSchema = true,
@@ -69,14 +90,16 @@ abstract class TbmDatabase : RoomDatabase() {
 
     abstract fun departureCacheDao(): DepartureCacheDao
 
+    abstract fun alertCacheDao(): AlertCacheDao
+
     companion object {
         const val NAME = "tbmieux.db"
 
         /** Doit être égale à `version` de [Database]. */
-        const val VERSION = 3
+        const val VERSION = 4
 
         /** Migrations successives, à compléter à chaque changement de version du schéma. */
-        val MIGRATIONS: Array<Migration> = arrayOf(MIGRATION_1_2, MIGRATION_2_3)
+        val MIGRATIONS: Array<Migration> = arrayOf(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4)
 
         fun create(context: Context): TbmDatabase =
             Room.databaseBuilder(context.applicationContext, TbmDatabase::class.java, NAME)

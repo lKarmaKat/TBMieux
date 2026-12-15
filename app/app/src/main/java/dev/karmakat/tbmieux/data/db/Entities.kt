@@ -147,3 +147,48 @@ data class StopFetchWithDepartures(
     @Relation(parentColumn = "stopPointRef", entityColumn = "stopPointRef")
     val departures: List<DepartureCacheEntity>,
 )
+
+/**
+ * Message du réseau (`general-message`) pour une ligne : une ligne de table par couple (message, ligne). Un message qui
+ * concerne plusieurs lignes occupe donc plusieurs lignes. Sans clé étrangère vers `line` (la ligne peut être absente du
+ * référentiel : ex. `bordeaux:Line:460:LOC`) ni vers les favoris. On met en cache **tous** les messages du réseau ;
+ * le filtrage par lignes de favoris se fait à l'affichage.
+ */
+@Entity(
+    tableName = "alert_cache",
+    primaryKeys = ["messageId", "lineRef"],
+)
+data class AlertCacheEntity(
+    val messageId: String,
+    val version: Long,
+    /** `Perturbation` ou `Information` (le canal inconnu est ramené à `Information` avant l'écriture). */
+    val channel: String,
+    val lineRef: String,
+    val shortText: String?,
+    val longText: String?,
+    /** Fin de validité, millisecondes epoch ; `null` : inconnue (le message reste tant que le serveur le renvoie). */
+    val validUntil: Long?,
+    /** Instant (horloge de l'appareil) de la récupération qui a produit cette ligne. */
+    val fetchedAt: Long,
+)
+
+/** Dernière récupération **réussie** des messages (ligne unique, `id = 1`) : âge de la donnée affichée. */
+@Entity(tableName = "alert_fetch")
+data class AlertFetchEntity(
+    @PrimaryKey val id: Int = SINGLE_ID,
+    /** Instant (horloge de l'appareil) où la réponse a été reçue et écrite. */
+    val fetchedAt: Long,
+    /** `ResponseTimestamp` du serveur ; `null` si absent. */
+    val responseAt: Long?,
+) {
+    companion object {
+        const val SINGLE_ID = 1
+    }
+}
+
+/** Contenu du cache des messages lu dans une même transaction (instantané cohérent). */
+data class AlertCacheSnapshot(
+    val alerts: List<AlertCacheEntity>,
+    /** `null` : aucune récupération réussie à ce jour. */
+    val fetch: AlertFetchEntity?,
+)
