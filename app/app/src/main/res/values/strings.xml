@@ -266,4 +266,32 @@
     <string name="departure_unavailable">Données indisponibles</string>
     <string name="spoken_unavailable">données indisponibles</string>
     <string name="widget_unavailable">Données indisponibles</string>
+
+    <!-- Réglages E5 (S7) -->
+    <string name="settings_title">Réglages</string>
+    <string name="settings_open">Réglages</string>
+    <string name="settings_section_referentiel">Arrêts et lignes</string>
+    <string name="settings_referentiel_counts">%1$d lignes, %2$d arrêts en mémoire</string>
+    <string name="settings_referentiel_updated">Dernière mise à jour : %1$s</string>
+    <string name="settings_referentiel_never">Aucune mise à jour réussie pour le moment.</string>
+    <string name="settings_referentiel_hint">La liste des arrêts et des lignes est mise à jour automatiquement une fois par semaine.</string>
+    <string name="settings_update_now">Mettre à jour maintenant</string>
+    <string name="settings_update_downloading">Mise à jour en cours…</string>
+    <string name="settings_update_waiting">En attente d\'une connexion Internet…</string>
+    <string name="settings_update_failed">La dernière tentative a échoué ; une nouvelle tentative est prévue.</string>
+    <string name="settings_section_widgets">Actualisation des widgets</string>
+    <string name="settings_widgets_info">Les widgets s\'actualisent au mieux toutes les 15 minutes environ : c\'est le minimum imposé par Android, et le système peut différer l\'actualisation (économie d\'énergie). Le bouton d\'actualisation du widget et l\'ouverture de l\'application restent les moyens fiables d\'obtenir des passages à jour.</string>
+    <string name="settings_section_battery">Économie de batterie (Xiaomi, HyperOS)</string>
+    <string name="settings_battery_exempt">Exemption de batterie : accordée.</string>
+    <string name="settings_battery_not_exempt">Exemption de batterie : non accordée. Sans elle, l\'actualisation automatique des widgets peut ne jamais s\'exécuter.</string>
+    <string name="settings_battery_open">Ouvrir les réglages de batterie</string>
+    <string name="settings_battery_open_failed">Impossible d\'ouvrir les réglages de batterie sur cet appareil.</string>
+    <string name="settings_banner_hidden">Vous avez masqué le bandeau d\'aide de l\'écran d\'accueil.</string>
+    <string name="settings_banner_restore">Réafficher le bandeau d\'aide</string>
+    <string name="settings_banner_visible_rule">Le bandeau d\'aide de l\'écran d\'accueil s\'affiche seulement si un widget est posé et que l\'exemption n\'est pas accordée.</string>
+    <string name="settings_section_about">À propos</string>
+    <string name="settings_about_version">TBMieux, version %1$s</string>
+    <string name="settings_about_data">Données : réseau TBM (Bordeaux Métropole), jeu de données ouvert « Réseau urbain et scolaire TBM » publié sur transport.data.gouv.fr (flux SIRI Lite : lignes, arrêts, prochains passages, perturbations).</string>
+    <string name="settings_about_license">Licence : celle du jeu de données ouvert TBM ; consultez sa fiche sur transport.data.gouv.fr pour les conditions de réutilisation et d\'attribution.</string>
+    <string name="settings_about_disclaimer">Application indépendante, non affiliée à TBM ni à Bordeaux Métropole. Aucun compte, aucune collecte de données : les favoris restent sur votre téléphone.</string>
 </resources>

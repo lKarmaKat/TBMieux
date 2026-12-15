@@ -1,0 +1,99 @@
+package dev.karmakat.tbmieux.ui.settings
+
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.viewModelScope
+import dev.karmakat.tbmieux.domain.ReferentielDownloadState
+import dev.karmakat.tbmieux.domain.ReferentielInfoSource
+import dev.karmakat.tbmieux.domain.WidgetConfigRepository
+import dev.karmakat.tbmieux.widget.BatteryBannerPreferences
+import dev.karmakat.tbmieux.widget.BatteryOptimizationStatus
+import java.time.Instant
+import java.util.concurrent.CancellationException
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.launch
+
+data class SettingsUiState(
+    val lineCount: Int = 0,
+    val stopPointCount: Int = 0,
+    /** `null` : aucune mise à jour réussie à ce jour. */
+    val referentielUpdated: Instant? = null,
+    val download: ReferentielDownloadState = ReferentielDownloadState.Unknown,
+    /** Exemption d'optimisation de batterie accordée à l'application. */
+    val batteryExempt: Boolean = true,
+    /** L'utilisateur a masqué le bandeau d'aide de E1 (révocable ici). */
+    val bannerDismissed: Boolean = false,
+    val widgetCount: Int = 0,
+) {
+    /** Une mise à jour est déjà demandée ou en cours : le bouton est désactivé (pas de doublon). */
+    val updating: Boolean
+        get() = download == ReferentielDownloadState.Downloading || download == ReferentielDownloadState.WaitingForNetwork
+}
+
+/**
+ * Écran E5 « Réglages » : date de mise à jour du référentiel et mise à jour immédiate, aide Xiaomi / batterie (avec
+ * révocation du masquage du bandeau de E1), information sur l'actualisation des widgets, « À propos ».
+ *
+ * @param requestUpdate demande une mise à jour immédiate des référentiels (production : `ReferentielScheduler`).
+ */
+class SettingsViewModel(
+    referentiel: ReferentielInfoSource,
+    widgetConfig: WidgetConfigRepository,
+    private val batteryStatus: BatteryOptimizationStatus,
+    private val bannerPreferences: BatteryBannerPreferences,
+    private val requestUpdate: () -> Unit,
+    downloadState: Flow<ReferentielDownloadState> = flowOf(ReferentielDownloadState.Unknown),
+) : ViewModel() {
+
+    private val exempt = MutableStateFlow(batteryStatus.isIgnoringBatteryOptimizations())
+
+    private val referentielInfo = combine(referentiel.lineCount, referentiel.stopPointCount, referentiel.lastUpdated) { lines, stops, updated ->
+        Triple(lines, stops, updated)
+    }
+
+    private val battery = combine(exempt, bannerPreferences.dismissed, widgetConfig.observeConfiguredWidgetIds().map { it.size }) { exempt, dismissed, widgets ->
+        Triple(exempt, dismissed, widgets)
+    }
+
+    val uiState: StateFlow<SettingsUiState> = combine(referentielInfo, downloadState, battery) { (lines, stops, updated), download, (exempt, dismissed, widgets) ->
+        SettingsUiState(
+            lineCount = lines,
+            stopPointCount = stops,
+            referentielUpdated = updated,
+            download = download,
+            batteryExempt = exempt,
+            bannerDismissed = dismissed,
+            widgetCount = widgets,
+        )
+    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), SettingsUiState())
+
+    /** « Mettre à jour maintenant » : ignoré tant qu'une mise à jour est déjà en cours ou en attente de connexion. */
+    fun updateNow() {
+        if (uiState.value.updating) return
+        requestUpdate()
+    }
+
+    /** Relit l'exemption de batterie (retour des réglages système). */
+    fun refreshBatteryStatus() {
+        exempt.value = batteryStatus.isIgnoringBatteryOptimizations()
+    }
+
+    /** Révoque le masquage du bandeau d'aide de E1. */
+    fun restoreBanner() {
+        viewModelScope.launch {
+            try {
+                bannerPreferences.clearDismissed()
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                // Stockage indisponible : le bouton reste affiché, l'utilisateur peut réessayer.
+            }
+        }
+    }
+}

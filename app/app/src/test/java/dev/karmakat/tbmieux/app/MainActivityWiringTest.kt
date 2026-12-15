@@ -9,6 +9,7 @@ import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.junit4.createEmptyComposeRule
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
 import androidx.test.core.app.ActivityScenario
 import androidx.test.core.app.ApplicationProvider
 import androidx.work.testing.WorkManagerTestInitHelper
@@ -155,5 +156,63 @@ class MainActivityWiringTest {
         compose.waitForIdle()
         ShadowLooper.idleMainLooper()
         assertTrue(!controller.get().isFinishing)
+    }
+
+    /** Texte présent dans l'arbre (les écrans de réglages défilent : un bouton sous le pli n'est pas « affiché »). */
+    private fun waitForText(text: String, message: String) = awaitUntil(message) {
+        compose.waitForIdle()
+        ShadowLooper.idleMainLooper()
+        runCatching { compose.onNodeWithText(text).assertExists() }.isSuccess
+    }
+
+    private fun openSettings() {
+        build(Intent(context, MainActivity::class.java)).setup()
+        waitForText("Mes favoris", "liste affichée")
+        compose.onNode(hasContentDescription("Réglages")).performClick()
+        waitForText("Mettre à jour maintenant", "réglages affichés")
+    }
+
+    @Test
+    fun `E1 - l'action Reglages ouvre E5, Retour ramene a la liste`() {
+        openSettings()
+        compose.onNodeWithText("À propos").assertExists()
+        compose.onNode(hasContentDescription("Retour")).performClick()
+        waitForText("Mes favoris", "retour à la liste")
+    }
+
+    @Test
+    fun `E5 - Mettre a jour maintenant planifie la mise a jour des referentiels`() {
+        openSettings()
+        val workManager = androidx.work.WorkManager.getInstance(context)
+        val before = workManager.getWorkInfosForUniqueWork(dev.karmakat.tbmieux.work.ReferentielScheduler.INITIAL_NAME).get()
+        assertTrue(before.isEmpty() || before.all { it.state.isFinished })
+        compose.onNodeWithText("Mettre à jour maintenant").performClick()
+        awaitUntil("mise à jour planifiée") {
+            ShadowLooper.idleMainLooper()
+            workManager.getWorkInfosForUniqueWork(dev.karmakat.tbmieux.work.ReferentielScheduler.INITIAL_NAME).get().isNotEmpty()
+        }
+    }
+
+    @Test
+    fun `E5 - revoquer le masquage du bandeau le remet dans les preferences et dans E1`() {
+        val container = (context as TbmieuxApplication).container
+        runBlocking {
+            container.widgetConfig.setFavorites(7, listOf(favoriteId))
+            container.batteryBannerPreferences.setDismissed()
+        }
+        // Robolectric : aucune exemption de batterie accordée, un widget configuré, bandeau masqué.
+        build(Intent(context, MainActivity::class.java)).setup()
+        waitForText("Mes favoris", "liste affichée")
+        compose.onNodeWithText("Actualisation automatique limitée").assertDoesNotExist()
+        compose.onNode(hasContentDescription("Réglages")).performClick()
+        waitForText("Réafficher le bandeau d'aide", "bouton de révocation affiché")
+        compose.onNodeWithText("Réafficher le bandeau d'aide").performScrollTo().performClick()
+        awaitUntil("masquage révoqué") {
+            compose.waitForIdle()
+            ShadowLooper.idleMainLooper()
+            !runBlocking { container.batteryBannerPreferences.dismissed.first() }
+        }
+        compose.onNode(hasContentDescription("Retour")).performClick()
+        waitForText("Actualisation automatique limitée", "bandeau de nouveau visible sur E1")
     }
 }

@@ -74,6 +74,10 @@ class BatteryOptimizationTest {
             assertTrue(prefs.dismissed.first())
             // Une nouvelle instance relit la même valeur (survit à un redémarrage de l'application).
             assertTrue(DataStoreBatteryBannerPreferences(store).dismissed.first())
+            // Révocation (réglages E5) : le bandeau peut de nouveau s'afficher, et cela aussi survit au redémarrage.
+            prefs.clearDismissed()
+            assertFalse(prefs.dismissed.first())
+            assertFalse(DataStoreBatteryBannerPreferences(store).dismissed.first())
         } finally {
             scope.cancel()
         }

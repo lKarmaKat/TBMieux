@@ -17,6 +17,7 @@ import androidx.navigation.navArgument
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.rememberNavController
 import dev.karmakat.tbmieux.AppContainer
+import dev.karmakat.tbmieux.BuildConfig
 import dev.karmakat.tbmieux.ui.add.AddFavoriteRoute
 import dev.karmakat.tbmieux.ui.add.AddFavoriteViewModel
 import dev.karmakat.tbmieux.ui.alerts.AlertsRoute
@@ -26,12 +27,15 @@ import dev.karmakat.tbmieux.ui.detail.FavoriteDetailViewModel
 import dev.karmakat.tbmieux.ui.favorites.FavoritesRoute
 import dev.karmakat.tbmieux.ui.favorites.BatteryBannerViewModel
 import dev.karmakat.tbmieux.ui.favorites.FavoritesViewModel
+import dev.karmakat.tbmieux.ui.settings.SettingsRoute
+import dev.karmakat.tbmieux.ui.settings.SettingsViewModel
 import dev.karmakat.tbmieux.widget.WidgetIntents
 
 object Routes {
     const val FAVORITES = "favorites"
     const val ADD_FAVORITE = "add-favorite"
     const val ALERTS = "alerts"
+    const val SETTINGS = "settings"
     const val FAVORITE_ID_ARG = "favoriteId"
     const val FAVORITE_DETAIL = "favorite/{$FAVORITE_ID_ARG}"
 
@@ -76,7 +80,7 @@ fun NavController.openAddFavorite() {
     }
 }
 
-/** Graphe de navigation de l'application : E1 (favoris, écran d'accueil), E2 (ajout), E3 (détail d'un favori) et E4 (perturbations). */
+/** Graphe de navigation de l'application : E1 (favoris, écran d'accueil), E2 (ajout), E3 (détail d'un favori), E4 (perturbations) et E5 (réglages). */
 @Composable
 fun TbmNavHost(
     container: AppContainer,
@@ -136,6 +140,7 @@ fun TbmNavHost(
                 onAddFavorite = { navController.navigate(Routes.ADD_FAVORITE) },
                 onOpenFavorite = { id -> navController.navigate(Routes.favoriteDetail(id)) },
                 onOpenAlerts = { navController.navigate(Routes.ALERTS) { launchSingleTop = true } },
+                onOpenSettings = { navController.navigate(Routes.SETTINGS) { launchSingleTop = true } },
             )
         }
         composable(
@@ -177,6 +182,23 @@ fun TbmNavHost(
                 },
             )
             AlertsRoute(viewModel = viewModel, onBack = { navController.popBackStack() })
+        }
+        composable(Routes.SETTINGS) {
+            val viewModel: SettingsViewModel = viewModel(
+                factory = viewModelFactory {
+                    initializer {
+                        SettingsViewModel(
+                            referentiel = container.referentielRepository,
+                            widgetConfig = container.widgetConfig,
+                            batteryStatus = container.batteryOptimizationHelper,
+                            bannerPreferences = container.batteryBannerPreferences,
+                            requestUpdate = container::requestReferentielDownload,
+                            downloadState = container.referentielDownloadState,
+                        )
+                    }
+                },
+            )
+            SettingsRoute(viewModel = viewModel, versionName = BuildConfig.VERSION_NAME, onBack = { navController.popBackStack() })
         }
         composable(Routes.ADD_FAVORITE) {
             val viewModel: AddFavoriteViewModel = viewModel(

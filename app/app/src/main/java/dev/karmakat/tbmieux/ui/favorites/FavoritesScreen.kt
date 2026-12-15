@@ -23,6 +23,7 @@ import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Menu
 import androidx.compose.material.icons.filled.Notifications
+import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.Warning
 import androidx.compose.material3.Badge
 import androidx.compose.material3.BadgedBox
@@ -104,6 +105,7 @@ fun FavoritesRoute(
     onOpenFavorite: (Long) -> Unit,
     onOpenAlerts: () -> Unit,
     batteryBanner: BatteryBannerViewModel? = null,
+    onOpenSettings: () -> Unit = {},
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     val snackbarHostState = remember { SnackbarHostState() }
@@ -148,6 +150,7 @@ fun FavoritesRoute(
         onAddFavorite = onAddFavorite,
         onOpen = onOpenFavorite,
         onOpenAlerts = onOpenAlerts,
+        onOpenSettings = onOpenSettings,
         onRefresh = viewModel::refresh,
         onRemove = viewModel::remove,
         onReorder = viewModel::reorder,
@@ -177,13 +180,20 @@ fun FavoritesScreen(
     onMove: (Long, Int) -> Unit,
     /** Bandeau d'aide Xiaomi (S5), placé au-dessus de la liste ; vide si inutile. */
     banner: @Composable () -> Unit = {},
+    /** Ouvre les réglages (E5) : action de la barre supérieure. */
+    onOpenSettings: () -> Unit = {},
 ) {
     val screenState = state.toScreenState()
     Scaffold(
         topBar = {
             TopAppBar(
                 title = { Text(stringResource(R.string.favorites_title)) },
-                actions = { AlertsAction(state.perturbationCount, alertFormatter, onOpenAlerts) },
+                actions = {
+                    AlertsAction(state.perturbationCount, alertFormatter, onOpenAlerts)
+                    IconButton(onClick = onOpenSettings) {
+                        Icon(Icons.Default.Settings, contentDescription = stringResource(R.string.settings_open))
+                    }
+                },
             )
         },
         snackbarHost = { SnackbarHost(snackbarHostState) },

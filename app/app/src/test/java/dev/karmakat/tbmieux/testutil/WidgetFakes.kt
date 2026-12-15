@@ -169,6 +169,10 @@ class FakeBatteryBannerPreferences(initial: Boolean = false) : BatteryBannerPref
     override suspend fun setDismissed() {
         state.value = true
     }
+
+    override suspend fun clearDismissed() {
+        state.value = false
+    }
 }
 
 /** Application de test qui fournit les dépendances des widgets (à poser dans `deps` avant utilisation). */

@@ -54,6 +54,9 @@ class BatteryOptimizationHelper(private val context: Context) : BatteryOptimizat
 interface BatteryBannerPreferences {
     val dismissed: Flow<Boolean>
     suspend fun setDismissed()
+
+    /** Révoque le masquage (réglages E5) : le bandeau de E1 peut de nouveau s'afficher. */
+    suspend fun clearDismissed()
 }
 
 class DataStoreBatteryBannerPreferences(private val dataStore: DataStore<Preferences>) : BatteryBannerPreferences {
@@ -61,6 +64,10 @@ class DataStoreBatteryBannerPreferences(private val dataStore: DataStore<Prefere
 
     override suspend fun setDismissed() {
         dataStore.edit { it[KEY] = true }
+    }
+
+    override suspend fun clearDismissed() {
+        dataStore.edit { it.remove(KEY) }
     }
 
     private companion object {
