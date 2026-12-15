@@ -4,18 +4,26 @@ import androidx.compose.runtime.Composable
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
+import androidx.navigation.NavType
 import androidx.navigation.compose.NavHost
+import androidx.navigation.navArgument
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.rememberNavController
 import dev.karmakat.tbmieux.AppContainer
 import dev.karmakat.tbmieux.ui.add.AddFavoriteRoute
 import dev.karmakat.tbmieux.ui.add.AddFavoriteViewModel
+import dev.karmakat.tbmieux.ui.detail.FavoriteDetailRoute
+import dev.karmakat.tbmieux.ui.detail.FavoriteDetailViewModel
 import dev.karmakat.tbmieux.ui.favorites.FavoritesRoute
 import dev.karmakat.tbmieux.ui.favorites.FavoritesViewModel
 
 object Routes {
     const val FAVORITES = "favorites"
     const val ADD_FAVORITE = "add-favorite"
+    const val FAVORITE_ID_ARG = "favoriteId"
+    const val FAVORITE_DETAIL = "favorite/{$FAVORITE_ID_ARG}"
+
+    fun favoriteDetail(id: Long) = "favorite/$id"
 }
 
 /** Graphe de navigation de l'application : E1 (favoris, écran d'accueil), E2 (ajout) et E3 (détail d'un favori). */
@@ -40,8 +48,28 @@ fun TbmNavHost(container: AppContainer) {
             FavoritesRoute(
                 viewModel = viewModel,
                 onAddFavorite = { navController.navigate(Routes.ADD_FAVORITE) },
-                onOpenFavorite = {},
+                onOpenFavorite = { id -> navController.navigate(Routes.favoriteDetail(id)) },
             )
+        }
+        composable(
+            route = Routes.FAVORITE_DETAIL,
+            arguments = listOf(navArgument(Routes.FAVORITE_ID_ARG) { type = NavType.LongType }),
+        ) { entry ->
+            val favoriteId = checkNotNull(entry.arguments?.getLong(Routes.FAVORITE_ID_ARG))
+            val viewModel: FavoriteDetailViewModel = viewModel(
+                factory = viewModelFactory {
+                    initializer {
+                        FavoriteDetailViewModel(
+                            favoriteId = favoriteId,
+                            favorites = container.favoriteRepository,
+                            departureCache = container.departureCache,
+                            refreshDepartures = container.refreshDepartures,
+                            clock = container.clock,
+                        )
+                    }
+                },
+            )
+            FavoriteDetailRoute(viewModel = viewModel, onClose = { navController.popBackStack() })
         }
         composable(Routes.ADD_FAVORITE) {
             val viewModel: AddFavoriteViewModel = viewModel(

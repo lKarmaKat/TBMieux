@@ -1,0 +1,291 @@
+package dev.karmakat.tbmieux.ui.detail
+
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.material3.TopAppBar
+import androidx.compose.material3.pulltorefresh.PullToRefreshBox
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LifecycleEventEffect
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import dev.karmakat.tbmieux.R
+import dev.karmakat.tbmieux.domain.DepartureDisplay
+import dev.karmakat.tbmieux.domain.EmptyReason
+import dev.karmakat.tbmieux.domain.Favorite
+import dev.karmakat.tbmieux.domain.FavoriteDepartures
+import dev.karmakat.tbmieux.domain.RefreshFailure
+import dev.karmakat.tbmieux.domain.TimeLabel
+import dev.karmakat.tbmieux.domain.formatClock
+import dev.karmakat.tbmieux.ui.common.DepartureTextFormatter
+import dev.karmakat.tbmieux.ui.common.LineBadge
+import dev.karmakat.tbmieux.ui.common.rememberDepartureTextFormatter
+import dev.karmakat.tbmieux.ui.favorites.DirectionSuspectLabel
+import dev.karmakat.tbmieux.ui.favorites.RefreshProblem
+
+@Composable
+fun FavoriteDetailRoute(viewModel: FavoriteDetailViewModel, onClose: () -> Unit) {
+    val state by viewModel.uiState.collectAsStateWithLifecycle()
+    val formatter = rememberDepartureTextFormatter()
+
+    LifecycleEventEffect(Lifecycle.Event.ON_START) { viewModel.onScreenStarted() }
+    // Favori supprimé (ici ou ailleurs) : l'écran se referme une seule fois, par ce chemin unique.
+    LaunchedEffect(state is FavoriteDetailUiState.NotFound) {
+        if (state is FavoriteDetailUiState.NotFound) onClose()
+    }
+
+    FavoriteDetailScreen(
+        state = state,
+        formatter = formatter,
+        onBack = onClose,
+        onRefresh = viewModel::refresh,
+        onDelete = viewModel::delete,
+    )
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun FavoriteDetailScreen(
+    state: FavoriteDetailUiState,
+    formatter: DepartureTextFormatter,
+    onBack: () -> Unit,
+    onRefresh: () -> Unit,
+    onDelete: () -> Unit,
+) {
+    Scaffold(
+        topBar = {
+            TopAppBar(
+                title = { Text(stringResource(R.string.detail_title)) },
+                navigationIcon = {
+                    IconButton(onClick = onBack) {
+                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = stringResource(R.string.action_back))
+                    }
+                },
+            )
+        },
+    ) { innerPadding ->
+        when (state) {
+            FavoriteDetailUiState.Loading -> Box(Modifier.fillMaxSize().padding(innerPadding), contentAlignment = Alignment.Center) {
+                val loading = stringResource(R.string.favorites_loading)
+                CircularProgressIndicator(modifier = Modifier.semantics { contentDescription = loading })
+            }
+            FavoriteDetailUiState.NotFound -> Box(Modifier.fillMaxSize().padding(innerPadding), contentAlignment = Alignment.Center) {
+                Text(stringResource(R.string.detail_not_found))
+            }
+            is FavoriteDetailUiState.Content -> PullToRefreshBox(
+                isRefreshing = state.refreshing,
+                onRefresh = onRefresh,
+                modifier = Modifier.fillMaxSize().padding(innerPadding),
+            ) {
+                DetailContent(state, formatter, onDelete)
+            }
+        }
+    }
+}
+
+@Composable
+private fun DetailContent(state: FavoriteDetailUiState.Content, formatter: DepartureTextFormatter, onDelete: () -> Unit) {
+    val favorite = state.favorite
+    val departures = state.departures
+    var confirming by rememberSaveable { mutableStateOf(false) }
+
+    Column(
+        modifier = Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        FavoriteHeader(favorite)
+        departures.age?.let { age ->
+            Text(
+                text = formatter.updated(age),
+                style = MaterialTheme.typography.labelMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+        state.problem?.let { RefreshProblemBanner(it, departures, formatter) }
+        if (departures.directionSuspect) {
+            Surface(shape = MaterialTheme.shapes.medium, color = MaterialTheme.colorScheme.errorContainer) {
+                Column(Modifier.padding(12.dp)) {
+                    DirectionSuspectLabel(Modifier.padding(top = 0.dp))
+                    Text(
+                        text = stringResource(R.string.detail_suspect_message, favorite.directionLabel),
+                        modifier = Modifier.padding(top = 4.dp),
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onErrorContainer,
+                    )
+                }
+            }
+        }
+        Text(stringResource(R.string.detail_next_departures), style = MaterialTheme.typography.titleMedium)
+        DepartureList(departures, formatter)
+        OutlinedButton(
+            onClick = { confirming = true },
+            modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
+        ) {
+            Icon(Icons.Default.Delete, contentDescription = null, modifier = Modifier.padding(end = 8.dp))
+            Text(stringResource(R.string.detail_delete))
+        }
+    }
+
+    if (confirming) {
+        AlertDialog(
+            onDismissRequest = { confirming = false },
+            title = { Text(stringResource(R.string.detail_delete_confirm_title)) },
+            text = {
+                Text(
+                    stringResource(
+                        R.string.detail_delete_confirm_message,
+                        favorite.lineCode,
+                        favorite.stopName,
+                        favorite.directionLabel,
+                    ),
+                )
+            },
+            confirmButton = {
+                TextButton(onClick = { confirming = false; onDelete() }) { Text(stringResource(R.string.detail_delete_confirm)) }
+            },
+            dismissButton = {
+                TextButton(onClick = { confirming = false }) { Text(stringResource(R.string.action_cancel)) }
+            },
+        )
+    }
+}
+
+@Composable
+private fun FavoriteHeader(favorite: Favorite) {
+    val description = stringResource(
+        R.string.favorites_item_description,
+        favorite.lineCode,
+        favorite.stopName,
+        favorite.directionLabel,
+    )
+    Row(
+        modifier = Modifier.fillMaxWidth().semantics(mergeDescendants = true) { contentDescription = description },
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        LineBadge(code = favorite.lineCode)
+        Column(modifier = Modifier.padding(start = 12.dp)) {
+            Text(favorite.stopName, style = MaterialTheme.typography.titleLarge)
+            Text(
+                favorite.directionLabel,
+                style = MaterialTheme.typography.bodyLarge,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+    }
+}
+
+@Composable
+private fun RefreshProblemBanner(problem: RefreshProblem, departures: FavoriteDepartures, formatter: DepartureTextFormatter) {
+    val age = departures.age
+    val message = when {
+        problem.failure == RefreshFailure.Network && age != null -> stringResource(R.string.refresh_problem_network, formatter.age(age))
+        problem.failure == RefreshFailure.Network -> stringResource(R.string.refresh_problem_network_no_data)
+        age != null -> stringResource(R.string.refresh_problem_server, formatter.age(age))
+        else -> stringResource(R.string.refresh_problem_server_no_data)
+    }
+    Surface(
+        modifier = Modifier.fillMaxWidth().semantics { liveRegion = LiveRegionMode.Polite },
+        shape = MaterialTheme.shapes.small,
+        color = MaterialTheme.colorScheme.errorContainer,
+        contentColor = MaterialTheme.colorScheme.onErrorContainer,
+    ) {
+        Text(message, modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp), style = MaterialTheme.typography.bodySmall)
+    }
+}
+
+@Composable
+private fun DepartureList(departures: FavoriteDepartures, formatter: DepartureTextFormatter) {
+    val dimmed = departures.age?.dimmed == true
+    if (departures.departures.isEmpty()) {
+        val text = when {
+            !departures.hasData -> stringResource(R.string.departure_no_data)
+            departures.emptyReason == EmptyReason.OutOfDate -> stringResource(R.string.departure_out_of_date)
+            else -> stringResource(R.string.departure_none)
+        }
+        Text(text, style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        return
+    }
+    Column(modifier = Modifier.alpha(if (dimmed) 0.6f else 1f)) {
+        departures.departures.forEachIndexed { index, departure ->
+            if (index > 0) HorizontalDivider()
+            DepartureRow(departure, formatter)
+        }
+    }
+}
+
+/** Heure prévue en grand, minutes restantes, écart avec le théorique ; ou horaire théorique seul, signalé. */
+@Composable
+private fun DepartureRow(departure: DepartureDisplay, formatter: DepartureTextFormatter) {
+    val clock = departure.clockTime.formatClock()
+    val spoken = stringResource(R.string.detail_row_time, clock) + ", " + formatter.spoken(departure)
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(vertical = 10.dp)
+            .semantics(mergeDescendants = true) { contentDescription = spoken },
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(
+            text = if (departure.realTime) clock else stringResource(R.string.departure_theoretical, clock),
+            style = MaterialTheme.typography.titleLarge,
+            fontWeight = FontWeight.SemiBold,
+            modifier = Modifier.padding(end = 16.dp),
+        )
+        Column(modifier = Modifier.weight(1f)) {
+            // Les minutes restantes n'apparaissent que si elles sont fiables (donnée récente, temps réel).
+            if (departure.label !is TimeLabel.Clock) {
+                Text(formatter.short(departure), style = MaterialTheme.typography.bodyLarge)
+            }
+            if (!departure.realTime) {
+                Text(
+                    stringResource(R.string.detail_row_theoretical),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+            departure.deviationMinutes?.let { deviation ->
+                Text(
+                    text = formatter.deviationLong(deviation),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = if (deviation > 0) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.tertiary,
+                )
+            }
+        }
+    }
+}
