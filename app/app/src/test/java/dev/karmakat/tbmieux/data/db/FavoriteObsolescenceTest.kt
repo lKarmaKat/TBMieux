@@ -70,12 +70,13 @@ class FavoriteObsolescenceTest {
     private suspend fun replace(
         lines: List<String> = listOf("L1"),
         stops: List<String> = listOf("S1", "S2"),
+        links: List<Pair<String, String>> = stops.flatMap { stop -> lines.map { stop to it } },
     ) = db.referentielDao().replaceAll(
         lines = lines.map { LineEntity(it, "1", "Ligne $it") },
         directions = emptyList(),
         areas = listOf(StopAreaEntity("A", "Zone", normalizeForSearch("Zone"))),
         stopPoints = stops.map { StopPointEntity(it, "A", "Arrêt $it", 0.0, 0.0) },
-        stopPointLines = emptyList(),
+        stopPointLines = links.map { StopPointLineEntity(it.first, it.second) },
     )
 
     private suspend fun obsoleteByStopAndLine(): Map<String, Boolean> =
@@ -125,6 +126,44 @@ class FavoriteObsolescenceTest {
         replace(stops = listOf("S1"))
         replace(stops = listOf("S1", "S2"))
         assertEquals(false, obsoleteByStopAndLine()["S2/L1"])
+    }
+
+    @Test
+    fun `arret existant qui ne dessert plus la ligne - favori marque puis marque levee si le couple revient`() = runBlocking {
+        seedFavorites()
+        replace(lines = listOf("L1", "L9"), stops = listOf("S1", "S2", "S9"), links = listOf("S1" to "L1", "S1" to "L9", "S9" to "L9"))
+        // S2 existe, L1 existe, mais S2 ne dessert plus L1.
+        assertEquals(
+            mapOf("S1/L1" to false, "S2/L1" to true, "S1/L9" to false, "S9/L9" to false),
+            obsoleteByStopAndLine(),
+        )
+        replace(lines = listOf("L1", "L9"), stops = listOf("S1", "S2", "S9"), links = listOf("S1" to "L1", "S2" to "L1", "S1" to "L9", "S9" to "L9"))
+        assertEquals(setOf(false), obsoleteByStopAndLine().values.toSet())
+    }
+
+    @Test
+    fun `liaisons vides - aucun favori n'est marque`() = runBlocking {
+        seedFavorites()
+        replace(links = emptyList())
+        assertEquals(setOf(false), obsoleteByStopAndLine().values.toSet())
+    }
+
+    @Test
+    fun `homonymes - meme nom mais identifiants differents, le favori est suivi par identifiant`() = runBlocking {
+        db.favoriteDao().insertIfAbsent(fav("S1", "L1"))
+        db.favoriteDao().insertIfAbsent(fav("S2", "L1"))
+        // Le référentiel ne contient plus S1 mais un autre arrêt S1bis portant exactement le même nom ; S2 est inchangé.
+        db.referentielDao().replaceAll(
+            lines = listOf(LineEntity("L1", "1", "Ligne L1")),
+            directions = emptyList(),
+            areas = listOf(StopAreaEntity("A", "Zone", normalizeForSearch("Zone"))),
+            stopPoints = listOf(
+                StopPointEntity("S1bis", "A", "Arrêt S1", 0.0, 0.0),
+                StopPointEntity("S2", "A", "Arrêt S2", 0.0, 0.0),
+            ),
+            stopPointLines = listOf(StopPointLineEntity("S1bis", "L1"), StopPointLineEntity("S2", "L1")),
+        )
+        assertEquals(mapOf("S1/L1" to true, "S2/L1" to false), obsoleteByStopAndLine())
     }
 
     @Test

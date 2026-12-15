@@ -69,16 +69,25 @@ abstract class ReferentielDao {
     }
 
     /**
-     * Marque « obsolète » (jamais supprimé) tout favori dont l'arrêt ou la ligne n'est plus dans le référentiel, et lève la
-     * marque si l'un et l'autre y sont de nouveau. Sans effet tant que les lignes ou les arrêts sont vides (premier lancement,
-     * référentiel non chargé) : un référentiel vide ne doit jamais rendre tous les favoris obsolètes.
+     * Marque « obsolète » (jamais supprimé) tout favori dont l'arrêt ou la ligne n'est plus dans le référentiel, ou dont
+     * l'arrêt existe mais ne dessert plus la ligne (couple absent de stop_point_line), et lève la marque quand tout y est de
+     * nouveau. Sans effet tant que les lignes, les arrêts ou les liaisons sont vides (premier lancement, référentiel non
+     * chargé) : un référentiel vide ne doit jamais rendre tous les favoris obsolètes. La garde `obsolete <> ...` évite de
+     * réécrire les lignes inchangées (pas d'émission inutile des flux observés).
      */
     @Query(
         """
         UPDATE favorite SET obsolete = CASE
-            WHEN stopPointRef NOT IN (SELECT stopPointRef FROM stop_point) OR lineRef NOT IN (SELECT lineRef FROM line) THEN 1
-            ELSE 0 END
-        WHERE (SELECT COUNT(*) FROM line) > 0 AND (SELECT COUNT(*) FROM stop_point) > 0
+            WHEN stopPointRef NOT IN (SELECT stopPointRef FROM stop_point)
+              OR lineRef NOT IN (SELECT lineRef FROM line)
+              OR NOT EXISTS (SELECT 1 FROM stop_point_line spl WHERE spl.stopPointRef = favorite.stopPointRef AND spl.lineRef = favorite.lineRef)
+            THEN 1 ELSE 0 END
+        WHERE (SELECT COUNT(*) FROM line) > 0 AND (SELECT COUNT(*) FROM stop_point) > 0 AND (SELECT COUNT(*) FROM stop_point_line) > 0
+          AND obsolete <> CASE
+            WHEN stopPointRef NOT IN (SELECT stopPointRef FROM stop_point)
+              OR lineRef NOT IN (SELECT lineRef FROM line)
+              OR NOT EXISTS (SELECT 1 FROM stop_point_line spl WHERE spl.stopPointRef = favorite.stopPointRef AND spl.lineRef = favorite.lineRef)
+            THEN 1 ELSE 0 END
         """,
     )
     abstract suspend fun reconcileFavoriteObsolescence()
