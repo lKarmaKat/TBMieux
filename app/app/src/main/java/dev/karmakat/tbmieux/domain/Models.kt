@@ -70,6 +70,11 @@ data class Alert(
 data class AlertBatch(
     val responseAt: Instant,
     val alerts: List<Alert>,
+    /**
+     * Livraison `Status: false` sans aucun message, sans condition d'erreur : indiscernable d'une panne. La source ne
+     * l'accepte qu'à la deuxième réponse de ce type consécutive.
+     */
+    val unconfirmedEmpty: Boolean = false,
 )
 
 /** Contenu des référentiels d'arrêts, prêt à être inséré en base. */

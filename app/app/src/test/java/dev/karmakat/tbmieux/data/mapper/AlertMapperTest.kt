@@ -182,8 +182,38 @@ class AlertMapperTest {
     }
 
     @Test
-    fun `livraison vide avec Status false - exception, car indiscernable d'une panne`() {
-        assertThrows(TbmApiException::class.java) { batch(response("", delivery = """"ResponseTimestamp":"2026-12-15T12:00:00Z","Status":false""")) }
+    fun `livraison vide avec Status false - marquee a confirmer, car indiscernable d'une panne`() {
+        val result = batch(response("", delivery = """"ResponseTimestamp":"2026-12-15T12:00:00Z","Status":false"""))
+        assertTrue(result.unconfirmedEmpty)
+        assertTrue(result.alerts.isEmpty())
+        assertEquals(false, batch(response("", delivery = """"ResponseTimestamp":"2026-12-15T12:00:00Z","Status":true""")).unconfirmedEmpty)
+        assertEquals(false, batch(response(message(), delivery = """"ResponseTimestamp":"2026-12-15T12:00:00Z","Status":false""")).unconfirmedEmpty)
+    }
+
+    @Test
+    fun `ErrorCondition present - erreur serveur, avec ou sans messages, nul toleré`() {
+        val error = """"ResponseTimestamp":"2026-12-15T12:00:00Z","Status":false,"ErrorCondition":{"OtherError":{"ErrorText":"panne"}}"""
+        assertThrows(TbmApiException::class.java) { batch(response("", delivery = error)) }
+        assertThrows(TbmApiException::class.java) { batch(response(message(), delivery = error)) }
+        val nul = """"ResponseTimestamp":"2026-12-15T12:00:00Z","Status":true,"ErrorCondition":null"""
+        assertEquals(1, batch(response(message(), delivery = nul)).alerts.size)
+    }
+
+    @Test
+    fun `les champs communs a un message sont calcules une fois pour toutes ses lignes`() {
+        val alerts = batch(response(message(lines = listOf("L1", "L2", "L3")))).alerts
+        assertTrue(alerts[0].shortText === alerts[1].shortText && alerts[1].shortText === alerts[2].shortText)
+        assertTrue(alerts[0].longText === alerts[2].longText)
+    }
+
+    @Test
+    fun `ValidUntilTime present mais illisible est journalise, absent ou valide non`() {
+        val warnings = mutableListOf<String>()
+        TbmJson.decodeFromString<GeneralMessageResponse>(
+            response(message(id = "casse", validUntil = "pas une date") + "," + message(id = "absent", validUntil = null) + "," + message(id = "ok")),
+        ).toAlertBatch { warnings += it }
+        assertEquals(1, warnings.size)
+        assertTrue(warnings.single().contains("casse"))
     }
 
     @Test

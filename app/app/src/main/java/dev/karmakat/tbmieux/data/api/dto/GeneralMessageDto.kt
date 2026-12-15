@@ -2,6 +2,7 @@ package dev.karmakat.tbmieux.data.api.dto
 
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
+import kotlinx.serialization.json.JsonElement
 
 @Serializable
 data class GeneralMessageResponse(
@@ -25,6 +26,8 @@ data class GeneralMessageDeliveryDto(
      * Ne PAS s'y fier : la réponse réelle du 2026-12-15 (77 messages, exemple de specs/exemples) porte `Status: false`.
      */
     @SerialName("Status") val status: Boolean? = null,
+    /** Présent (non nul) : la livraison est une erreur du serveur, quelle que soit sa forme. */
+    @SerialName("ErrorCondition") val errorCondition: JsonElement? = null,
     @SerialName("GeneralMessage") val messages: List<GeneralMessageDto> = emptyList(),
 )
 

@@ -106,13 +106,74 @@ class AlertFlowTest {
         assertCacheIntact()
     }
 
+    private val emptyFalse = """{"Siri":{"ServiceDelivery":{"GeneralMessageDelivery":[{"ResponseTimestamp":"2026-12-15T12:10:00Z","Status":false,"GeneralMessage":[]}]}}}"""
+
     @Test
-    fun `reponse 200 Status false sans message - cache conserve`() = runBlocking {
+    fun `reponse 200 Status false sans message - refusee une fois (cache conserve), acceptee a la deuxieme consecutive`() = runBlocking {
         loadSample()
         clock.advance(Duration.ofMinutes(10))
-        server.enqueue(json("""{"Siri":{"ServiceDelivery":{"GeneralMessageDelivery":[{"ResponseTimestamp":"2026-12-15T12:10:00Z","Status":false,"GeneralMessage":[]}]}}}"""))
+        server.enqueue(json(emptyFalse))
         assertEquals(AlertRefreshResult.Failed(RefreshFailure.Server), refresh(force = true))
         assertCacheIntact()
+        server.enqueue(json(emptyFalse))
+        assertEquals(AlertRefreshResult.Refreshed(0), refresh(force = true))
+        assertTrue(cache.observe().first().alerts.isEmpty())
+    }
+
+    @Test
+    fun `le compteur de reponses vides est remis a zero par une reponse non vide`() = runBlocking {
+        loadSample()
+        clock.advance(Duration.ofMinutes(10))
+        server.enqueue(json(emptyFalse))
+        assertEquals(AlertRefreshResult.Failed(RefreshFailure.Server), refresh(force = true))
+        server.enqueue(json(TestResources.example("general-message.json"))) // réponse non vide : remise à zéro
+        assertEquals(AlertRefreshResult.Refreshed(3), refresh(force = true))
+        clock.advance(Duration.ofMinutes(10))
+        server.enqueue(json(emptyFalse)) // de nouveau la première : refusée
+        assertEquals(AlertRefreshResult.Failed(RefreshFailure.Server), refresh(force = true))
+        assertEquals(3, cache.observe().first().alerts.size)
+    }
+
+    @Test
+    fun `reponse 200 avec ErrorCondition - cache conserve, jamais acceptee meme repetee`() = runBlocking {
+        loadSample()
+        clock.advance(Duration.ofMinutes(10))
+        val error = """{"Siri":{"ServiceDelivery":{"GeneralMessageDelivery":[{"ResponseTimestamp":"2026-12-15T12:10:00Z","Status":false,"ErrorCondition":{"OtherError":{}},"GeneralMessage":[]}]}}}"""
+        repeat(3) {
+            server.enqueue(json(error))
+            assertEquals(AlertRefreshResult.Failed(RefreshFailure.Server), refresh(force = true))
+        }
+        assertCacheIntact()
+    }
+
+    @Test
+    fun `le mapping s'execute sur le repartiteur injecte, pas sur l'appelant`() = runBlocking {
+        var dispatched = 0
+        val counting = object : kotlinx.coroutines.CoroutineDispatcher() {
+            override fun dispatch(context: kotlin.coroutines.CoroutineContext, block: Runnable) {
+                dispatched++
+                kotlinx.coroutines.Dispatchers.Default.dispatch(context, block)
+            }
+        }
+        server.enqueue(json(TestResources.example("general-message.json")))
+        assertEquals(3, AlertRepository(api, counting).fetchAlerts().alerts.size)
+        assertTrue(dispatched >= 1)
+    }
+
+    @Test
+    fun `ValidUntilTime illisible journalise via Log`() = runBlocking {
+        org.robolectric.shadows.ShadowLog.clear()
+        server.enqueue(
+            json(
+                """{"Siri":{"ServiceDelivery":{"GeneralMessageDelivery":[{"ResponseTimestamp":"2026-12-15T12:10:00Z","GeneralMessage":[
+                {"InfoMessageIdentifier":{"value":"casse"},"InfoChannelRef":{"value":"Perturbation"},"ValidUntilTime":"demain","Content":{"LineRef":[{"value":"L1"}]}}
+                ]}]}}}""",
+            ),
+        )
+        AlertRepository(api).fetchAlerts()
+        val logs = org.robolectric.shadows.ShadowLog.getLogsForTag("AlertRepository")
+        assertEquals(1, logs.size)
+        assertEquals(android.util.Log.WARN, logs.single().type)
     }
 
     @Test
