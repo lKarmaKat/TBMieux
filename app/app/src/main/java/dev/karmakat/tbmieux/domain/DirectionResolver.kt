@@ -44,11 +44,18 @@ class DirectionResolver(
     private val timeoutMillis: Long = DEFAULT_TIMEOUT_MILLIS,
 ) {
     /**
-     * Appel réseau à l'étape de choix. Timeout et erreurs : repli silencieux sur les directions connues
-     * de la ligne (ou « Sens 0 » / « Sens 1 »), avec `confirmed = false`.
+     * Appel réseau à l'étape de choix. Timeout, erreurs réseau et erreurs du catalogue : repli silencieux
+     * sur les directions connues de la ligne, avec `confirmed = false`. « Sens 0 » / « Sens 1 » n'est proposé
+     * que si la ligne n'a aucune destination connue.
      */
     suspend fun propose(stopPointRef: String, lineRef: String): DirectionProposal {
-        val known = catalog.knownDirections(lineRef)
+        val known = try {
+            catalog.knownDirections(lineRef)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            emptyList()
+        }
         val departures = try {
             withTimeout(timeoutMillis) { departureSource.fetch(stopPointRef, lineRef).departures }
         } catch (e: TimeoutCancellationException) {
@@ -67,10 +74,8 @@ class DirectionResolver(
                 confirmed = true,
             )
         }
-        // 11 lignes n'ont qu'une destination et 74 aucune : on complète avec « Sens 0 » / « Sens 1 » pour ne jamais
-        // empêcher de choisir l'autre sens.
-        val knownRefs = known.map { it.directionRef }.distinct()
-        val fallbackRefs = (if (knownRefs.size >= 2) knownRefs else knownRefs + listOf("0", "1")).distinct().sorted()
+        val knownRefs = known.map { it.directionRef }.distinct().sorted()
+        val fallbackRefs = knownRefs.ifEmpty { listOf("0", "1") }
         return DirectionProposal(
             options = fallbackRefs.map { ref ->
                 DirectionOption(ref, resolveDirectionLabel(lineRef, ref, emptyList(), known, genericLabel))

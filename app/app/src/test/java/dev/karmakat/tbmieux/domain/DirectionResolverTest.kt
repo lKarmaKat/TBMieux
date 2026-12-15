@@ -99,9 +99,21 @@ class DirectionResolverTest {
     }
 
     @Test
-    fun `ligne avec une seule destination - l'autre sens reste proposable`() = runTest {
+    fun `ligne avec une seule destination connue - seule celle-ci est proposee, non confirmee`() = runTest {
         val catalog = FakeStopCatalog(directions = mapOf("L5" to listOf(LineDirection("L5", "1", "TERMINUS"))))
         val proposal = resolver(catalog) { _, _ -> batch() }.propose("S1", "L5")
-        assertEquals(listOf(DirectionOption("0", "Sens 0"), DirectionOption("1", "TERMINUS")), proposal.options)
+        assertFalse(proposal.confirmed)
+        assertEquals(listOf(DirectionOption("1", "TERMINUS")), proposal.options)
+    }
+
+    @Test
+    fun `une exception du catalogue ne plante pas et donne un repli non confirme`() = runTest {
+        val catalog = FakeStopCatalog().apply { directionsError = IllegalStateException("base fermee") }
+        val proposal = resolver(catalog) { _, _ -> batch(visit("L1", "1", "ARTIGUES")) }.propose("S1", "L1")
+        // Les passages observés restent utilisables ; sans eux, le repli est « Sens 0 / Sens 1 ».
+        assertTrue(proposal.confirmed)
+        val fallback = resolver(catalog) { _, _ -> batch() }.propose("S1", "L1")
+        assertFalse(fallback.confirmed)
+        assertEquals(listOf(DirectionOption("0", "Sens 0"), DirectionOption("1", "Sens 1")), fallback.options)
     }
 }

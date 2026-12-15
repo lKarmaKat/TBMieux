@@ -80,6 +80,7 @@ class FakeStopCatalog(
     override val isEmpty: Flow<Boolean> = emptyFlow
     val queries = mutableListOf<String>()
     var searchError: Exception? = null
+    var directionsError: Exception? = null
 
     override suspend fun searchStops(query: String, limit: Int): List<StopGroup> {
         queries += query
@@ -89,5 +90,8 @@ class FakeStopCatalog(
 
     override suspend fun stopPointsOf(areaRefs: List<String>): List<StopPointChoice> = stopPoints[areaRefs].orEmpty()
 
-    override suspend fun knownDirections(lineRef: String): List<LineDirection> = directions[lineRef].orEmpty()
+    override suspend fun knownDirections(lineRef: String): List<LineDirection> {
+        directionsError?.let { throw it }
+        return directions[lineRef].orEmpty()
+    }
 }
