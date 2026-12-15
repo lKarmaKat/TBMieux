@@ -43,6 +43,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
@@ -199,7 +200,7 @@ fun WidgetConfigScreen(
             if (state.limitReached) {
                 // Annoncé par TalkBack dès son apparition : l'utilisateur vient de toucher une case qui n'a rien fait.
                 Text(
-                    text = stringResource(R.string.widget_config_limit, MAX_WIDGET_FAVORITES),
+                    text = pluralStringResource(R.plurals.widget_config_limit, MAX_WIDGET_FAVORITES, MAX_WIDGET_FAVORITES),
                     modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp).semantics { liveRegion = LiveRegionMode.Polite },
                     color = MaterialTheme.colorScheme.error,
                     style = MaterialTheme.typography.bodyMedium,
@@ -314,7 +315,7 @@ internal fun FavoriteChoiceRow(
     onMoveDown: (() -> Unit)?,
 ) {
     val identity = stringResource(R.string.widget_config_item_description, favorite.lineCode, favorite.stopName, favorite.directionLabel)
-    val description = position?.let { stringResource(R.string.widget_config_item_position, identity, it.first, it.second) } ?: identity
+    val description = position?.let { pluralStringResource(R.plurals.widget_config_item_position, it.second, identity, it.first, it.second) } ?: identity
     Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
         Row(
             modifier = Modifier

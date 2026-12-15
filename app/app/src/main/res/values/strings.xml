@@ -217,10 +217,16 @@
     <!-- Configuration du widget -->
     <string name="widget_config_title">Configurer le widget</string>
     <string name="widget_config_hint">Cochez les favoris que ce widget affichera (jusqu\'à %1$d). Leur ordre ici est celui du widget.</string>
-    <string name="widget_config_limit">Un widget affiche au plus %1$d favoris. Décochez-en un pour en choisir un autre.</string>
+    <plurals name="widget_config_limit">
+        <item quantity="one">Un widget affiche au plus %1$d favori. Décochez-le pour en choisir un autre.</item>
+        <item quantity="other">Un widget affiche au plus %1$d favoris. Décochez-en un pour en choisir un autre.</item>
+    </plurals>
     <string name="widget_config_section_selected">Affichés dans le widget</string>
     <string name="widget_config_section_others">Autres favoris</string>
-    <string name="widget_config_item_position">%1$s, position %2$d sur %3$d</string>
+    <plurals name="widget_config_item_position">
+        <item quantity="one">%1$s, position %2$d sur %3$d</item>
+        <item quantity="other">%1$s, position %2$d sur %3$d</item>
+    </plurals>
     <string name="widget_config_move_up">Monter : %1$s</string>
     <string name="widget_config_move_down">Descendre : %1$s</string>
     <string name="widget_config_confirm">Valider</string>
