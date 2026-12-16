@@ -1,0 +1,135 @@
+package dev.karmakat.tbmieux.testutil
+
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.defaultMinSize
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.unit.dp
+import dev.karmakat.tbmieux.domain.Departure
+import dev.karmakat.tbmieux.domain.DepartureBatch
+import dev.karmakat.tbmieux.domain.GeoPoint
+import dev.karmakat.tbmieux.domain.GtfsLookup
+import dev.karmakat.tbmieux.domain.LastStopStore
+import dev.karmakat.tbmieux.domain.LineSummary
+import dev.karmakat.tbmieux.domain.MapStop
+import dev.karmakat.tbmieux.domain.RouteColors
+import dev.karmakat.tbmieux.domain.Wheelchair
+import dev.karmakat.tbmieux.ui.map.MapSurface
+import dev.karmakat.tbmieux.ui.map.MapSurfaceCallbacks
+import dev.karmakat.tbmieux.ui.map.MapSurfaceModel
+import java.time.Duration
+import java.time.Instant
+
+/** GTFS en mémoire pour les tests de la carte (aucune base, aucun réseau). */
+class FakeGtfs(
+    var colors: Map<String, RouteColors> = emptyMap(),
+    var shapes: Map<Pair<String, String>, List<GeoPoint>> = emptyMap(),
+    var headsigns: Map<Pair<String, String>, String> = emptyMap(),
+    var wheelchairs: Map<String, Wheelchair> = emptyMap(),
+) : GtfsLookup {
+    override suspend fun routeColors() = colors
+    override suspend fun shape(lineRef: String, directionRef: String) = shapes[lineRef to directionRef].orEmpty()
+    override suspend fun headsign(lineRef: String, directionRef: String) = headsigns[lineRef to directionRef]
+    override suspend fun wheelchair(stopPointRef: String) = wheelchairs[stopPointRef] ?: Wheelchair.Unknown
+}
+
+class FakeLastStopStore(var value: String? = null) : LastStopStore {
+    override suspend fun get() = value
+    override suspend fun set(stopPointRef: String) {
+        value = stopPointRef
+    }
+}
+
+/**
+ * Vue de carte de remplacement : liste cliquable des arrêts (touchers → `onStopTapped`), et l'état reçu en texte (arrêt sélectionné,
+ * tracé, caméra) que les tests lisent. MapLibre natif ne tourne pas sous Robolectric.
+ */
+class FakeMapSurface : MapSurface {
+    @Volatile
+    var lastModel: MapSurfaceModel? = null
+
+    @Volatile
+    var callbacks: MapSurfaceCallbacks? = null
+
+    @Composable
+    override fun Content(model: MapSurfaceModel, callbacks: MapSurfaceCallbacks, modifier: Modifier) {
+        lastModel = model
+        this.callbacks = callbacks
+        Column(modifier) {
+            Text(
+                "selected=${model.selectedStopRef}",
+                Modifier.testTag("fake_map_selected"),
+            )
+            Text(
+                model.route?.let { "route=${it.key.lineRef}/${it.key.directionRef}/${it.points.size}" } ?: "route=none",
+                Modifier.testTag("fake_map_route"),
+            )
+            Text("camera=${model.camera.id}:${model.camera.target.latitude},${model.camera.target.longitude}@${model.camera.zoom}", Modifier.testTag("fake_map_camera"))
+            Text("dark=${model.dark}", Modifier.testTag("fake_map_dark"))
+            model.stops.forEach { stop ->
+                Text(
+                    "pastille ${stop.stopPointRef}",
+                    Modifier.testTag("fake_map_stop_${stop.stopPointRef}").defaultMinSize(minHeight = 48.dp).clickable { callbacks.onStopTapped(stop.stopPointRef) },
+                )
+            }
+        }
+    }
+}
+
+/** Jeu d'arrêts, de passages et de tracés partagé par les tests de la carte. */
+object MapScenario {
+    val now: Instant = Instant.parse("2026-12-15T12:00:00Z")
+
+    val l1 = LineSummary("bordeaux:Line:01:LOC", "1")
+    val l34 = LineSummary("bordeaux:Line:34:LOC", "34")
+    val l59 = LineSummary("bordeaux:Line:59:LOC", "A")
+
+    /** Manège (2 lignes), Quinconces (tram), un quai homonyme et un arrêt éloigné. */
+    val manege = MapStop("bordeaux:StopPoint:BP:100:LOC", "bordeaux:StopPoint:BP:BMANEGE:LOC", "Manège", 44.8400, -0.6400, listOf(l1, l34))
+    val manege2 = MapStop("bordeaux:StopPoint:BP:101:LOC", "bordeaux:StopPoint:BP:BMANEGE:LOC", "Manège", 44.8401, -0.6402, listOf(l1))
+    val quinconces = MapStop("bordeaux:StopPoint:BP:200:LOC", "bordeaux:StopPoint:BP:TQUINC:LOC", "Quinconces", 44.8450, -0.5740, listOf(l59))
+    val lointain = MapStop("bordeaux:StopPoint:BP:300:LOC", null, "Arcachon", 44.6600, -1.1700, listOf(l34))
+    val stops = listOf(manege, manege2, quinconces, lointain)
+
+    val shapeL1Dir0 = listOf(GeoPoint(44.84, -0.64), GeoPoint(44.85, -0.63), GeoPoint(44.86, -0.62))
+    val shapeL34Dir1 = listOf(GeoPoint(44.84, -0.64), GeoPoint(44.83, -0.65))
+
+    fun gtfs() = FakeGtfs(
+        colors = mapOf(l1.lineRef to RouteColors("00B1EB", "FFFFFF"), l34.lineRef to RouteColors("76B82A", "FFFFFF")),
+        shapes = mapOf((l1.lineRef to "0") to shapeL1Dir0, (l34.lineRef to "1") to shapeL34Dir1),
+        headsigns = mapOf((l34.lineRef to "0") to "TALENCE PEIXOTTO", (l34.lineRef to "1") to "PESSAC FRANCE ALOUETTE"),
+        wheelchairs = mapOf(manege.stopPointRef to Wheelchair.Accessible),
+    )
+
+    fun departure(line: LineSummary, direction: String, name: String?, minutes: Long, journey: String = "j-${line.code}-$direction-$minutes") =
+        Departure(line.lineRef, direction, name, journey, now.plus(Duration.ofMinutes(minutes)), now.plus(Duration.ofMinutes(minutes)))
+
+    /** Passages : ligne 1 dans les deux sens, ligne 34 seulement sens 1 (donc le sens 0 de la 34 n'est pas desservi ici). */
+    fun batch(stop: String = manege.stopPointRef) = DepartureBatch(
+        stopPointRef = stop,
+        responseAt = now,
+        departures = listOf(
+            departure(l1, "0", "MERIGNAC BEAUDESERT", 4),
+            departure(l1, "0", "MERIGNAC BEAUDESERT", 12),
+            departure(l1, "1", "ARTIGUES BLANCHERIE", 7),
+            departure(l34, "1", "PESSAC FRANCE ALOUETTE", 9),
+        ),
+    )
+
+    fun catalog(): FakeStopCatalog = FakeStopCatalog(
+        groups = listOf(
+            dev.karmakat.tbmieux.domain.StopGroup("Manège", "manege", listOf("bordeaux:StopPoint:BP:BMANEGE:LOC"), listOf(l1, l34)),
+            dev.karmakat.tbmieux.domain.StopGroup("Quinconces", "quinconces", listOf("bordeaux:StopPoint:BP:TQUINC:LOC"), listOf(l59)),
+        ),
+        stopPoints = mapOf(
+            listOf("bordeaux:StopPoint:BP:BMANEGE:LOC") to listOf(
+                dev.karmakat.tbmieux.domain.StopPointChoice(manege.stopPointRef, "Manège", manege.lines),
+                dev.karmakat.tbmieux.domain.StopPointChoice(manege2.stopPointRef, "Manège", manege2.lines),
+            ),
+            listOf("bordeaux:StopPoint:BP:TQUINC:LOC") to listOf(dev.karmakat.tbmieux.domain.StopPointChoice(quinconces.stopPointRef, "Quinconces", quinconces.lines)),
+        ),
+    ).also { it.mapStopList = stops }
+}

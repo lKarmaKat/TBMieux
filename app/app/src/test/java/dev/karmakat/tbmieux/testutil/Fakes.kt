@@ -117,6 +117,18 @@ class FakeStopCatalog(
         directionsError?.let { throw it }
         return directions[lineRef].orEmpty()
     }
+
+    /** Arrêts de la carte (C1). */
+    var mapStopList: List<dev.karmakat.tbmieux.domain.MapStop> = emptyList()
+    var mapStopsError: Exception? = null
+
+    override suspend fun mapStops(): List<dev.karmakat.tbmieux.domain.MapStop> {
+        mapStopsError?.let { throw it }
+        return mapStopList
+    }
+
+    override suspend fun stopPoint(stopPointRef: String): StopPointChoice? =
+        mapStopList.firstOrNull { it.stopPointRef == stopPointRef }?.let { StopPointChoice(it.stopPointRef, it.name, it.lines) }
 }
 
 /** Répertoire de lignes modifiable ; vide par défaut (toutes les lignes sont « hors référentiel »). */

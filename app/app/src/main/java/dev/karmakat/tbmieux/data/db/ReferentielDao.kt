@@ -148,6 +148,11 @@ abstract class ReferentielDao {
     @Query("SELECT * FROM stop_point WHERE areaRef = :areaRef ORDER BY stopPointRef")
     abstract suspend fun stopPointsOfArea(areaRef: String): List<StopPointWithLines>
 
+    /** Arrêts physiques desservis par au moins une ligne (la carte n'affiche pas les arrêts inactifs). */
+    @Transaction
+    @Query("SELECT * FROM stop_point sp WHERE EXISTS (SELECT 1 FROM stop_point_line spl WHERE spl.stopPointRef = sp.stopPointRef)")
+    abstract suspend fun servedStopPoints(): List<StopPointWithLines>
+
     @Transaction
     @Query("SELECT * FROM stop_point WHERE stopPointRef = :stopPointRef")
     abstract suspend fun getStopPoint(stopPointRef: String): StopPointWithLines?

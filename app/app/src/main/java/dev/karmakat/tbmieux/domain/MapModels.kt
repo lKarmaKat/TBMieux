@@ -1,0 +1,150 @@
+package dev.karmakat.tbmieux.domain
+
+import java.time.Instant
+
+/** Arrêt physique affichable sur la carte : desservi par au moins une ligne. */
+data class MapStop(
+    val stopPointRef: String,
+    val areaRef: String?,
+    val name: String,
+    val latitude: Double,
+    val longitude: Double,
+    val lines: List<LineSummary>,
+) {
+    val position: GeoPoint get() = GeoPoint(latitude, longitude)
+}
+
+/** Constantes de la carte (specs/09 §3.2 ; valeurs de conception à ajuster sur appareil). */
+object MapDefaults {
+    /** Mérignac (centre) : centre de repli sans « dernier arrêt vu » (aucune localisation en C1). */
+    val MERIGNAC = GeoPoint(44.8386, -0.6465)
+
+    /** Zoom initial : un quartier. */
+    const val DEFAULT_ZOOM = 14.5
+
+    /** Sous ce zoom, aucun arrêt n'est dessiné et « Zoomez pour voir plus d'arrêts » s'affiche. */
+    const val MIN_STOP_ZOOM = 14.0
+
+    /** En dessous, les arrêts proches sont regroupés en amas. */
+    const val CLUSTER_MAX_ZOOM = 16
+
+    /** Zoom d'un arrêt choisi (recherche, dernier arrêt vu) : le quai réel est identifiable. */
+    const val STOP_ZOOM = 17.0
+
+    const val NEARBY_COUNT = 8
+}
+
+/** Arrêt proche du centre de la carte. */
+data class NearbyStop(val stop: MapStop, val distanceMeters: Int)
+
+/** Les [limit] arrêts les plus proches de [center], du plus proche au plus éloigné (égalité : nom puis identifiant). */
+fun nearestStops(stops: List<MapStop>, center: GeoPoint, limit: Int = MapDefaults.NEARBY_COUNT): List<NearbyStop> =
+    stops.asSequence()
+        .map { it to distanceMeters(center, it.position) }
+        .sortedWith(compareBy({ it.second }, { it.first.name }, { it.first.stopPointRef }))
+        .take(limit)
+        .map { (stop, d) -> NearbyStop(stop, d.toInt()) }
+        .toList()
+
+/** Un couple ligne + sens (specs/09 §2). */
+data class CoupleKey(val lineRef: String, val directionRef: String)
+
+data class Couple(
+    val key: CoupleKey,
+    val line: LineSummary,
+    val label: String,
+    /** Lecture vocale quand [label] est générique (« Aller »). */
+    val spokenLabel: String? = null,
+)
+
+/** Demande de déplacement de la caméra ; l'[id] change à chaque demande (même cible redemandée = nouveau déplacement). */
+data class CameraRequest(val id: Long, val target: GeoPoint, val zoom: Double)
+
+/** Tracé du couple sélectionné, déjà coloré pour les deux thèmes (ARGB). */
+data class RouteOverlay(val key: CoupleKey, val points: List<GeoPoint>, val colorLight: Int, val colorDark: Int)
+
+sealed interface SheetPassages {
+    data object Loading : SheetPassages
+
+    /** Impossible de joindre stop-monitoring (réseau ou serveur) : le tracé et les favoris restent utilisables. */
+    data object Failed : SheetPassages
+
+    data class Loaded(val batch: DepartureBatch, val fetchedAt: Instant) : SheetPassages
+}
+
+/** Fiche d'arrêt à mi-hauteur (specs/09 §3.3, sans les crans haut et bas de C2). */
+data class StopSheet(
+    val stop: MapStop,
+    val wheelchair: Wheelchair = Wheelchair.Unknown,
+    val couples: List<Couple> = emptyList(),
+    val selected: CoupleKey? = null,
+    /** Liste complète des couples (vrai à l'ouverture) ou seulement le couple sélectionné. */
+    val expanded: Boolean = true,
+    val passages: SheetPassages = SheetPassages.Loading,
+    /** Couple dont le retrait du favori attend une confirmation. */
+    val confirmRemove: CoupleKey? = null,
+    val routeUnavailable: Boolean = false,
+    /** Actualisation des passages en cours (les anciens restent affichés). */
+    val refreshing: Boolean = false,
+) {
+    val selectedCouple: Couple? get() = couples.firstOrNull { it.key == selected }
+
+    /** Passages d'un couple à l'instant [now] (règles de S3 : minutes, « À l'approche », heures au-delà, théorique signalé). */
+    fun passagesOf(key: CoupleKey, now: Instant, presenter: DeparturePresenter, limit: Int): List<DepartureDisplay> {
+        val loaded = passages as? SheetPassages.Loaded ?: return emptyList()
+        val age = DataAge.of(loaded.batch.responseAt, loaded.fetchedAt, now)
+        val matching = loaded.batch.departures.filter { it.lineRef == key.lineRef && it.directionRef == key.directionRef }
+        return presenter.presentAll(matching, now, showClockTimes = age.showClockTimes, limit = limit)
+    }
+
+    fun ageAt(now: Instant): DataAge? =
+        (passages as? SheetPassages.Loaded)?.let { DataAge.of(it.batch.responseAt, it.fetchedAt, now) }
+}
+
+/** Résultat de la barre de recherche de la carte (même moteur que E2). */
+sealed interface MapSearch {
+    data object Idle : MapSearch
+    data object Loading : MapSearch
+    data object Error : MapSearch
+    data class NoResults(val query: String) : MapSearch
+    data class Results(val groups: List<StopGroup>) : MapSearch
+}
+
+data class MapUiState(
+    /** Faux tant que la liste des arrêts n'est pas lue (la carte attend pour se centrer une seule fois). */
+    val ready: Boolean = false,
+    val referentielEmpty: Boolean = false,
+    val loadFailed: Boolean = false,
+    val stops: List<MapStop> = emptyList(),
+    val camera: CameraRequest = CameraRequest(0, MapDefaults.MERIGNAC, MapDefaults.DEFAULT_ZOOM),
+    /** Dernier centre et zoom rapportés par la carte. */
+    val center: GeoPoint = MapDefaults.MERIGNAC,
+    val zoom: Double = MapDefaults.DEFAULT_ZOOM,
+    val nearby: List<NearbyStop> = emptyList(),
+    val query: String = "",
+    val search: MapSearch = MapSearch.Idle,
+    val sheet: StopSheet? = null,
+    val route: RouteOverlay? = null,
+    val colors: Map<String, RouteColors> = emptyMap(),
+    val favorites: List<Favorite> = emptyList(),
+    val now: Instant = Instant.EPOCH,
+    val pickMode: Boolean = false,
+    /** Dernier message de la recherche : « plusieurs quais, touchez celui voulu ». */
+    val severalQuays: Boolean = false,
+) {
+    val showZoomHint: Boolean get() = zoom < MapDefaults.MIN_STOP_ZOOM
+    val selectedStopRef: String? get() = sheet?.stop?.stopPointRef
+
+    /** Favori correspondant au couple [key] à l'arrêt de la fiche, `null` s'il n'existe pas. */
+    fun favoriteOf(key: CoupleKey): Favorite? {
+        val stop = sheet?.stop ?: return null
+        return favorites.firstOrNull { it.stopPointRef == stop.stopPointRef && it.lineRef == key.lineRef && it.directionRef == key.directionRef }
+    }
+}
+
+/** Dernier arrêt dont la fiche a été ouverte : centre de la carte à la prochaine ouverture (aucune localisation en C1). */
+interface LastStopStore {
+    suspend fun get(): String?
+
+    suspend fun set(stopPointRef: String)
+}

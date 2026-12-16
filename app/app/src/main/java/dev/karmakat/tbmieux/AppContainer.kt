@@ -19,6 +19,9 @@ import dev.karmakat.tbmieux.domain.ConvertFavoritesToTrips
 import dev.karmakat.tbmieux.data.repository.DataStoreFavoriteConversionState
 import dev.karmakat.tbmieux.data.repository.ReferentielRepository
 import dev.karmakat.tbmieux.data.repository.GtfsRepository
+import dev.karmakat.tbmieux.data.repository.DataStoreLastStopStore
+import dev.karmakat.tbmieux.domain.LastStopStore
+import dev.karmakat.tbmieux.ui.map.MapSurface
 import dev.karmakat.tbmieux.data.gtfs.GtfsFiles
 import dev.karmakat.tbmieux.work.GtfsRefresher
 import dev.karmakat.tbmieux.work.GtfsWorkerDependencies
@@ -150,6 +153,26 @@ class AppContainer(
             }
             throw e
         }
+    }
+
+    /** Dernier arrêt dont la fiche a été ouverte : centre de la carte (aucune localisation en C1). */
+    val lastStopStore: LastStopStore by lazy { DataStoreLastStopStore(dataStore) }
+
+    /**
+     * Vue de carte remplaçable (tests de câblage seulement) : `null` en production, qui affiche MapLibre. MapLibre natif ne tourne
+     * pas sous Robolectric.
+     */
+    @Volatile
+    var mapSurfaceOverride: MapSurface? = null
+
+    /** Passages de la fiche d'arrêt remplaçables (tests seulement) ; `null` en production : `stop-monitoring`. */
+    @Volatile
+    var mapDepartureSourceOverride: DepartureSource? = null
+
+    /** Source des passages de la fiche d'arrêt : une requête `stop-monitoring` par arrêt ouvert, sans cache (règles de S3 à l'affichage). */
+    val mapDepartureSource: DepartureSource by lazy {
+        val real = departureRepository.asRefreshSource()
+        DepartureSource { stop, line -> (mapDepartureSourceOverride ?: real).fetch(stop, line) }
     }
 
     val departureRepository: DepartureRepository by lazy { DepartureRepository(tbmApi) }

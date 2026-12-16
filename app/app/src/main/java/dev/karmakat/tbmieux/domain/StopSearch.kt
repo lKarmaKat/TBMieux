@@ -64,4 +64,10 @@ interface StopCatalog {
 
     /** Directions connues d'une ligne (lines-discovery) ; liste vide si aucune. */
     suspend fun knownDirections(lineRef: String): List<LineDirection>
+
+    /** Tous les arrêts physiques desservis (au moins une ligne), avec coordonnées : source de la carte (C1). */
+    suspend fun mapStops(): List<MapStop> = emptyList()
+
+    /** Arrêt physique desservi par son identifiant (retour de la carte vers l'ajout d'un favori) ; `null` s'il n'existe pas ou sans ligne. */
+    suspend fun stopPoint(stopPointRef: String): StopPointChoice? = null
 }

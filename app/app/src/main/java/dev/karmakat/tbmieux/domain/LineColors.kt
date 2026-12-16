@@ -100,6 +100,17 @@ fun lineBadgeColors(category: LineCategory): LineBadgeColors {
     )
 }
 
+/**
+ * Couleurs de pastille d'une ligne à partir de la couleur officielle du GTFS (`routes.txt`, RRGGBB), avec le même traitement de
+ * contraste que la table approximative : texte blanc ou quasi noir, fond ajusté jusqu'à 4,5 ; variante sombre éclaircie de 30 %.
+ * Sans couleur officielle exploitable : repli sur [lineBadgeColors] (catégorie de la ligne).
+ */
+fun lineBadgeColors(official: RouteColors?, code: String, name: String? = null): LineBadgeColors {
+    val base = official?.backgroundHex?.toIntOrNull(16)
+    if (base == null) return lineBadgeColors(code, name)
+    return LineBadgeColors(light = readable(base), dark = readable(mix(base, 0xFFFFFF, 0.30)))
+}
+
 /** Choisit le meilleur texte et ajuste le fond jusqu'à atteindre [MIN_CONTRAST]. */
 private fun readable(background: Int): LineColorPair {
     var bg = background

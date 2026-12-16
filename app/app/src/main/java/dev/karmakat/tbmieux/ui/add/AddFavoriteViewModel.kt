@@ -220,6 +220,28 @@ class AddFavoriteViewModel(
         }
     }
 
+    /**
+     * Retour de « Choisir sur la carte » (C1) : l'arrêt physique choisi mène directement au choix de la ligne, comme après une
+     * recherche. Un arrêt inconnu ou sans ligne n'est pas proposé (message d'erreur de recherche, on reste sur la première étape).
+     */
+    fun onStopPicked(stopPointRef: String) {
+        viewModelScope.launch {
+            val choice = try {
+                catalog.stopPoint(stopPointRef)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                null
+            }
+            directionsJob?.cancel()
+            if (choice == null) {
+                _state.update { it.copy(stack = listOf(AddStep.Search), search = SearchState.Error) }
+            } else {
+                _state.update { it.copy(stack = listOf(AddStep.Search, AddStep.Lines(choice)), mode = AddMode.ByStop) }
+            }
+        }
+    }
+
     fun selectStopPoint(choice: StopPointChoice) {
         val step = _state.value.step as? AddStep.StopPoints ?: return
         if (choice in step.choices) push(AddStep.Lines(choice))

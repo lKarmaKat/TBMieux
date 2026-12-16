@@ -14,15 +14,17 @@ import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import dev.karmakat.tbmieux.domain.RouteColors
 import dev.karmakat.tbmieux.domain.lineBadgeColors
 
 /**
  * Pastille avec le code de la ligne. Purement décorative pour TalkBack : le texte accessible
- * (« Ligne 1, ... ») est porté par la ligne de liste qui la contient. Couleurs : [lineBadgeColors] (contraste >= 4,5).
+ * (« Ligne 1, ... ») est porté par la ligne de liste qui la contient. Couleurs : [lineBadgeColors] (contraste >= 4,5) ; [official] : couleur
+ * de `routes.txt` quand le GTFS est stocké (carte, C1).
  */
 @Composable
-fun LineBadge(code: String, modifier: Modifier = Modifier, name: String? = null) {
-    val colors = remember(code, name) { lineBadgeColors(code, name) }.forTheme(isSystemInDarkTheme())
+fun LineBadge(code: String, modifier: Modifier = Modifier, name: String? = null, official: RouteColors? = null) {
+    val colors = remember(code, name, official) { lineBadgeColors(official, code, name) }.forTheme(isSystemInDarkTheme())
     Surface(
         modifier = modifier.defaultMinSize(minWidth = 44.dp, minHeight = 32.dp).clearAndSetSemantics { },
         shape = MaterialTheme.shapes.small,

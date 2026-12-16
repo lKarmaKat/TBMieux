@@ -4,6 +4,7 @@ import dev.karmakat.tbmieux.data.db.ReferentielDao
 import dev.karmakat.tbmieux.domain.LineDirection
 import dev.karmakat.tbmieux.domain.LineStop
 import dev.karmakat.tbmieux.domain.LineSummary
+import dev.karmakat.tbmieux.domain.MapStop
 import dev.karmakat.tbmieux.domain.StopArea
 import dev.karmakat.tbmieux.domain.StopCatalog
 import dev.karmakat.tbmieux.domain.StopGroup
@@ -59,6 +60,27 @@ class StopCatalogRepository(
 
     override suspend fun knownDirections(lineRef: String): List<LineDirection> = withContext(ioDispatcher) {
         dao.directionsOfLine(lineRef).map { LineDirection(it.lineRef, it.directionRef, it.label) }
+    }
+
+    override suspend fun mapStops(): List<MapStop> = withContext(ioDispatcher) {
+        val codes = dao.allLines().associate { it.lineRef to it.code }
+        dao.servedStopPoints().map { sp ->
+            MapStop(
+                stopPointRef = sp.stopPoint.stopPointRef,
+                areaRef = sp.stopPoint.areaRef,
+                name = sp.stopPoint.name,
+                latitude = sp.stopPoint.latitude,
+                longitude = sp.stopPoint.longitude,
+                lines = sp.lineLinks.map { it.lineRef }.distinct().map { LineSummary(it, codes[it] ?: it) }.sortedNaturally(),
+            )
+        }
+    }
+
+    override suspend fun stopPoint(stopPointRef: String): StopPointChoice? = withContext(ioDispatcher) {
+        val sp = dao.getStopPoint(stopPointRef) ?: return@withContext null
+        val codes = dao.allLines().associate { it.lineRef to it.code }
+        val lines = sp.lineLinks.map { it.lineRef }.distinct().map { LineSummary(it, codes[it] ?: it) }.sortedNaturally()
+        if (lines.isEmpty()) null else StopPointChoice(sp.stopPoint.stopPointRef, sp.stopPoint.name, lines)
     }
 
     private companion object {

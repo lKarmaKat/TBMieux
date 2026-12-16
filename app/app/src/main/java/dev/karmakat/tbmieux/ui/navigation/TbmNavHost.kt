@@ -4,6 +4,8 @@ import android.content.Intent
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
@@ -27,6 +29,9 @@ import dev.karmakat.tbmieux.ui.detail.FavoriteDetailViewModel
 import dev.karmakat.tbmieux.ui.favorites.FavoritesRoute
 import dev.karmakat.tbmieux.ui.favorites.BatteryBannerViewModel
 import dev.karmakat.tbmieux.ui.favorites.FavoritesViewModel
+import dev.karmakat.tbmieux.ui.map.MapLibreSurface
+import dev.karmakat.tbmieux.ui.map.MapRoute
+import dev.karmakat.tbmieux.ui.map.MapViewModel
 import dev.karmakat.tbmieux.ui.settings.SettingsRoute
 import dev.karmakat.tbmieux.ui.settings.SettingsViewModel
 import dev.karmakat.tbmieux.ui.trips.TripDetailRoute
@@ -37,12 +42,17 @@ import dev.karmakat.tbmieux.ui.trips.TripsRoute
 import dev.karmakat.tbmieux.ui.trips.TripsViewModel
 import dev.karmakat.tbmieux.widget.WidgetIntents
 
+/** Clé du résultat de la carte en mode choix : identifiant de l'arrêt physique renvoyé à l'écran d'ajout d'un favori. */
+const val PICKED_STOP_KEY = "picked_stop_ref"
+
 object Routes {
     const val FAVORITES = "favorites"
     const val ADD_FAVORITE = "add-favorite"
     const val ALERTS = "alerts"
     const val SETTINGS = "settings"
     const val TRIPS = "trips"
+    const val MAP = "map"
+    const val MAP_PICK = "map-pick"
     const val TRIP_NEW = "trip-new"
     const val TRIP_ID_ARG = "tripId"
     const val TRIP_EDIT = "trip/{$TRIP_ID_ARG}"
@@ -170,6 +180,7 @@ fun TbmNavHost(
                 onOpenAlerts = { navController.navigate(Routes.ALERTS) { launchSingleTop = true } },
                 onOpenSettings = { navController.navigate(Routes.SETTINGS) { launchSingleTop = true } },
                 onOpenTrips = { navController.navigate(Routes.TRIPS) { launchSingleTop = true } },
+                onOpenMap = { navController.navigate(Routes.MAP) { launchSingleTop = true } },
             )
         }
         composable(
@@ -269,7 +280,22 @@ fun TbmNavHost(
             val tripId = checkNotNull(entry.arguments?.getLong(Routes.TRIP_ID_ARG))
             TripEditDestination(container, tripId = tripId, onClose = { navController.popBackStack() })
         }
-        composable(Routes.ADD_FAVORITE) {
+        composable(Routes.MAP) {
+            MapDestination(container, pickMode = false, onBack = { navController.popBackStack() }, onPicked = {})
+        }
+        composable(Routes.MAP_PICK) {
+            MapDestination(
+                container,
+                pickMode = true,
+                onBack = { navController.popBackStack() },
+                onPicked = { ref ->
+                    // L'arrêt choisi revient à l'écran d'ajout (même entrée de pile) puis la carte se ferme.
+                    navController.previousBackStackEntry?.savedStateHandle?.set(PICKED_STOP_KEY, ref)
+                    navController.popBackStack()
+                },
+            )
+        }
+        composable(Routes.ADD_FAVORITE) { entry ->
             val viewModel: AddFavoriteViewModel = viewModel(
                 factory = viewModelFactory {
                     initializer {
@@ -283,8 +309,16 @@ fun TbmNavHost(
                     }
                 },
             )
+            val picked by entry.savedStateHandle.getStateFlow<String?>(PICKED_STOP_KEY, null).collectAsStateWithLifecycle()
+            LaunchedEffect(picked) {
+                picked?.let {
+                    viewModel.onStopPicked(it)
+                    entry.savedStateHandle[PICKED_STOP_KEY] = null
+                }
+            }
             AddFavoriteRoute(
                 viewModel = viewModel,
+                onChooseOnMap = { navController.navigate(Routes.MAP_PICK) { launchSingleTop = true } },
                 onClose = {
                     if (addOpenedByCaller) {
                         addOpenedByCaller = false
@@ -296,6 +330,29 @@ fun TbmNavHost(
             )
         }
     }
+}
+
+@Composable
+private fun MapDestination(container: AppContainer, pickMode: Boolean, onBack: () -> Unit, onPicked: (String) -> Unit) {
+    val viewModel: MapViewModel = viewModel(
+        key = if (pickMode) "map-pick" else "map",
+        factory = viewModelFactory {
+            initializer {
+                MapViewModel(
+                    pickMode = pickMode,
+                    catalog = container.stopCatalog,
+                    directions = container.directionResolver,
+                    gtfs = container.gtfsRepository,
+                    departures = container.mapDepartureSource,
+                    favorites = container.favoriteRepository,
+                    lastStop = container.lastStopStore,
+                    clock = container.clock,
+                )
+            }
+        },
+    )
+    val surface = container.mapSurfaceOverride ?: remember { MapLibreSurface() }
+    MapRoute(viewModel = viewModel, surface = surface, onBack = onBack, onPicked = onPicked)
 }
 
 @Composable

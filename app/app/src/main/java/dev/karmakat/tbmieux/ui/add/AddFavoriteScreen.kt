@@ -20,6 +20,9 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Place
+import androidx.compose.foundation.layout.defaultMinSize
+import androidx.compose.ui.platform.testTag
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material3.Button
@@ -72,7 +75,7 @@ import dev.karmakat.tbmieux.domain.StopPointChoice
 import dev.karmakat.tbmieux.ui.common.LineBadge
 
 @Composable
-fun AddFavoriteRoute(viewModel: AddFavoriteViewModel, onClose: () -> Unit) {
+fun AddFavoriteRoute(viewModel: AddFavoriteViewModel, onClose: () -> Unit, onChooseOnMap: () -> Unit = {}) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     val snackbarHostState = remember { SnackbarHostState() }
     val alreadyPresent = stringResource(R.string.add_already_present)
@@ -109,6 +112,7 @@ fun AddFavoriteRoute(viewModel: AddFavoriteViewModel, onClose: () -> Unit) {
         onSelectLineDirection = viewModel::selectLineDirection,
         onLineStopFilter = viewModel::onLineStopFilterChange,
         onSelectLineStop = viewModel::selectLineStop,
+        onChooseOnMap = onChooseOnMap,
     )
 }
 
@@ -133,6 +137,7 @@ fun AddFavoriteScreen(
     onSelectLineDirection: (DirectionOption) -> Unit = {},
     onLineStopFilter: (String) -> Unit = {},
     onSelectLineStop: (LineStop) -> Unit = {},
+    onChooseOnMap: () -> Unit = {},
 ) {
     val title = when (state.step) {
         AddStep.Search -> R.string.add_title
@@ -162,6 +167,7 @@ fun AddFavoriteScreen(
             } else {
                 Column(modifier = modifier) {
                     ModeToggle(state.mode, onSetMode)
+                    ChooseOnMapButton(onChooseOnMap)
                     when (state.mode) {
                         AddMode.ByStop -> SearchStep(state, onQueryChange, onSelectGroup, Modifier.weight(1f))
                         AddMode.ByLine -> LineListStep(state.lines, onRetryLines, onSelectListLine, Modifier.weight(1f))
@@ -193,6 +199,20 @@ private fun ModeToggle(mode: AddMode, onSetMode: (AddMode) -> Unit) {
                 shape = SegmentedButtonDefaults.itemShape(index, entries.size),
             ) { Text(stringResource(label)) }
         }
+    }
+}
+
+/** « Choisir sur la carte » (C1) : ouvre la carte en mode choix ; l'arrêt choisi revient à l'étape des lignes. */
+@Composable
+private fun ChooseOnMapButton(onClick: () -> Unit) {
+    val description = stringResource(R.string.add_choose_on_map_description)
+    OutlinedButton(
+        onClick = onClick,
+        modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp).defaultMinSize(minHeight = 48.dp).testTag("add_choose_on_map")
+            .semantics { contentDescription = description },
+    ) {
+        Icon(Icons.Default.Place, contentDescription = null, modifier = Modifier.padding(end = 8.dp))
+        Text(stringResource(R.string.add_choose_on_map))
     }
 }
 

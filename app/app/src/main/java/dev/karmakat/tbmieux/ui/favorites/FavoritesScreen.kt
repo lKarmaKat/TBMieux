@@ -25,6 +25,7 @@ import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Menu
 import androidx.compose.material.icons.filled.Notifications
+import androidx.compose.material.icons.filled.Place
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.Warning
 import androidx.compose.material3.Badge
@@ -110,6 +111,7 @@ fun FavoritesRoute(
     batteryBanner: BatteryBannerViewModel? = null,
     onOpenSettings: () -> Unit = {},
     onOpenTrips: () -> Unit = {},
+    onOpenMap: () -> Unit = {},
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     val snackbarHostState = remember { SnackbarHostState() }
@@ -156,6 +158,7 @@ fun FavoritesRoute(
         onOpenAlerts = onOpenAlerts,
         onOpenSettings = onOpenSettings,
         onOpenTrips = onOpenTrips,
+        onOpenMap = onOpenMap,
         onRefresh = viewModel::refresh,
         onRemove = viewModel::remove,
         onReorder = viewModel::reorder,
@@ -189,6 +192,7 @@ fun FavoritesScreen(
     onOpenSettings: () -> Unit = {},
     /** Ouvre la liste des trajets (S9a). */
     onOpenTrips: () -> Unit = {},
+    onOpenMap: () -> Unit = {},
 ) {
     val screenState = state.toScreenState()
     Scaffold(
@@ -198,6 +202,9 @@ fun FavoritesScreen(
                     title = { Text(stringResource(R.string.favorites_title)) },
                     actions = {
                         AlertsAction(state.perturbationCount, alertFormatter, onOpenAlerts)
+                        IconButton(onClick = onOpenMap, Modifier.testTag("map_entry")) {
+                            Icon(Icons.Default.Place, contentDescription = stringResource(R.string.map_open_description))
+                        }
                         IconButton(onClick = onOpenSettings) {
                             Icon(Icons.Default.Settings, contentDescription = stringResource(R.string.settings_open))
                         }
