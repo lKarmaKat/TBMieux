@@ -108,6 +108,15 @@ class FakeStopCatalog(
         return lineSummaries
     }
 
+    /** Lignes desservant la zone de chaque arrêt (grille de lignes) ; `servingError` simule une lecture en échec. */
+    var servingLines: Map<String, Set<String>> = emptyMap()
+    var servingError: Exception? = null
+
+    override suspend fun linesServingStop(stopPointRef: String): Set<String> {
+        servingError?.let { throw it }
+        return servingLines[stopPointRef].orEmpty()
+    }
+
     override suspend fun stopsOfLine(lineRef: String): List<dev.karmakat.tbmieux.domain.LineStop> {
         lineStopsError?.let { throw it }
         return lineStops[lineRef].orEmpty()

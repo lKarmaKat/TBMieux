@@ -122,6 +122,40 @@ class StopCatalogRepositoryTest {
     }
 
     @Test
+    fun `lignes avec arret - le nom du referentiel accompagne le code`() = runBlocking {
+        db.referentielDao().replaceAll(
+            lines = listOf(LineEntity("L1", "1", "Lianes 1")),
+            directions = emptyList(),
+            areas = listOf(StopAreaEntity("A", "Zone", "zone")),
+            stopPoints = listOf(StopPointEntity("S1", "A", "Zone", 0.0, 0.0)),
+            stopPointLines = listOf(StopPointLineEntity("S1", "L1")),
+        )
+        assertEquals(listOf(dev.karmakat.tbmieux.domain.LineSummary("L1", "1", "Lianes 1")), catalog.linesWithStops())
+    }
+
+    @Test
+    fun `lignes qui desservent un arret - toute sa zone (autres quais), sinon l'arret seul, inconnu = vide`() = runBlocking {
+        db.referentielDao().replaceAll(
+            lines = listOf(LineEntity("L1", "1", "Lianes 1"), LineEntity("L2", "2", "Bus 2"), LineEntity("LA", "A", "Tram A"), LineEntity("L9", "9", "Bus 9")),
+            directions = emptyList(),
+            areas = listOf(StopAreaEntity("Z", "Zone", "zone"), StopAreaEntity("Y", "Autre", "autre")),
+            stopPoints = listOf(
+                StopPointEntity("S1", "Z", "Zone", 0.0, 0.0),
+                StopPointEntity("S2", "Z", "Zone", 0.0, 0.0), // autre quai de la même zone
+                StopPointEntity("S3", "Y", "Autre", 0.0, 0.0),
+                StopPointEntity("S4", null, "Sans zone", 0.0, 0.0),
+            ),
+            stopPointLines = listOf(
+                StopPointLineEntity("S1", "L1"), StopPointLineEntity("S2", "LA"), StopPointLineEntity("S3", "L2"), StopPointLineEntity("S4", "L9"),
+            ),
+        )
+        assertEquals(setOf("L1", "LA"), catalog.linesServingStop("S1"))
+        assertEquals(setOf("L2"), catalog.linesServingStop("S3"))
+        assertEquals(setOf("L9"), catalog.linesServingStop("S4"))
+        assertEquals(emptySet<String>(), catalog.linesServingStop("absent"))
+    }
+
+    @Test
     fun `arrets d'une ligne - alphabetique sans accents, doublons de nom conserves, autres lignes exclues`() = runBlocking {
         db.referentielDao().replaceAll(
             lines = listOf(LineEntity("L1", "1", "Lianes 1"), LineEntity("L2", "2", "Bus 2")),

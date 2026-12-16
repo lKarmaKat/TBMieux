@@ -68,6 +68,12 @@ interface StopCatalog {
     /** Tous les arrêts physiques desservis (au moins une ligne), avec coordonnées : source de la carte (C1). */
     suspend fun mapStops(): List<MapStop> = emptyList()
 
+    /**
+     * Identifiants des lignes qui desservent la zone d'arrêt de [stopPointRef] (tous ses quais : on change souvent de quai) ; sans
+     * zone, les lignes de l'arrêt lui-même. Vide si l'arrêt est inconnu.
+     */
+    suspend fun linesServingStop(stopPointRef: String): Set<String> = emptySet()
+
     /** Arrêt physique desservi par son identifiant (retour de la carte vers l'ajout d'un favori) ; `null` s'il n'existe pas ou sans ligne. */
     suspend fun stopPoint(stopPointRef: String): StopPointChoice? = null
 }

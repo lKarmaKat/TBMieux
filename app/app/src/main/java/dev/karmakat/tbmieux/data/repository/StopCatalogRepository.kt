@@ -48,7 +48,13 @@ class StopCatalogRepository(
     }
 
     override suspend fun linesWithStops(): List<LineSummary> = withContext(ioDispatcher) {
-        dao.linesWithStops().map { LineSummary(it.lineRef, it.code) }.sortedNaturally()
+        dao.linesWithStops().map { LineSummary(it.lineRef, it.code, it.name) }.sortedNaturally()
+    }
+
+    override suspend fun linesServingStop(stopPointRef: String): Set<String> = withContext(ioDispatcher) {
+        val sp = dao.getStopPoint(stopPointRef) ?: return@withContext emptySet()
+        val areaRef = sp.stopPoint.areaRef
+        if (areaRef != null) dao.linesOfArea(areaRef).map { it.lineRef }.toSet() else sp.lineLinks.map { it.lineRef }.toSet()
     }
 
     override suspend fun stopsOfLine(lineRef: String): List<LineStop> = withContext(ioDispatcher) {

@@ -43,7 +43,7 @@ object LineCodeComparator : Comparator<String> {
 }
 
 /** Ligne telle que présentée dans les listes de choix. */
-data class LineSummary(val lineRef: String, val code: String)
+data class LineSummary(val lineRef: String, val code: String, val name: String? = null)
 
 /** Trie par code (tri naturel), puis par identifiant pour un ordre stable. */
 fun List<LineSummary>.sortedNaturally(): List<LineSummary> =
