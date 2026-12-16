@@ -108,6 +108,7 @@ class TripEditViewModel(
 
     private var position = 0
     private var formJob: Job? = null
+    private var boardNameJob: Job? = null
     /** Écriture en cours (enregistrement ou suppression) : garde de ré-entrée commune. */
     private var operationJob: Job? = null
     private var cachedLines: List<LineSummary>? = null
@@ -189,15 +190,41 @@ class TripEditViewModel(
         val steps = state.itineraries.getOrNull(itineraryIndex) ?: return
         formJob?.cancel()
         val previous = steps.lastOrNull()
-        // Formulaire ouvert par la carte : montée = l'arrêt de la fiche (son nom est complété à la lecture des arrêts de la ligne).
-        val board = pendingPrefill?.takeIf { steps.isEmpty() }?.let { LineStop(it.boardStopRef, "") }
-            ?: previous?.let { LineStop(it.alightStopRef, it.alightStopName) }
+        // Formulaire ouvert par la carte : montée = l'arrêt de la fiche. Jamais de montée sans nom : elle n'est posée qu'une fois son
+        // nom connu (catalogue d'abord, puis arrêts de la ligne).
+        val prefillBoard = pendingPrefill?.takeIf { steps.isEmpty() }?.boardStopRef
+        val board = if (prefillBoard != null) null else previous?.let { LineStop(it.alightStopRef, it.alightStopName) }
         _state.update { it.copy(form = StepForm(itineraryIndex, lines = cachedLines, board = board)) }
+        boardNameJob?.cancel()
+        if (prefillBoard != null) resolveBoardName(prefillBoard)
         if (cachedLines == null) loadLines()
     }
 
+    /** Nom de l'arrêt de montée du préremplissage, lu dans le catalogue (sans réseau) ; posé seulement s'il est cohérent avec la ligne. */
+    private fun resolveBoardName(stopPointRef: String) {
+        boardNameJob = viewModelScope.launch {
+            val stop = try {
+                catalog.stopPoint(stopPointRef)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                null
+            } ?: return@launch
+            if (stop.name.isBlank()) return@launch
+            _state.update { state ->
+                val form = state.form
+                // Arrêts de la ligne déjà lus : l'arrêt doit en faire partie (sinon c'est `reconcileBoard` qui a tranché).
+                val coherent = form != null && form.board == null && (form.stops == null || form.stops.any { it.stopPointRef == stopPointRef })
+                if (coherent) state.copy(form = form?.copy(board = LineStop(stopPointRef, stop.name))) else state
+            }
+        }
+    }
+
+    /** Annuler abandonne aussi le préremplissage : rouvrir le formulaire donne un formulaire vide, jamais une montée à moitié remplie. */
     fun cancelStepForm() {
         formJob?.cancel()
+        boardNameJob?.cancel()
+        pendingPrefill = null
         _state.update { it.copy(form = null) }
     }
 
@@ -258,19 +285,32 @@ class TripEditViewModel(
                 val direction = options.firstOrNull { it.directionRef == preferredDirection } ?: options.singleOrNull()
                 state.copy(form = state.form?.takeIf { it.line == line }?.copy(directions = options, direction = direction))
             }
-            val stops = try {
-                catalog.stopsOfLine(line.lineRef)
-            } catch (e: CancellationException) {
-                throw e
-            } catch (e: Exception) {
-                _state.update { state -> state.copy(form = state.form?.takeIf { it.line == line }?.copy(stopsFailed = true)) }
-                return@launch
-            }
-            _state.update { state ->
-                state.copy(form = state.form?.takeIf { it.line == line }?.let { it.copy(stops = stops, board = reconcileBoard(it.board, stops)) })
-            }
-            pendingPrefill = null
+            loadStopsOf(line)
         }
+    }
+
+    /** Arrêts de [line] (référentiel local) ; ne touche ni au sens ni à la descente déjà choisis. */
+    private suspend fun loadStopsOf(line: LineSummary) {
+        val stops = try {
+            catalog.stopsOfLine(line.lineRef)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            _state.update { state -> state.copy(form = state.form?.takeIf { it.line == line }?.copy(stopsFailed = true)) }
+            return
+        }
+        _state.update { state ->
+            state.copy(
+                form = state.form?.takeIf { it.line == line }?.let { form ->
+                    // Montée du préremplissage : l'arrêt de la fiche, retrouvé par référence parmi les arrêts de la ligne.
+                    val prefillBoard = pendingPrefill?.takeIf { it.lineRef == line.lineRef }?.boardStopRef
+                    val board = form.board?.let { reconcileBoard(it, stops) }
+                        ?: prefillBoard?.let { ref -> stops.firstOrNull { it.stopPointRef == ref } }
+                    form.copy(stops = stops, stopsFailed = false, board = board)
+                },
+            )
+        }
+        pendingPrefill = null
     }
 
     /**
@@ -284,8 +324,14 @@ class TripEditViewModel(
         return stops.filter { normalizeForSearch(it.name) == name }.singleOrNull()
     }
 
+    /** « Réessayer » les arrêts de la ligne : seuls les arrêts sont relus, le sens et la descente choisis entre-temps sont conservés. */
     fun retryStops() {
-        _state.value.form?.line?.let(::selectLine)
+        val form = _state.value.form ?: return
+        val line = form.line ?: return
+        if (!form.stopsFailed) return
+        formJob?.cancel()
+        _state.update { state -> state.copy(form = state.form?.copy(stopsFailed = false, stops = null)) }
+        formJob = viewModelScope.launch { loadStopsOf(line) }
     }
 
     fun selectDirection(option: DirectionOption) = updateForm { form ->

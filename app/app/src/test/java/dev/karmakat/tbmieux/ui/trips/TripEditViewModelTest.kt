@@ -469,6 +469,74 @@ class TripEditViewModelTest {
         assertEquals(quinconces, vm.state.value.form?.board)
     }
 
+    private fun known(ref: String, name: String) = dev.karmakat.tbmieux.domain.MapStop(ref, null, name, 44.84, -0.64, listOf(l1))
+
+    @Test
+    fun `entree preremplie - arrets de la ligne illisibles - la montee porte le nom du catalogue, jamais un nom vide`() = runTest {
+        catalog.mapStopList = listOf(known("S2", "Quinconces"))
+        catalog.lineStopsError = IOException("base")
+        val vm = prefilled()
+        testScheduler.advanceUntilIdle()
+        val form = checkNotNull(vm.state.value.form)
+        assertTrue(form.stopsFailed)
+        assertEquals(LineStop("S2", "Quinconces"), form.board)
+        // Réessayer : les arrêts reviennent, la montée est celle de la ligne (même arrêt).
+        catalog.lineStopsError = null
+        vm.retryStops()
+        testScheduler.advanceUntilIdle()
+        assertEquals(quinconces, vm.state.value.form?.board)
+        assertFalse(vm.state.value.form?.stopsFailed == true)
+    }
+
+    @Test
+    fun `entree preremplie - arrets illisibles et nom inconnu - pas de montee plutot qu'une montee sans nom`() = runTest {
+        catalog.lineStopsError = IOException("base")
+        val vm = prefilled()
+        testScheduler.advanceUntilIdle()
+        assertNull(vm.state.value.form?.board)
+        catalog.lineStopsError = null
+        vm.retryStops()
+        testScheduler.advanceUntilIdle()
+        assertEquals("la montée de la fiche est retrouvée parmi les arrêts de la ligne", quinconces, vm.state.value.form?.board)
+    }
+
+    @Test
+    fun `entree preremplie - annuler puis rouvrir donne un formulaire vide, sans montee sans nom`() = runTest {
+        catalog.lineStopsError = IOException("base")
+        val vm = prefilled()
+        testScheduler.advanceUntilIdle()
+        vm.cancelStepForm()
+        vm.openStepForm(0)
+        testScheduler.advanceUntilIdle()
+        val form = checkNotNull(vm.state.value.form)
+        assertNull(form.board)
+        assertNull(form.line)
+        assertTrue(form.board?.name.isNullOrBlank())
+        // Même quand les arrêts se chargent : le préremplissage abandonné n'est pas rejoué.
+        catalog.lineStopsError = null
+        vm.selectLine(l1)
+        testScheduler.advanceUntilIdle()
+        assertNull(vm.state.value.form?.board)
+        assertNull(vm.state.value.form?.direction)
+    }
+
+    @Test
+    fun `entree preremplie - Reessayer les arrets conserve le sens choisi entre-temps`() = runTest {
+        catalog.lineStopsError = IOException("base")
+        val vm = prefilled(direction = "1")
+        testScheduler.advanceUntilIdle()
+        assertEquals("1", vm.state.value.form?.direction?.directionRef)
+        // L'utilisateur choisit l'autre sens pendant que les arrêts sont en échec.
+        vm.selectDirection(vm.state.value.form!!.directions.first { it.directionRef == "0" })
+        catalog.lineStopsError = null
+        vm.retryStops()
+        testScheduler.advanceUntilIdle()
+        val form = checkNotNull(vm.state.value.form)
+        assertEquals("0", form.direction?.directionRef)
+        assertEquals(quinconces, form.board)
+        assertTrue(form.stops?.isNotEmpty() == true)
+    }
+
     @Test
     fun `le prefill est ignore pour la modification d'un trajet existant et sans prefill rien ne change`() = runTest {
         repo.save(existing().copy(id = 0))
