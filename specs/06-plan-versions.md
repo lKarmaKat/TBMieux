@@ -197,3 +197,8 @@ Chaque escalade est **signalée explicitement** dans la PR (raison, tâche conce
 - Écarts : ordre montée/descente non revérifié à l'enregistrement ; « Voir sur la carte » d'une alerte reporté ; rendu natif non testé automatiquement.
 - Reste : C5 ; vérification sur appareil.
 
+
+## Revue de C4 (16/12/2026) — points restants
+
+- Corrigés après relecture : montée au terminus (message « Aucun arrêt après celui-ci »), repli sur tout le réseau supprimé, « Réessayer » relit les tracés échoués. Suite finale : 1 326 tests, 0 échec (TripsFlowUiTest intermittent, passe seul), lint 0 erreur.
+- Restants : projection d'un arrêt sans seuil de distance sur le tracé (saut possible pour une variante hors tracé) ; « prochains bus » des étapes suivantes issus des chaînes calculées ; « Voir sur la carte » depuis une alerte de perturbation à faire avec C5 ; ordre montée/descente non revérifié à l'enregistrement ; rendu natif de la carte à vérifier sur appareil.
