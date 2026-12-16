@@ -132,40 +132,66 @@ class GtfsParserTest {
     @Test
     fun `fichier manquant, vide ou colonne obligatoire absente - GtfsFormatException`() {
         assertThrows(GtfsFormatException::class.java) { parser.parse(GtfsSample.files(mapOf("trips.txt" to null))) }
+        assertThrows(GtfsFormatException::class.java) { parser.parse(GtfsSample.files(mapOf("stop_times.txt" to null))) }
         assertThrows(GtfsFormatException::class.java) { parser.parse(GtfsSample.files(mapOf("stops.txt" to ""))) }
         assertThrows(GtfsFormatException::class.java) { parser.parse(GtfsSample.files(mapOf("stops.txt" to "stop_id,stop_name\nA,B\n"))) }
     }
 
     @Test
-    fun `validate refuse un GTFS sans ligne, sans arret ou sans trace`() {
+    fun `validate refuse un GTFS sans ligne, sans arret, sans trace ou sans horaires`() {
         GtfsParser.validate(data)
         assertThrows(GtfsFormatException::class.java) { GtfsParser.validate(data.copy(routes = emptyList())) }
         assertThrows(GtfsFormatException::class.java) { GtfsParser.validate(data.copy(stops = emptyList())) }
         assertThrows(GtfsFormatException::class.java) { GtfsParser.validate(data.copy(shapes = emptyList())) }
+        assertThrows(GtfsFormatException::class.java) { GtfsParser.validate(data.copy(timetable = dev.karmakat.tbmieux.domain.GtfsTimetable.EMPTY)) }
     }
 
     @Test
-    fun `parseZip lit les quatre fichiers sans decompresser stop_times qui suit`() {
-        val big = ByteArray(8 * 1024 * 1024) { 'x'.code.toByte() }
-        val zip = GtfsSample.zip(extra = listOf("stop_times.txt" to big), stored = setOf("stop_times.txt"))
-        val counting = CountingStream(ByteArrayInputStream(zip))
-        val result = parser.parseZip(counting)
+    fun `parseZip lit stop_times qui suit trips et ignore les autres fichiers de l'archive`() {
+        val zip = GtfsSample.zip(extra = listOf("fare_media.txt" to "a,b\n1,2\n".toByteArray()))
+        val result = parser.parseZip(ByteArrayInputStream(zip))
         assertEquals(3, result.routes.size)
-        assertTrue("stop_times.txt ne doit pas être lu (lu : ${counting.count} octets sur ${zip.size})", counting.count < 1024 * 1024)
+        assertEquals(data.timetable.trips.size, result.timetable.trips.size)
+        assertTrue(result.timetable.trips.isNotEmpty())
+    }
+
+    @Test
+    fun `parseZipFile lit l'archive en acces direct quel que soit l'ordre des fichiers`() {
+        val file = java.io.File.createTempFile("gtfs", ".zip")
+        try {
+            // stop_times.txt AVANT trips.txt : refusé en lecture séquentielle, accepté en accès direct.
+            val out = java.io.ByteArrayOutputStream()
+            java.util.zip.ZipOutputStream(out).use { z ->
+                for (name in listOf("stop_times.txt", "calendar.txt", "calendar_dates.txt", "trips.txt", "shapes.txt", "routes.txt", "stops.txt")) {
+                    z.putNextEntry(java.util.zip.ZipEntry(name))
+                    z.write(GtfsSample.text(name).toByteArray())
+                    z.closeEntry()
+                }
+            }
+            file.writeBytes(out.toByteArray())
+            assertThrows(GtfsFormatException::class.java) { parser.parseZip(ByteArrayInputStream(out.toByteArray())) }
+            assertEquals(data.timetable.trips.size, parser.parseZipFile(file).timetable.trips.size)
+            file.writeBytes("<html>erreur</html>".toByteArray())
+            assertThrows(GtfsFormatException::class.java) { parser.parseZipFile(file) }
+        } finally {
+            file.delete()
+        }
     }
 
     @Test
     fun `parseZip accepte un autre ordre et un dossier dans l'archive`() {
         val zip = java.io.ByteArrayOutputStream().also { out ->
             java.util.zip.ZipOutputStream(out).use { z ->
-                for (name in listOf("trips.txt", "shapes.txt", "routes.txt", "stops.txt")) {
+                for (name in listOf("calendar.txt", "trips.txt", "stop_times.txt", "shapes.txt", "routes.txt", "stops.txt")) {
                     z.putNextEntry(java.util.zip.ZipEntry("gtfs/$name"))
                     z.write(GtfsSample.text(name).toByteArray())
                     z.closeEntry()
                 }
             }
         }.toByteArray()
-        assertEquals(6, parser.parseZip(ByteArrayInputStream(zip)).shapes.size)
+        val result = parser.parseZip(ByteArrayInputStream(zip))
+        assertEquals(6, result.shapes.size)
+        assertTrue(result.timetable.trips.isNotEmpty())
     }
 
     @Test

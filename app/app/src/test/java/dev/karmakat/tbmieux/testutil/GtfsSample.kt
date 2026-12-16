@@ -7,7 +7,7 @@ import java.io.File
 import java.util.zip.ZipEntry
 import java.util.zip.ZipOutputStream
 
-/** Extrait de GTFS réel (`specs/exemples/gtfs`) : lignes 1, 34 et tram A. Jamais le réseau. */
+/** Extrait de GTFS réel (`specs/exemples/gtfs`) : lignes 1, 34 et tram A, avec un extrait de `stop_times`. Jamais le réseau. */
 object GtfsSample {
     private val dir: File
         get() = File(System.getProperty("tbmieux.examples.dir") ?: "../../specs/exemples", "gtfs")
@@ -20,7 +20,7 @@ object GtfsSample {
         content?.let { ByteArrayInputStream(it.toByteArray()) }
     }
 
-    /** Zip de l'extrait ; [extra] est ajouté APRÈS les quatre fichiers (comme `stop_times.txt` dans le vrai flux). */
+    /** Zip de l'extrait, dans l'ordre du vrai flux TBM (calendriers, tracés, courses, puis `stop_times.txt`) ; [extra] est ajouté APRÈS. */
     fun zip(
         overrides: Map<String, String?> = emptyMap(),
         extra: List<Pair<String, ByteArray>> = emptyList(),
@@ -28,7 +28,7 @@ object GtfsSample {
     ): ByteArray {
         val out = ByteArrayOutputStream()
         ZipOutputStream(out).use { zip ->
-            for (name in listOf("stops.txt", "routes.txt", "shapes.txt", "trips.txt")) {
+            for (name in ORDER) {
                 val content = if (name in overrides) overrides[name] else text(name)
                 if (content != null) put(zip, name, content.toByteArray(), name in stored)
             }
@@ -36,6 +36,8 @@ object GtfsSample {
         }
         return out.toByteArray()
     }
+
+    private val ORDER = listOf("stops.txt", "routes.txt", "calendar.txt", "calendar_dates.txt", "shapes.txt", "trips.txt", "stop_times.txt")
 
     private fun put(zip: ZipOutputStream, name: String, bytes: ByteArray, stored: Boolean) {
         val entry = ZipEntry(name)

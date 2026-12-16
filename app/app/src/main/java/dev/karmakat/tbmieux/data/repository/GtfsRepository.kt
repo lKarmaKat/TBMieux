@@ -9,7 +9,14 @@ import androidx.datastore.preferences.core.stringPreferencesKey
 import dev.karmakat.tbmieux.data.db.GtfsDao
 import dev.karmakat.tbmieux.data.db.GtfsLineShapeEntity
 import dev.karmakat.tbmieux.data.db.GtfsRouteEntity
+import dev.karmakat.tbmieux.data.db.GtfsPatternEntity
+import dev.karmakat.tbmieux.data.db.GtfsPatternStopEntity
+import dev.karmakat.tbmieux.data.db.GtfsServiceDateEntity
+import dev.karmakat.tbmieux.data.db.GtfsServiceEntity
 import dev.karmakat.tbmieux.data.db.GtfsStopEntity
+import dev.karmakat.tbmieux.data.db.GtfsTimeProfileEntity
+import dev.karmakat.tbmieux.data.db.GtfsTimetableRows
+import dev.karmakat.tbmieux.data.db.GtfsTripEntity
 import dev.karmakat.tbmieux.data.gtfs.GtfsFiles
 import dev.karmakat.tbmieux.data.gtfs.GtfsFormatException
 import dev.karmakat.tbmieux.data.gtfs.GtfsParser
@@ -80,7 +87,14 @@ class GtfsRepository(
      * coupure) est horodatée, et une tentative de moins de 24 h la rend fausse. Seule exception : aucune donnée du tout, où l'on
      * réessaie, dans la limite de [MAX_EMPTY_ATTEMPTS_PER_DAY] tentatives par fenêtre de 24 h.
      */
-    suspend fun needsRefresh(): Boolean = attemptAllowed(dataStore.data.first(), isEmpty(), clock.instant())
+    suspend fun needsRefresh(): Boolean = attemptAllowed(dataStore.data.first(), isEmpty() || noTimetable(), clock.instant())
+
+    /**
+     * Vrai si le GTFS stocké n'a pas d'horaires : base de la version précédente (C1, migration 7 vers 8) ou extrait embarqué sans
+     * `stop_times`. Le GTFS doit alors être ré-importé même si la dernière tentative date de moins d'un jour et sans requête
+     * conditionnelle (un 304 laisserait les horaires absents), dans la limite de [MAX_EMPTY_ATTEMPTS_PER_DAY] tentatives par jour.
+     */
+    private suspend fun noTimetable(): Boolean = dao.countTrips() == 0
 
     private fun attemptAllowed(prefs: Preferences, empty: Boolean, now: Instant): Boolean {
         val last = prefs[LAST_CHECK_KEY]?.let(Instant::ofEpochMilli)
@@ -117,10 +131,12 @@ class GtfsRepository(
     suspend fun refresh(force: Boolean = false): GtfsRefreshOutcome = withContext(ioDispatcher) {
         val prefs = dataStore.data.first()
         val empty = dao.countRoutes() == 0 || dao.countQuays() == 0
-        if (!force && !attemptAllowed(prefs, empty, clock.instant())) return@withContext GtfsRefreshOutcome.Skipped
+        // Sans horaires (base de C1) : même traitement que « vide » pour le plafond et l'absence de requête conditionnelle.
+        val incomplete = empty || noTimetable()
+        if (!force && !attemptAllowed(prefs, incomplete, clock.instant())) return@withContext GtfsRefreshOutcome.Skipped
         val request = Request.Builder().url(url).header("Accept", "application/zip, */*").apply {
-            // Requête conditionnelle seulement si on a déjà des données issues du réseau (sinon un 304 laisserait la base vide).
-            if (!empty && prefs[SOURCE_KEY] == SOURCE_NETWORK) {
+            // Requête conditionnelle seulement si on a déjà des données complètes issues du réseau (sinon un 304 laisserait la base vide).
+            if (!incomplete && prefs[SOURCE_KEY] == SOURCE_NETWORK) {
                 prefs[ETAG_KEY]?.let { header("If-None-Match", it) }
                 prefs[LAST_MODIFIED_KEY]?.let { header("If-Modified-Since", it) }
             }
@@ -141,10 +157,11 @@ class GtfsRepository(
             }
             val (etag, lastModified) = download
             currentCoroutineContext().ensureActive()
-            val data = temp.inputStream().use { parser.parseZip(it) }
+            // Accès direct à l'archive locale : `stop_times.txt` (200 Mo) est lu en flux, jamais en entier en mémoire.
+            val data = parser.parseZipFile(temp)
             GtfsParser.validate(data)
             // Seuil de plausibilité : une archive tronquée mais non vide ne doit pas écraser un cache sain issu du réseau.
-            if (!empty && prefs[SOURCE_KEY] == SOURCE_NETWORK) checkPlausible(data)
+            if (!empty && prefs[SOURCE_KEY] == SOURCE_NETWORK) checkPlausible(data, checkTrips = !incomplete)
             currentCoroutineContext().ensureActive()
             store(data)
             recordAttempt {
@@ -184,6 +201,7 @@ class GtfsRepository(
                 GtfsStopEntity(it.stopRef, it.parentRef, it.name, it.latitude, it.longitude, it.locationType, it.wheelchair.code)
             },
             shapes = data.shapes.map { GtfsLineShapeEntity(it.lineRef, it.directionRef, it.headsign, it.pointCount, it.polyline) },
+            timetable = timetableRows(data),
         )
         // La date de tentative n'est PAS posée : un vrai téléchargement reste dû.
         if (written) dataStore.edit { it[SOURCE_KEY] = SOURCE_EMBEDDED }
@@ -219,7 +237,11 @@ class GtfsRepository(
         }
     }
 
-    private suspend fun checkPlausible(data: GtfsData) {
+    private suspend fun checkPlausible(data: GtfsData, checkTrips: Boolean) {
+        val trips = dao.countTrips()
+        if (checkTrips && !ReferentielRepository.isPlausibleUpdate(trips, data.timetable.trips.size)) {
+            throw GtfsFormatException("GTFS tronqué (courses ${data.timetable.trips.size}/$trips)")
+        }
         val routes = dao.countRoutes()
         val quays = dao.countQuays()
         val traced = dao.countTracedShapes()
@@ -241,6 +263,7 @@ class GtfsRepository(
                 GtfsStopEntity(it.stopRef, it.parentRef, it.name, it.latitude, it.longitude, it.locationType, it.wheelchair.code)
             },
             shapes = data.shapes.map { GtfsLineShapeEntity(it.lineRef, it.directionRef, it.headsign, it.pointCount, it.polyline) },
+            timetable = timetableRows(data),
         )
     }
 
@@ -263,6 +286,19 @@ class GtfsRepository(
     }
 
     companion object {
+        /** Passe du modèle compact aux lignes Room (les identifiants sont les positions dans les listes). */
+        internal fun timetableRows(data: GtfsData): GtfsTimetableRows {
+            val t = data.timetable
+            return GtfsTimetableRows(
+                services = t.services.mapIndexed { i, s -> GtfsServiceEntity(i, s.serviceId, s.weekdays, s.startDate, s.endDate) },
+                serviceDates = t.serviceDates.map { GtfsServiceDateEntity(it.serviceNum, it.date, it.added) },
+                patterns = t.patterns.mapIndexed { i, p -> GtfsPatternEntity(i, p.lineRef, p.directionRef, p.stopRefs.size, p.lastStopName) },
+                patternStops = t.patterns.flatMapIndexed { i, p -> p.stopRefs.mapIndexed { idx, ref -> GtfsPatternStopEntity(i, idx, ref) } },
+                profiles = t.profiles.mapIndexed { i, p -> GtfsTimeProfileEntity(i, p.patternId, p.offsets) },
+                trips = t.trips.mapIndexed { i, r -> GtfsTripEntity(i, r.serviceNum, r.patternId, r.profileId, r.startSeconds) },
+            )
+        }
+
         /** Sans aucune donnée stockée : tentatives permises par fenêtre de 24 h. */
         const val MAX_EMPTY_ATTEMPTS_PER_DAY = 4
 

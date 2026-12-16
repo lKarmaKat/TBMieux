@@ -369,7 +369,7 @@ class MigrationTest {
         val room = openCurrent()
         try {
             val db = room.openHelper.writableDatabase // migration puis validation du schéma par Room
-            assertEquals(7, db.version)
+            assertEquals(TbmDatabase.VERSION, db.version)
             runBlocking {
                 assertEquals(listOf(7L), room.favoriteDao().getAll().map { it.id })
                 assertEquals(1, room.referentielDao().countLines())
@@ -402,6 +402,73 @@ class MigrationTest {
         assertEquals(schemaDdl(6).sorted(), schemaDdl(7).filterNot { "gtfs" in it }.sorted())
     }
 
+    @Test
+    fun `migration 7 vers 8 est additive - favoris et GTFS de C1 conserves, tables d'horaires creees vides puis utilisables`() {
+        createVersion(7) { db ->
+            db.execSQL("INSERT INTO line (lineRef, code, name) VALUES ('L1', '1', 'Lianes 1')")
+            db.execSQL(
+                "INSERT INTO favorite (id, stopPointRef, lineRef, directionRef, stopName, lineCode, directionLabel, position, createdAt, obsolete) " +
+                    "VALUES (7, 'S1', 'L1', '0', 'Manège', '1', 'MERIGNAC', 0, 1234, 0)",
+            )
+            db.execSQL("INSERT INTO trip (id, name, position) VALUES (3, 'Aller', 0)")
+            db.execSQL("INSERT INTO gtfs_route (lineRef, routeId, shortName, color, textColor, routeType) VALUES ('bordeaux:Line:01:LOC', '01', '1', '00B1EB', 'FFFFFF', 3)")
+            db.execSQL(
+                "INSERT INTO gtfs_stop (stopRef, parentRef, name, latitude, longitude, locationType, wheelchair) " +
+                    "VALUES ('bordeaux:StopPoint:BP:1:LOC', NULL, 'Un', 44.8, -0.6, 0, 1)",
+            )
+        }
+        val room = openCurrent()
+        try {
+            val db = room.openHelper.writableDatabase // migration puis validation du schéma par Room
+            assertEquals(8, db.version)
+            runBlocking {
+                assertEquals(listOf(7L), room.favoriteDao().getAll().map { it.id })
+                assertEquals(1, room.tripDao().count())
+                // Le GTFS de C1 est intact mais n'a pas d'horaires : c'est ce qui déclenche le ré-import.
+                assertEquals(1, room.gtfsDao().countRoutes())
+                assertEquals(1, room.gtfsDao().countQuays())
+                assertEquals(0, room.gtfsDao().countTrips())
+                // Les six tables fonctionnent.
+                room.gtfsDao().replaceAll(
+                    listOf(GtfsRouteEntity("bordeaux:Line:01:LOC", "01", "1", "00B1EB", "FFFFFF", 3)),
+                    listOf(GtfsStopEntity("bordeaux:StopPoint:BP:1:LOC", null, "Un", 44.8, -0.6, 0, 0)),
+                    emptyList(),
+                    GtfsTimetableRows(
+                        services = listOf(GtfsServiceEntity(0, "S", 31, 20261201, 20271231)),
+                        serviceDates = listOf(GtfsServiceDateEntity(0, 20261225, false)),
+                        patterns = listOf(GtfsPatternEntity(0, "bordeaux:Line:01:LOC", "0", 2, "Fin")),
+                        patternStops = listOf(
+                            GtfsPatternStopEntity(0, 0, "bordeaux:StopPoint:BP:1:LOC"),
+                            GtfsPatternStopEntity(0, 1, "bordeaux:StopPoint:BP:2:LOC"),
+                        ),
+                        profiles = listOf(GtfsTimeProfileEntity(0, 0, byteArrayOf(60))),
+                        trips = listOf(GtfsTripEntity(0, 0, 0, 0, 36_000)),
+                    ),
+                )
+                assertEquals(1, room.gtfsDao().countTrips())
+                val rows = room.gtfsDao().tripsAt("bordeaux:StopPoint:BP:1:LOC", "bordeaux:Line:01:LOC", "0", listOf(0))
+                assertEquals(listOf(36_000), rows.map { it.startSeconds })
+                assertEquals(1, room.gtfsDao().serviceDatesOn(20261225).size)
+            }
+            for (index in listOf("index_gtfs_service_date_date", "index_gtfs_pattern_stop_stopRef", "index_gtfs_trip_patternId_serviceNum")) {
+                db.query("SELECT name FROM sqlite_master WHERE type = 'index' AND name = '$index'").use { assertEquals(1, it.count) }
+            }
+        } finally {
+            room.close()
+        }
+    }
+
+    @Test
+    fun `le schema 8 exporte ajoute six tables d'horaires sans toucher aux autres ni cle etrangere`() {
+        val ddl = schemaDdl(8)
+        val added = listOf("gtfs_service", "gtfs_service_date", "gtfs_pattern", "gtfs_pattern_stop", "gtfs_time_profile", "gtfs_trip")
+        added.forEach { table -> assertEquals(table, true, ddl.any { "CREATE TABLE IF NOT EXISTS `$table`" in it }) }
+        assertEquals(false, schemaDdl(7).any { "gtfs_trip" in it || "gtfs_service" in it })
+        assertEquals(false, ddl.any { "FOREIGN KEY" in it && "gtfs" in it })
+        val newTables = Regex("`gtfs_(service|service_date|pattern|pattern_stop|time_profile|trip)`")
+        assertEquals(schemaDdl(7).sorted(), ddl.filterNot { newTables.containsMatchIn(it) }.sorted())
+    }
+
     private fun step(stop: String) = TripStepEntity(
         itineraryId = 0, position = 0, lineRef = "L1", lineCode = "1", boardStopRef = stop, boardStopName = stop,
         directionRef = "0", directionLabel = "Aller", alightStopRef = "Z$stop", alightStopName = "Z$stop", walkMarginMinutes = 2,
@@ -411,7 +478,7 @@ class MigrationTest {
     fun `aucune migration destructive en production`() {
         val source = java.io.File(System.getProperty("user.dir"), "src/main/java/dev/karmakat/tbmieux/data/db/TbmDatabase.kt").readText()
         assertEquals(false, "fallbackToDestructiveMigration" in source.lines().filterNot { it.trimStart().startsWith("*") || it.trimStart().startsWith("//") }.joinToString("\n"))
-        assertEquals(listOf(1 to 2, 2 to 3, 3 to 4, 4 to 5, 5 to 6, 6 to 7), TbmDatabase.MIGRATIONS.map { it.startVersion to it.endVersion })
+        assertEquals(listOf(1 to 2, 2 to 3, 3 to 4, 4 to 5, 5 to 6, 6 to 7, 7 to 8), TbmDatabase.MIGRATIONS.map { it.startVersion to it.endVersion })
     }
 
     @Test

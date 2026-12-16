@@ -9,10 +9,12 @@ import dev.karmakat.tbmieux.domain.Wheelchair
 import dev.karmakat.tbmieux.domain.gtfsLineRef
 import dev.karmakat.tbmieux.domain.gtfsStopRef
 import java.io.BufferedInputStream
+import java.io.File
 import java.io.FilterInputStream
 import java.io.IOException
 import java.io.InputStream
 import java.util.zip.ZipException
+import java.util.zip.ZipFile
 import java.util.zip.ZipInputStream
 
 /** GTFS illisible, incomplet ou invalide : jamais écrit en base (le cache existant est conservé). */
@@ -25,8 +27,10 @@ fun interface GtfsFiles {
 }
 
 /**
- * Lecture du GTFS statique TBM en flux. Seuls `stops.txt`, `routes.txt`, `shapes.txt` et `trips.txt` sont lus : `stop_times.txt`
- * (200 Mo) n'est ni lu ni décompressé (en lecture du zip, on s'arrête dès que les quatre fichiers sont passés).
+ * Lecture du GTFS statique TBM en flux : `stops.txt`, `routes.txt`, `shapes.txt`, `trips.txt` (C1) puis, depuis C2, `calendar.txt`,
+ * `calendar_dates.txt` et `stop_times.txt` (200 Mo décompressés, lu ligne à ligne et réduit en séquences d'arrêts + profils de temps
+ * par [GtfsTimetableBuilder] : mémoire bornée). `stop_times.txt` doit venir APRÈS `trips.txt` dans une lecture séquentielle du zip
+ * (c'est le cas du flux TBM) ; [parseZipFile] lit l'archive téléchargée en accès direct et n'a pas cette contrainte.
  *
  * - Les tracés sont simplifiés (Douglas-Peucker, [toleranceMeters]) puis stockés en blob compact ([PolylineCodec]) ; **un seul tracé
  *   par couple ligne + sens** : la forme (`shape_id`) la plus fréquente parmi les courses (égalité : plus petit identifiant).
@@ -35,38 +39,61 @@ fun interface GtfsFiles {
  */
 class GtfsParser(private val toleranceMeters: Double = DEFAULT_TOLERANCE_METERS) {
 
-    /** Lit les quatre fichiers dans n'importe quel ordre. @throws GtfsFormatException fichier requis manquant ou sans en-tête. */
+    /**
+     * Lit les fichiers (accès direct : l'ordre importe peu). `calendar.txt` et `calendar_dates.txt` sont facultatifs, au moins un des
+     * deux est nécessaire pour qu'il y ait des horaires. @throws GtfsFormatException fichier requis manquant ou sans en-tête.
+     */
     fun parse(files: GtfsFiles): GtfsData {
         val acc = Accumulator()
-        for (name in REQUIRED) {
-            val stream = files.open(name) ?: throw GtfsFormatException("Fichier manquant dans le GTFS : $name")
+        // `trips.txt` avant `stop_times.txt` : les courses doivent être connues (ligne, sens, service).
+        for (name in READ_ORDER) {
+            val stream = files.open(name)
+            if (stream == null) {
+                if (name in REQUIRED) throw GtfsFormatException("Fichier manquant dans le GTFS : $name")
+                continue
+            }
             stream.use { acc.read(name, it) }
         }
         return acc.build()
     }
 
-    /**
-     * Lit un zip en un seul passage (le flux n'est pas relu) : les fichiers sont traités dans l'ordre du zip ; la lecture
-     * s'arrête dès que les quatre sont passés (`stop_times.txt` suit dans le flux TBM et n'est jamais décompressé).
-     */
-    fun parseZip(stream: InputStream): GtfsData {
-        val acc = Accumulator()
-        val remaining = REQUIRED.toMutableSet()
+    /** Lit l'archive téléchargée (fichier local) en accès direct : aucune contrainte d'ordre, rien n'est décompressé en entier sur disque. */
+    fun parseZipFile(file: File): GtfsData {
         try {
-            val zip = ZipInputStream(BufferedInputStream(stream, 64 * 1024))
-            while (remaining.isNotEmpty()) {
-                val entry = zip.nextEntry ?: break
-                if (entry.isDirectory) continue
-                val name = entry.name.substringAfterLast('/').lowercase()
-                if (name in remaining) {
-                    acc.read(name, NonClosing(zip))
-                    remaining -= name
-                }
+            ZipFile(file).use { zip ->
+                val entries = zip.entries().asSequence().filter { !it.isDirectory }.associateBy { it.name.substringAfterLast('/').lowercase() }
+                return parse(GtfsFiles { name -> entries[name]?.let(zip::getInputStream) })
             }
         } catch (e: ZipException) {
             throw GtfsFormatException("Archive GTFS illisible : ${e.message}", e)
         }
-        if (remaining.isNotEmpty()) throw GtfsFormatException("Fichiers manquants dans le GTFS : ${remaining.sorted().joinToString()}")
+    }
+
+    /**
+     * Lit un zip en un seul passage (le flux n'est pas relu) : les fichiers sont traités dans l'ordre du zip, les autres sont
+     * ignorés. `stop_times.txt` doit suivre `trips.txt` (flux TBM) ; sinon le GTFS est refusé.
+     */
+    fun parseZip(stream: InputStream): GtfsData {
+        val acc = Accumulator()
+        val seen = HashSet<String>()
+        try {
+            val zip = ZipInputStream(BufferedInputStream(stream, 64 * 1024))
+            while (true) {
+                val entry = zip.nextEntry ?: break
+                if (entry.isDirectory) continue
+                val name = entry.name.substringAfterLast('/').lowercase()
+                if (name !in READ_ORDER) continue
+                if (name == "stop_times.txt" && "trips.txt" !in seen) {
+                    throw GtfsFormatException("stop_times.txt avant trips.txt : lecture séquentielle impossible")
+                }
+                seen += name
+                acc.read(name, NonClosing(zip))
+            }
+        } catch (e: ZipException) {
+            throw GtfsFormatException("Archive GTFS illisible : ${e.message}", e)
+        }
+        val missing = REQUIRED - seen
+        if (missing.isNotEmpty()) throw GtfsFormatException("Fichiers manquants dans le GTFS : ${missing.sorted().joinToString()}")
         return acc.build()
     }
 
@@ -81,6 +108,7 @@ class GtfsParser(private val toleranceMeters: Double = DEFAULT_TOLERANCE_METERS)
         private val shapeCounts = HashMap<Triple<String, String, String>, Int>()
         private val headsignCounts = HashMap<Pair<String, String>, HashMap<String, Int>>()
         private val knownPairs = LinkedHashSet<Pair<String, String>>()
+        private val timetable = GtfsTimetableBuilder()
 
         fun read(name: String, stream: InputStream) {
             val table = CsvTable.open(stream) ?: throw GtfsFormatException("Fichier vide ou sans en-tête : $name")
@@ -89,6 +117,9 @@ class GtfsParser(private val toleranceMeters: Double = DEFAULT_TOLERANCE_METERS)
                 "routes.txt" -> readRoutes(table)
                 "shapes.txt" -> readShapes(table)
                 "trips.txt" -> readTrips(table)
+                "calendar.txt" -> timetable.readCalendar(table)
+                "calendar_dates.txt" -> timetable.readCalendarDates(table)
+                "stop_times.txt" -> timetable.readStopTimes(table)
             }
         }
 
@@ -160,6 +191,7 @@ class GtfsParser(private val toleranceMeters: Double = DEFAULT_TOLERANCE_METERS)
             table.forEachRow { row ->
                 val routeId = row["route_id"] ?: return@forEachRow
                 val direction = row["direction_id"] ?: return@forEachRow
+                timetable.addTrip(row["trip_id"], routeId, direction, row["service_id"])
                 val pair = routeId to direction
                 knownPairs += pair
                 row["trip_headsign"]?.let { headsignCounts.getOrPut(pair) { HashMap() }.merge(it, 1, Int::plus) }
@@ -190,7 +222,9 @@ class GtfsParser(private val toleranceMeters: Double = DEFAULT_TOLERANCE_METERS)
                     pointCount = if (points.size >= 2) points.size else 0,
                 )
             }
-            return GtfsData(routes.values.toList(), stops.distinctBy { it.stopRef }, shapes)
+            val distinctStops = stops.distinctBy { it.stopRef }
+            val names = distinctStops.associate { it.stopRef to it.name }
+            return GtfsData(routes.values.toList(), distinctStops, shapes, timetable.build { stopId -> names[gtfsStopRef(stopId)] })
         }
 
         private fun requireColumns(file: String, table: CsvTable, vararg names: String) {
@@ -227,7 +261,8 @@ class GtfsParser(private val toleranceMeters: Double = DEFAULT_TOLERANCE_METERS)
         /** Tolérance de simplification des tracés (specs/09 : ~10 m, invisible à l'échelle de la carte). */
         const val DEFAULT_TOLERANCE_METERS = 10.0
 
-        private val REQUIRED = setOf("stops.txt", "routes.txt", "shapes.txt", "trips.txt")
+        private val REQUIRED = setOf("stops.txt", "routes.txt", "shapes.txt", "trips.txt", "stop_times.txt")
+        private val READ_ORDER = listOf("stops.txt", "routes.txt", "shapes.txt", "calendar.txt", "calendar_dates.txt", "trips.txt", "stop_times.txt")
 
         private fun validCoordinates(lat: Double, lon: Double): Boolean =
             lat in -90.0..90.0 && lon in -180.0..180.0 && !(lat == 0.0 && lon == 0.0)
@@ -239,6 +274,7 @@ class GtfsParser(private val toleranceMeters: Double = DEFAULT_TOLERANCE_METERS)
             if (data.routes.isEmpty()) throw GtfsFormatException("GTFS sans ligne")
             if (data.stops.none { it.locationType == 0 }) throw GtfsFormatException("GTFS sans arrêt")
             if (data.tracedShapeCount == 0) throw GtfsFormatException("GTFS sans tracé")
+            if (data.timetable.isEmpty) throw GtfsFormatException("GTFS sans horaires")
         }
     }
 }

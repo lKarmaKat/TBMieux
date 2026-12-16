@@ -74,6 +74,8 @@ data class GtfsData(
     val routes: List<GtfsRoute>,
     val stops: List<GtfsStop>,
     val shapes: List<GtfsLineShape>,
+    /** Horaires théoriques compacts (C2) ; vide pour un GTFS construit sans `stop_times.txt`. */
+    val timetable: GtfsTimetable = GtfsTimetable.EMPTY,
 ) {
     val tracedShapeCount: Int get() = shapes.count { it.pointCount >= 2 }
 }

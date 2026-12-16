@@ -127,8 +127,47 @@ val MIGRATION_6_7: Migration = object : Migration(6, 7) {
 }
 
 /**
+ * 7 -> 8 : ajoute les horaires théoriques compacts du GTFS (C2) : `gtfs_service`, `gtfs_service_date`, `gtfs_pattern`,
+ * `gtfs_pattern_stop`, `gtfs_time_profile` et `gtfs_trip`. Migration purement additive : favoris, trajets, widgets, référentiels,
+ * caches et le GTFS de C1 ne sont pas touchés. Les tables restent vides jusqu'au prochain import du GTFS, que l'application déclenche
+ * d'elle-même (`GtfsRepository.needsRefresh` : « GTFS sans horaires »). Doit rester identique à `schemas/8.json`.
+ */
+val MIGRATION_7_8: Migration = object : Migration(7, 8) {
+    override fun migrate(db: SupportSQLiteDatabase) {
+        db.execSQL(
+            "CREATE TABLE IF NOT EXISTS `gtfs_service` (`serviceNum` INTEGER NOT NULL, `serviceId` TEXT NOT NULL, " +
+                "`weekdays` INTEGER NOT NULL, `startDate` INTEGER NOT NULL, `endDate` INTEGER NOT NULL, PRIMARY KEY(`serviceNum`))",
+        )
+        db.execSQL(
+            "CREATE TABLE IF NOT EXISTS `gtfs_service_date` (`serviceNum` INTEGER NOT NULL, `date` INTEGER NOT NULL, " +
+                "`added` INTEGER NOT NULL, PRIMARY KEY(`serviceNum`, `date`))",
+        )
+        db.execSQL("CREATE INDEX IF NOT EXISTS `index_gtfs_service_date_date` ON `gtfs_service_date` (`date`)")
+        db.execSQL(
+            "CREATE TABLE IF NOT EXISTS `gtfs_pattern` (`patternId` INTEGER NOT NULL, `lineRef` TEXT NOT NULL, " +
+                "`directionRef` TEXT NOT NULL, `stopCount` INTEGER NOT NULL, `lastStopName` TEXT NOT NULL, PRIMARY KEY(`patternId`))",
+        )
+        db.execSQL("CREATE INDEX IF NOT EXISTS `index_gtfs_pattern_lineRef_directionRef` ON `gtfs_pattern` (`lineRef`, `directionRef`)")
+        db.execSQL(
+            "CREATE TABLE IF NOT EXISTS `gtfs_pattern_stop` (`patternId` INTEGER NOT NULL, `idx` INTEGER NOT NULL, " +
+                "`stopRef` TEXT NOT NULL, PRIMARY KEY(`patternId`, `idx`))",
+        )
+        db.execSQL("CREATE INDEX IF NOT EXISTS `index_gtfs_pattern_stop_stopRef` ON `gtfs_pattern_stop` (`stopRef`)")
+        db.execSQL(
+            "CREATE TABLE IF NOT EXISTS `gtfs_time_profile` (`profileId` INTEGER NOT NULL, `patternId` INTEGER NOT NULL, " +
+                "`offsets` BLOB NOT NULL, PRIMARY KEY(`profileId`))",
+        )
+        db.execSQL(
+            "CREATE TABLE IF NOT EXISTS `gtfs_trip` (`tripNum` INTEGER NOT NULL, `serviceNum` INTEGER NOT NULL, " +
+                "`patternId` INTEGER NOT NULL, `profileId` INTEGER NOT NULL, `startSeconds` INTEGER NOT NULL, PRIMARY KEY(`tripNum`))",
+        )
+        db.execSQL("CREATE INDEX IF NOT EXISTS `index_gtfs_trip_patternId_serviceNum` ON `gtfs_trip` (`patternId`, `serviceNum`)")
+    }
+}
+
+/**
  * Base locale. Version 1 = référentiels (lignes, arrêts) ; version 2 = table des favoris (S2) ;
- * version 3 = cache des passages (S3) ; version 4 = cache des perturbations (S4) ; version 5 = configuration des widgets (S5) ; version 6 = trajets (S9a) ; version 7 = GTFS statique (C1).
+ * version 3 = cache des passages (S3) ; version 4 = cache des perturbations (S4) ; version 5 = configuration des widgets (S5) ; version 6 = trajets (S9a) ; version 7 = GTFS statique (C1) ; version 8 = horaires théoriques compacts du GTFS (C2).
  * Jamais de `fallbackToDestructiveMigration` (les favoris de l'utilisateur ne doivent pas être perdus).
  * Les schémas exportés sont versionnés dans `app/app/schemas`.
  */
@@ -151,6 +190,12 @@ val MIGRATION_6_7: Migration = object : Migration(6, 7) {
         GtfsRouteEntity::class,
         GtfsStopEntity::class,
         GtfsLineShapeEntity::class,
+        GtfsServiceEntity::class,
+        GtfsServiceDateEntity::class,
+        GtfsPatternEntity::class,
+        GtfsPatternStopEntity::class,
+        GtfsTimeProfileEntity::class,
+        GtfsTripEntity::class,
     ],
     version = TbmDatabase.VERSION,
     exportSchema = true,
@@ -174,10 +219,10 @@ abstract class TbmDatabase : RoomDatabase() {
         const val NAME = "tbmieux.db"
 
         /** Doit être égale à `version` de [Database]. */
-        const val VERSION = 7
+        const val VERSION = 8
 
         /** Migrations successives, à compléter à chaque changement de version du schéma. */
-        val MIGRATIONS: Array<Migration> = arrayOf(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7)
+        val MIGRATIONS: Array<Migration> = arrayOf(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7, MIGRATION_7_8)
 
         fun create(context: Context): TbmDatabase =
             Room.databaseBuilder(context.applicationContext, TbmDatabase::class.java, NAME)
