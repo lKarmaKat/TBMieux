@@ -6,6 +6,9 @@ import android.graphics.PointF
 import android.graphics.RectF
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
+import android.content.Context
+import android.util.Log
+import androidx.compose.foundation.layout.Box
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableLongStateOf
@@ -78,6 +81,19 @@ private class StopPalette(val fill: String, val stroke: String, val clusterText:
  */
 class MapLibreSurface : MapSurface {
 
+    /** Crée la vue MapLibre ; `null` si la bibliothèque native ne se charge pas (`UnsatisfiedLinkError`, erreur d'initialisation...). */
+    private fun createMapView(context: Context): MapView? = try {
+        configureHttpOnce()
+        MapLibre.getInstance(context)
+        MapView(context)
+    } catch (e: LinkageError) {
+        Log.e("MapLibreSurface", "MapLibre indisponible : carte sans fond", e)
+        null
+    } catch (e: RuntimeException) {
+        Log.e("MapLibreSurface", "MapLibre n'a pas pu démarrer : carte sans fond", e)
+        null
+    }
+
     @Composable
     override fun Content(model: MapSurfaceModel, callbacks: MapSurfaceCallbacks, modifier: Modifier) {
         val context = LocalContext.current
@@ -85,10 +101,12 @@ class MapLibreSurface : MapSurface {
         val density = LocalDensity.current
         val current by rememberUpdatedState(model)
         val currentCallbacks by rememberUpdatedState(callbacks)
-        val mapView = remember {
-            configureHttpOnce()
-            MapLibre.getInstance(context)
-            MapView(context)
+        // Bibliothèque native absente ou incompatible (ABI, appareil exotique) : jamais de plantage, repli « sans fond de carte ».
+        val mapView = remember { createMapView(context) }
+        if (mapView == null) {
+            LaunchedEffect(Unit) { currentCallbacks.onBaseMapAvailable(false) }
+            Box(modifier)
+            return
         }
         var map by remember { mutableStateOf<MapLibreMap?>(null) }
         var styleVersion by remember { mutableLongStateOf(0L) }
