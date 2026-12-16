@@ -9,6 +9,13 @@
     <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION" tools:node="remove" />
     <uses-permission android:name="android.permission.ACCESS_WIFI_STATE" tools:node="remove" />
 
+    <!-- MapLibre exige Vulkan 1.0 (required=true) : sans effet ici, il rendrait l'application invisible sur le Play Store pour les
+         appareils sans Vulkan. Le rendu OpenGL ES de MapLibre reste utilisé. -->
+    <uses-feature
+        android:name="android.hardware.vulkan.version"
+        android:required="false"
+        tools:node="replace" />
+
     <application
         android:name=".TbmieuxApplication"
         android:allowBackup="false"

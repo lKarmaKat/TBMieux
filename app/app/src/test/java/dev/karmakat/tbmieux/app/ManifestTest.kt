@@ -80,4 +80,14 @@ class ManifestTest {
         val unexpected = requested - allowed
         assertTrue("permissions non prévues : $unexpected", unexpected.isEmpty())
     }
+
+    /** MapLibre fusionne `vulkan.version` en `required=true` : l'application doit rester installable sans Vulkan. */
+    @Test
+    fun `aucune uses-feature obligatoire n'est fusionnee (Vulkan neutralise)`() {
+        val features = pm.getPackageInfo(context.packageName, PackageManager.GET_CONFIGURATIONS).reqFeatures.orEmpty()
+        val required = features.filter { it.flags and android.content.pm.FeatureInfo.FLAG_REQUIRED != 0 && it.name != null }.map { it.name }
+        assertTrue("uses-feature obligatoires non prévues : $required", required.isEmpty())
+        val vulkan = features.filter { it.name == "android.hardware.vulkan.version" }
+        assertTrue("Vulkan ne doit jamais être exigé", vulkan.none { it.flags and android.content.pm.FeatureInfo.FLAG_REQUIRED != 0 })
+    }
 }
