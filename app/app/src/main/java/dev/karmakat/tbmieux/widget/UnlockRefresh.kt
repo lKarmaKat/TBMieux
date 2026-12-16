@@ -25,7 +25,7 @@ import kotlinx.coroutines.launch
 class UnlockRefresh(private val deps: WidgetDependencies) {
     /** @return vrai si une actualisation a été demandée, faux s'il n'y a aucun widget. */
     suspend fun onUnlock(): Boolean {
-        if (deps.liveWidgetIds.get().isEmpty()) return false
+        if (!deps.anyWidgetLive()) return false
         deps.widgetScheduler.refreshSoon()
         deps.widgetRefresher.redraw()
         return true

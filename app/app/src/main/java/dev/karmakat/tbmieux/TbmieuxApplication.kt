@@ -6,6 +6,7 @@ import dev.karmakat.tbmieux.work.ReferentielScheduler
 import dev.karmakat.tbmieux.work.ReferentielWorkerDependencies
 import dev.karmakat.tbmieux.work.ReferentielWorkerDependenciesProvider
 import dev.karmakat.tbmieux.widget.WidgetDependencies
+import dev.karmakat.tbmieux.widget.anyWidgetLive
 import dev.karmakat.tbmieux.widget.WidgetDependenciesProvider
 import dev.karmakat.tbmieux.widget.UnlockReceiver
 import dev.karmakat.tbmieux.widget.WidgetRedrawObserver
@@ -38,6 +39,7 @@ open class TbmieuxApplication : Application(), ReferentielWorkerDependenciesProv
         container = createContainer()
         // Le widget suit le cache : favori supprimé / ajouté / réordonné, passages actualisés par l'application.
         WidgetRedrawObserver(container).start(applicationScope)
+        WidgetRedrawObserver(container).startTrips(applicationScope)
         // Déverrouillage du téléphone : actualise les widgets (rien s'il n'y en a pas). Enregistrement dynamique, sans permission.
         try {
             unlockReceiver = UnlockReceiver.register(this, container)
@@ -69,7 +71,7 @@ open class TbmieuxApplication : Application(), ReferentielWorkerDependenciesProv
             }
             try {
                 // Après une mise à jour de l'application ou une restauration : la périodique doit exister tant qu'un widget est posé.
-                if (container.liveWidgetIds.get().isNotEmpty()) container.widgetScheduler.ensurePeriodic()
+                if (container.anyWidgetLive()) container.widgetScheduler.ensurePeriodic()
             } catch (e: Exception) {
                 Log.e(TAG, "Planification de l'actualisation des widgets impossible", e)
             }

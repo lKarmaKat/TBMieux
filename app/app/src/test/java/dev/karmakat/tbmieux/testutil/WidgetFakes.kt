@@ -142,6 +142,8 @@ class TestWidgetDependencies(
     val alertSource: FakeAlertSource = FakeAlertSource(),
     var live: Set<Int> = setOf(1),
     override val widgetScheduler: WidgetWorkScheduler = RecordingWidgetScheduler(),
+    /** Widget des trajets (S9b) ; `null` pour les tests du seul widget des favoris. */
+    override val tripWidget: dev.karmakat.tbmieux.widget.TripWidgetDependencies? = null,
 ) : WidgetDependencies {
     override val widgetConfig = FakeWidgetConfigRepository { favoriteRepository.current.map { it.id }.toSet() }
     override val pendingWidgetPin: PendingWidgetPin = InMemoryPendingWidgetPin()
@@ -179,4 +181,22 @@ class FakeBatteryBannerPreferences(initial: Boolean = false) : BatteryBannerPref
 class WidgetTestApplication : Application(), WidgetDependenciesProvider {
     lateinit var deps: WidgetDependencies
     override val widgetDependencies: WidgetDependencies get() = deps
+}
+
+/** Dépendances du widget des trajets en mémoire : dépôt de trajets factice, sources de passages et d'horaires factices. */
+class TestTripWidgetDependencies(
+    clock: Clock,
+    val repository: dev.karmakat.tbmieux.ui.trips.FakeTripRepository = dev.karmakat.tbmieux.ui.trips.FakeTripRepository(),
+    val sources: FakeTripSources = TripScenario.sources(),
+    var live: Set<Int> = setOf(11),
+) : dev.karmakat.tbmieux.widget.TripWidgetDependencies {
+    override val tripRepository: dev.karmakat.tbmieux.domain.TripRepository get() = repository
+    override val results = dev.karmakat.tbmieux.domain.TripResultsStore()
+    override val liveTripWidgetIds = LiveWidgetIds { live }
+    val computeUseCase = dev.karmakat.tbmieux.domain.ComputeTripResults(sources, sources, clock)
+    var computeCalls = 0
+    override suspend fun compute(trips: List<dev.karmakat.tbmieux.domain.Trip>): List<dev.karmakat.tbmieux.domain.TripResult> {
+        computeCalls++
+        return computeUseCase(trips)
+    }
 }

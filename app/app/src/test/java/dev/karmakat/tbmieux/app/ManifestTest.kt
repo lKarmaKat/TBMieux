@@ -45,6 +45,13 @@ class ManifestTest {
     }
 
     @Test
+    fun `le recepteur du widget des trajets n'est pas exporte et declare son fournisseur`() {
+        val info = pm.getReceiverInfo(ComponentName(context, dev.karmakat.tbmieux.widget.TripsWidgetReceiver::class.java), PackageManager.GET_META_DATA)
+        assertFalse(info.exported)
+        assertTrue(info.metaData.containsKey(AppWidgetManager.META_DATA_APPWIDGET_PROVIDER))
+    }
+
+    @Test
     fun `MainActivity est la seule activite de lancement, en singleTop`() {
         val info = pm.getActivityInfo(ComponentName(context, MainActivity::class.java), 0)
         assertTrue(info.exported)

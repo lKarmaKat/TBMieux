@@ -4,6 +4,7 @@ import android.util.Log
 import dev.karmakat.tbmieux.domain.AlertRefreshResult
 import dev.karmakat.tbmieux.domain.RefreshFailure
 import dev.karmakat.tbmieux.domain.RefreshResult
+import dev.karmakat.tbmieux.domain.isActive
 import dev.karmakat.tbmieux.widget.WidgetDependencies
 import dev.karmakat.tbmieux.widget.WidgetStateLoader
 import java.time.Duration
@@ -23,9 +24,11 @@ data class WidgetRefreshOutcome(
     val noWidgets: Boolean = false,
     /** Une exception inattendue (stockage) a empêché l'actualisation des passages. */
     val departuresCrashed: Boolean = false,
+    /** Tous les trajets actifs ont échoué (réseau, serveur) : nouvel essai possible, anciens résultats conservés. */
+    val tripsFailed: Boolean = false,
 ) {
     /** Tous les arrêts ont échoué : l'appelant peut réessayer plus tard (backoff). Les messages seuls ne justifient jamais un nouvel essai. */
-    val shouldRetry: Boolean get() = departuresCrashed || departures?.allFailed == true
+    val shouldRetry: Boolean get() = departuresCrashed || departures?.allFailed == true || tripsFailed
 }
 
 /**
@@ -53,57 +56,87 @@ class WidgetRefresher(
         val effectiveForce = force && claimForce()
         try {
             val live = deps.liveWidgetIds.get()
-            if (live.isEmpty()) {
+            val tripLive = deps.tripWidget?.liveTripWidgetIds?.get().orEmpty()
+            if (live.isEmpty() && tripLive.isEmpty()) {
                 // Auto-guérison (onDisabled manqué). On ne purge PAS les configurations : une liste vide peut être transitoire
                 // (restauration, démarrage) et les configurations de l'utilisateur ne doivent pas être perdues.
                 deps.widgetScheduler.cancelAll()
                 return WidgetRefreshOutcome(departures = null, alerts = null, noWidgets = true)
             }
-            quietly { deps.widgetConfig.purgeOrphans(live) }
 
             var crashed = false
-            // Lecture du stockage (configuration, favoris) : une panne est un échec des passages (nouvel essai), pas un plantage.
-            val stops = try {
-                val configured = deps.widgetConfig.all().filterKeys { it in live }.values.flatten().toSet()
-                if (configured.isEmpty()) {
-                    emptySet()
-                } else {
-                    deps.favoriteRepository.favorites.first().filter { it.id in configured && !it.obsolete }.map { it.stopPointRef }.toSet()
-                }
-            } catch (e: CancellationException) {
-                throw e
-            } catch (e: Exception) {
-                crashed = true
-                log("Lecture de la configuration des widgets impossible (${e.javaClass.simpleName})", e)
-                emptySet()
-            }
-
             var departures: RefreshResult? = null
-            if (stops.isNotEmpty()) {
-                try {
-                    departures = deps.refreshDepartures(only = stops, force = effectiveForce)
+            var alerts: AlertRefreshResult? = null
+            // Widget des favoris : passages des arrêts configurés et messages (inchangé depuis S5).
+            if (live.isNotEmpty()) {
+                quietly { deps.widgetConfig.purgeOrphans(live) }
+                // Lecture du stockage (configuration, favoris) : une panne est un échec des passages (nouvel essai), pas un plantage.
+                val stops = try {
+                    val configured = deps.widgetConfig.all().filterKeys { it in live }.values.flatten().toSet()
+                    if (configured.isEmpty()) {
+                        emptySet()
+                    } else {
+                        deps.favoriteRepository.favorites.first().filter { it.id in configured && !it.obsolete }.map { it.stopPointRef }.toSet()
+                    }
                 } catch (e: CancellationException) {
                     throw e
                 } catch (e: Exception) {
                     crashed = true
+                    log("Lecture de la configuration des widgets impossible (${e.javaClass.simpleName})", e)
+                    emptySet()
+                }
+                if (stops.isNotEmpty()) {
+                    try {
+                        departures = deps.refreshDepartures(only = stops, force = effectiveForce)
+                    } catch (e: CancellationException) {
+                        throw e
+                    } catch (e: Exception) {
+                        crashed = true
+                    }
+                }
+                alerts = try {
+                    deps.refreshAlerts(force = effectiveForce)
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: Exception) {
+                    AlertRefreshResult.Failed(RefreshFailure.Storage)
+                }
+                // Mémorise l'échec pour que les widgets sans cache affichent « Données indisponibles » ; un succès (même partiel) l'efface.
+                if (crashed || departures?.allFailed == true) {
+                    quietly { deps.widgetRefreshState.markRefreshFailed(true) }
+                } else if (departures != null) {
+                    quietly { deps.widgetRefreshState.markRefreshFailed(false) }
                 }
             }
-            val alerts = try {
-                deps.refreshAlerts(force = effectiveForce)
-            } catch (e: CancellationException) {
-                throw e
-            } catch (e: Exception) {
-                AlertRefreshResult.Failed(RefreshFailure.Storage)
-            }
-            // Mémorise l'échec pour que les widgets sans cache affichent « Données indisponibles » ; un succès (même partiel) l'efface.
-            if (crashed || departures?.allFailed == true) {
-                quietly { deps.widgetRefreshState.markRefreshFailed(true) }
-            } else if (departures != null) {
-                quietly { deps.widgetRefreshState.markRefreshFailed(false) }
-            }
-            return WidgetRefreshOutcome(departures, alerts, departuresCrashed = crashed)
+            // Widget des trajets (S9b) : seulement s'il existe un trajet actif ; une seule demande mutualisée, jamais en boucle.
+            val tripsFailed = if (tripLive.isNotEmpty()) refreshTrips(effectiveForce) else false
+            return WidgetRefreshOutcome(departures, alerts, departuresCrashed = crashed, tripsFailed = tripsFailed)
         } finally {
             withContext(NonCancellable) { finish() }
+        }
+    }
+
+    /**
+     * Actualise les trajets ACTIFS (aucune requête s'il n'y en a pas) avec le cas d'usage mutualisé. Hors `force`, pas de nouvelle
+     * requête moins de [TRIPS_MIN_INTERVAL] après la précédente. Renvoie vrai si tous les trajets actifs ont échoué.
+     */
+    private suspend fun refreshTrips(force: Boolean): Boolean {
+        val tw = deps.tripWidget ?: return false
+        return try {
+            val now = deps.clock.instant()
+            val trips = tw.tripRepository.trips.first()
+            val active = trips.filter { isActive(it, now) }
+            tw.results.retainOnly(trips.map { it.id }.toSet())
+            if (active.isEmpty()) return false
+            val last = tw.results.snapshot.lastAttemptAt
+            if (!force && last != null && last <= now && Duration.between(last, now) < TRIPS_MIN_INTERVAL) return false
+            tw.results.markAttempt(now)
+            tw.results.update(tw.compute(active))
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            log("Actualisation des trajets impossible (${e.javaClass.simpleName})", e)
+            true
         }
     }
 
@@ -116,9 +149,20 @@ class WidgetRefresher(
         if (clearIndicator) quietly { deps.widgetRefreshState.clear() }
         quietly { deps.widgetUpdater.updateAll() }
         quietly {
-            val delay = WidgetStateLoader(deps).nextRedrawDelay()
+            val delay = listOfNotNull(WidgetStateLoader(deps).nextRedrawDelay(), tripsRedrawDelay()).minOrNull()
             if (delay != null) deps.widgetScheduler.scheduleRedraw(delay) else deps.widgetScheduler.cancelRedraw()
         }
+    }
+
+    /**
+     * Les « dans N min » du widget des trajets avancent avec l'horloge : tant qu'un widget de trajets est posé et qu'un trajet est
+     * actif, redessin local (sans réseau) toutes les [TRIPS_REDRAW_INTERVAL].
+     */
+    private suspend fun tripsRedrawDelay(): Duration? {
+        val tw = deps.tripWidget ?: return null
+        if (tw.liveTripWidgetIds.get().isEmpty()) return null
+        val now = deps.clock.instant()
+        return if (tw.tripRepository.trips.first().any { isActive(it, now) }) TRIPS_REDRAW_INTERVAL else null
     }
 
     @Synchronized
@@ -145,5 +189,11 @@ class WidgetRefresher(
 
         /** Deux actualisations forcées (bouton) sont séparées d'au moins 10 s. */
         val FORCE_FLOOR: Duration = Duration.ofSeconds(10)
+
+        /** Hors `force`, deux calculs de trajets sont séparés d'au moins 30 s (le dépôt d'horaires garde en plus son cache de 60 s). */
+        val TRIPS_MIN_INTERVAL: Duration = Duration.ofSeconds(30)
+
+        /** Redessin local des « dans N min » du widget des trajets. */
+        val TRIPS_REDRAW_INTERVAL: Duration = Duration.ofMinutes(5)
     }
 }

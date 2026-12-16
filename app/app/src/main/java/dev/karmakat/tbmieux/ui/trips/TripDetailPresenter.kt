@@ -190,23 +190,9 @@ class TripDetailPresenter(resources: Resources) {
         val departure = res.getString(R.string.trip_footer_departure, texts.clock(chain.departureAt), inText) +
             if (chain.hasArrival) res.getString(R.string.trip_footer_duration, texts.minutes(duration)) else ""
         val arrival = if (chain.hasArrival) res.getString(R.string.trip_footer_arrival, texts.clock(chain.arrivalAt)) else null
-        val spoken = buildString {
-            append(res.getString(R.string.trip_itinerary_spoken, trip.name, itineraryIndex + 1, lineSequence(chain)))
-            append(", ")
-            append(res.getString(R.string.trip_footer_spoken, texts.spokenClock(chain.departureAt), texts.spokenInMinutes(chain.departureAt, now)))
-            if (chain.hasArrival) {
-                append(res.getString(R.string.trip_footer_spoken_arrival, texts.spokenClock(chain.arrivalAt), texts.spokenMinutes(duration)))
-            }
-            if (fastest) append(res.getString(R.string.trip_footer_spoken_fastest))
-            if (chain.hasTheoreticalTimes) append(res.getString(R.string.trip_step_spoken_theoretical))
-            append('.')
-        }
+        val spoken = texts.spokenItinerary(trip.name, itineraryIndex + 1, chain, fastest, now)
         return DetailFooter(departure, arrival, fastest, chain.hasTheoreticalTimes, spoken)
     }
-
-    /** « ligne A puis ligne 34 ». */
-    private fun lineSequence(chain: ChainOutcome.Complete): String =
-        chain.legs.map { it.step.lineCode }.joinToString(res.getString(R.string.trip_spoken_lines_join)) { res.getString(R.string.trip_spoken_lines_then, it) }
 
     private fun previous(chain: ChainOutcome.Complete?): DetailNavButton {
         val label = res.getString(R.string.trip_nav_previous)

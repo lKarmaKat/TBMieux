@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Widget des trajets (S9b) : liste des trajets dans leur ordre fixe, le trajet actif en grand. Aucune configuration (pas de
+  `android:configure` : il affiche tous les trajets) ; 4x2 par défaut, redimensionnable ; défilement quand les itinéraires
+  ne tiennent pas (specs/08 §8, points 4 et 5).
+-->
+<appwidget-provider xmlns:android="http://schemas.android.com/apk/res/android"
+    android:description="@string/widget_trips_description"
+    android:initialLayout="@layout/widget_initial"
+    android:minWidth="180dp"
+    android:minHeight="110dp"
+    android:minResizeWidth="140dp"
+    android:minResizeHeight="80dp"
+    android:previewLayout="@layout/widget_trips_preview"
+    android:resizeMode="horizontal|vertical"
+    android:targetCellWidth="4"
+    android:targetCellHeight="2"
+    android:updatePeriodMillis="0"
+    android:widgetCategory="home_screen" />

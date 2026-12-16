@@ -5,6 +5,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.platform.LocalContext
 import dev.karmakat.tbmieux.R
+import dev.karmakat.tbmieux.domain.ChainOutcome
 import dev.karmakat.tbmieux.domain.ParisZone
 import java.time.Duration
 import java.time.Instant
@@ -42,7 +43,29 @@ class TripResultTexts(private val resources: Resources) {
     /** « 43 minutes » pour TalkBack. */
     fun spokenMinutes(count: Int): String = resources.getQuantityString(R.plurals.trip_spoken_minutes, count, count)
 
-    fun resources(): Resources = resources
+    /**
+     * Description TalkBack d'un itinéraire en un bloc (specs/08 §6) : « Retour maison, itinéraire 1, ligne A puis ligne 34, départ à
+     * 18 h 14 dans 4 minutes, arrivée à 18 h 57, 43 minutes de trajet, le plus rapide. » Sans arrêt de descente : ni arrivée ni durée.
+     */
+    fun spokenItinerary(tripName: String, number: Int, chain: ChainOutcome.Complete, fastest: Boolean, now: Instant): String = buildString {
+        val lines = chain.legs.map { it.step.lineCode }
+            .joinToString(resources.getString(R.string.trip_spoken_lines_join)) { resources.getString(R.string.trip_spoken_lines_then, it) }
+        append(resources.getString(R.string.trip_itinerary_spoken, tripName, number, lines))
+        append(", ")
+        append(resources.getString(R.string.trip_footer_spoken, spokenClock(chain.departureAt), spokenInMinutes(chain.departureAt, now)))
+        if (chain.hasArrival) {
+            append(
+                resources.getString(
+                    R.string.trip_footer_spoken_arrival,
+                    spokenClock(chain.arrivalAt),
+                    spokenMinutes(chain.totalDuration.wholeMinutes()),
+                ),
+            )
+        }
+        if (fastest) append(resources.getString(R.string.trip_footer_spoken_fastest))
+        if (chain.hasTheoreticalTimes) append(resources.getString(R.string.trip_step_spoken_theoretical))
+        append('.')
+    }
 
     private companion object {
         val HOURS: DateTimeFormatter = DateTimeFormatter.ofPattern("HH:mm")

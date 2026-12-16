@@ -7,6 +7,7 @@ import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.FlowPreview
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.catch
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.debounce
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flowOf
@@ -42,9 +43,39 @@ class WidgetRedrawObserver(
             }
             .launchIn(scope)
 
+    /**
+     * Widget des trajets : un trajet créé, modifié, supprimé ou réordonné redessine le widget et demande une actualisation (sans
+     * `force`, plafonds habituels) pour que ses résultats existent ; la première émission (démarrage) ne fait que redessiner.
+     * `null` si le widget des trajets n'est pas fourni.
+     */
+    fun startTrips(scope: CoroutineScope): Job? {
+        val tripWidget = deps.tripWidget ?: return null
+        var first = true
+        return tripWidget.tripRepository.trips
+            .distinctUntilChanged()
+            .debounce(debounceMillis)
+            .onEach {
+                val initial = first
+                first = false
+                try {
+                    if (!initial && tripWidget.liveTripWidgetIds.get().isNotEmpty()) deps.widgetScheduler.refreshSoon()
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: Exception) {
+                    log("Actualisation des trajets impossible (${e.javaClass.simpleName})", e)
+                }
+                redrawIfAny()
+            }
+            .catch { e ->
+                if (e is CancellationException) throw e
+                log("Observation des trajets pour le redessin des widgets interrompue (${e.javaClass.simpleName})", e)
+            }
+            .launchIn(scope)
+    }
+
     private suspend fun redrawIfAny() {
         try {
-            if (deps.liveWidgetIds.get().isEmpty()) return
+            if (!deps.anyWidgetLive()) return
             deps.widgetRefresher.redraw()
         } catch (e: CancellationException) {
             throw e

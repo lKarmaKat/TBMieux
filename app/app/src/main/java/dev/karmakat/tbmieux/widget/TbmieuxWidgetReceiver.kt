@@ -32,7 +32,7 @@ class WidgetLifecycle(private val deps: WidgetDependencies) {
 
     suspend fun onDisabled() {
         // Un widget a pu être reposé entre l'événement et ce traitement asynchrone : on ne coupe rien alors.
-        if (deps.liveWidgetIds.get().isNotEmpty()) return
+        if (deps.anyWidgetLive()) return
         deps.widgetScheduler.cancelAll()
         deps.widgetRefreshState.clear()
     }

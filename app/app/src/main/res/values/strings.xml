@@ -463,7 +463,6 @@
     <!-- Détail d'un trajet et résultats (S9b) -->
     <string name="trip_detail_title">Détail du trajet</string>
     <string name="trip_detail_open">Voir les prochains départs : %1$s</string>
-    <string name="trip_detail_open_label">Prochains départs</string>
     <string name="trip_detail_missing">Ce trajet n\'existe plus.</string>
     <string name="trip_detail_load_failed">Impossible de lire ce trajet.</string>
     <string name="trip_detail_loading">Calcul des itinéraires…</string>
@@ -486,9 +485,7 @@
     <string name="trip_invalid_itinerary">L\'arrêt de descente est situé avant l\'arrêt de montée dans ce sens : itinéraire à corriger.</string>
     <string name="trip_unavailable_itinerary">Données indisponibles</string>
     <string name="trip_not_loaded">Non chargé</string>
-    <string name="trip_step_board_line">%1$s</string>
     <string name="trip_step_alight_line">→ %1$s</string>
-    <string name="trip_step_ride">%1$d min</string>
     <string name="trip_step_theoretical">Heure théorique, sans temps réel</string>
     <string name="trip_step_spoken">Étape %1$d, ligne %2$s, monter à %3$s à %4$s</string>
     <string name="trip_step_spoken_alight">, descendre à %1$s à %2$s, %3$s de trajet</string>
@@ -516,15 +513,30 @@
     <string name="trip_nav_previous">‹ Précédent</string>
     <string name="trip_nav_next">Suivant › %1$s</string>
     <string name="trip_nav_none">Plus de départ</string>
-    <string name="trip_nav_previous_description">Départ précédent</string>
     <string name="trip_nav_previous_description_time">Départ précédent à %1$s</string>
     <string name="trip_nav_previous_disabled">Départ précédent, indisponible : premier départ</string>
     <string name="trip_nav_next_description">Départ suivant à %1$s</string>
     <string name="trip_nav_next_disabled">Départ suivant, indisponible : plus de départ</string>
-    <string name="trip_nav_disabled_state">désactivé</string>
     <string name="trip_itinerary_spoken">%1$s, itinéraire %2$d, %3$s</string>
     <string name="trip_spoken_lines_then">ligne %1$s</string>
     <string name="trip_spoken_lines_join">" puis "</string>
     <string name="trip_spoken_row_none">%1$s, itinéraire %2$d, aucun départ</string>
     <string name="trip_spoken_row_unavailable">%1$s, itinéraire %2$d, données indisponibles</string>
+
+    <!-- Widget des trajets (S9b) -->
+    <string name="widget_trips_name">Trajets</string>
+    <string name="widget_trips_description">Vos trajets dans leur ordre fixe : le trajet actif avec ses itinéraires et ses prochains départs.</string>
+    <string name="widget_trips_title">Trajets</string>
+    <string name="widget_trips_empty">Aucun trajet — touchez pour en créer</string>
+    <string name="widget_trips_empty_spoken">Aucun trajet. Touchez pour ouvrir TBMieux et créer un trajet.</string>
+    <string name="widget_trips_header_description">Ouvrir TBMieux, trajets mis à jour à %1$s</string>
+    <string name="widget_trips_header_description_none">Ouvrir TBMieux, trajets non encore chargés</string>
+    <string name="widget_trips_inactive_description">%1$s, trajet inactif, lignes %2$s. Touchez pour voir le détail.</string>
+    <string name="widget_trips_inactive_no_lines_description">%1$s, trajet inactif. Touchez pour voir le détail.</string>
+    <string name="widget_trips_dimmed_description">%1$s, %2$s. Touchez pour voir le détail.</string>
+    <string name="widget_trips_active_description">%1$s, trajet prioritaire. Touchez pour voir le détail.</string>
+    <string name="widget_trips_preview_line">Aller travail · 8:14 dans 4 min · arrivée 8:57</string>
+    <string name="widget_trips_invalid">Itinéraire à corriger</string>
+    <string name="widget_trips_row_invalid">%1$s, itinéraire %2$d, à corriger</string>
+    <string name="widget_trips_arrival">→ %1$s</string>
 </resources>

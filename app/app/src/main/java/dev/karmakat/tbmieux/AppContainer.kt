@@ -23,7 +23,13 @@ import dev.karmakat.tbmieux.data.repository.RoomDepartureCache
 import dev.karmakat.tbmieux.data.repository.RoomLineDirectory
 import dev.karmakat.tbmieux.data.repository.RoomFavoriteRepository
 import dev.karmakat.tbmieux.data.repository.RoomTripRepository
+import dev.karmakat.tbmieux.domain.Trip
 import dev.karmakat.tbmieux.domain.TripRepository
+import dev.karmakat.tbmieux.domain.TripResult
+import dev.karmakat.tbmieux.domain.TripResultsStore
+import dev.karmakat.tbmieux.widget.TripWidgetDependencies
+import dev.karmakat.tbmieux.widget.TripsWidget
+import dev.karmakat.tbmieux.widget.systemLiveTripWidgetIds
 import dev.karmakat.tbmieux.data.repository.StopCatalogRepository
 import dev.karmakat.tbmieux.domain.AlertCache
 import dev.karmakat.tbmieux.domain.DepartureCache
@@ -197,7 +203,27 @@ class AppContainer(
 
     override val liveWidgetIds: LiveWidgetIds by lazy { systemLiveWidgetIds(appContext) }
 
-    override val widgetUpdater: WidgetUpdater = WidgetUpdater { TbmieuxWidget.updateAllWidgets(appContext) }
+    override val widgetUpdater: WidgetUpdater = WidgetUpdater {
+        try {
+            TbmieuxWidget.updateAllWidgets(appContext)
+        } finally {
+            // Le widget des trajets est redessiné même si celui des favoris a échoué.
+            TripsWidget.updateAllWidgets(appContext)
+        }
+    }
+
+    /** Résultats de trajets lus par le widget des trajets (mémoire, perdus avec le processus). */
+    val tripResultsStore = TripResultsStore()
+
+    /** Widget des trajets (S9b) : mêmes planification, redessin et actualisation que celui des favoris. */
+    override val tripWidget: TripWidgetDependencies by lazy {
+        object : TripWidgetDependencies {
+            override val tripRepository: TripRepository get() = this@AppContainer.tripRepository
+            override suspend fun compute(trips: List<Trip>): List<TripResult> = computeTripResults(trips)
+            override val results: TripResultsStore get() = tripResultsStore
+            override val liveTripWidgetIds: LiveWidgetIds by lazy { systemLiveTripWidgetIds(appContext) }
+        }
+    }
 
     override val widgetScheduler: WidgetWorkScheduler by lazy { WidgetScheduler(appContext) }
 

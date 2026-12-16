@@ -44,6 +44,19 @@
                 android:name="android.appwidget.provider"
                 android:resource="@xml/tbmieux_widget_info" />
         </receiver>
+
+        <!-- Widget des trajets (S9b). Non exporté, comme le précédent : APPWIDGET_UPDATE vient du système. -->
+        <receiver
+            android:name=".widget.TripsWidgetReceiver"
+            android:exported="false"
+            android:label="@string/widget_trips_name">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/tbmieux_trips_widget_info" />
+        </receiver>
     </application>
 
 </manifest>

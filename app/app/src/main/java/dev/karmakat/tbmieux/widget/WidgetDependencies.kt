@@ -70,6 +70,9 @@ interface WidgetDependencies {
     val widgetScheduler: WidgetWorkScheduler
     val widgetRefresher: WidgetRefresher
 
+    /** Widget des trajets (S9b) ; `null` quand il n'est pas fourni (tests des autres widgets). */
+    val tripWidget: TripWidgetDependencies? get() = null
+
     /** Favori d'où vient une demande « Ajouter un widget », consommé par la configuration du nouveau widget. */
     val pendingWidgetPin: PendingWidgetPin
 
@@ -106,6 +109,10 @@ fun WidgetDependencies.redrawAfterConfiguration(): Job {
         }
     }
 }
+
+/** Au moins un widget (favoris ou trajets) est posé : sinon, plus rien à planifier. */
+suspend fun WidgetDependencies.anyWidgetLive(): Boolean =
+    liveWidgetIds.get().isNotEmpty() || tripWidget?.liveTripWidgetIds?.get()?.isNotEmpty() == true
 
 /** À implémenter par la classe `Application`. */
 interface WidgetDependenciesProvider {
