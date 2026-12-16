@@ -422,6 +422,7 @@ private fun SearchStep(
                 Text(stringResource(R.string.add_search_loading))
             }
             SearchState.Error -> Message(stringResource(R.string.add_search_error))
+            SearchState.PickedStopUnknown -> Message(stringResource(R.string.add_picked_stop_unknown))
             is SearchState.NoResults -> Message(stringResource(R.string.add_search_no_results, search.query))
             is SearchState.Results -> LazyColumn(contentPadding = PaddingValues(bottom = 16.dp)) {
                 if (search.truncated) {

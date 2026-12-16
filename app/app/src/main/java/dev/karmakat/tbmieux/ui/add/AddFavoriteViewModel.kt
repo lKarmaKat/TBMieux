@@ -34,6 +34,9 @@ sealed interface SearchState {
     data object Idle : SearchState
     data object Loading : SearchState
     data object Error : SearchState
+
+    /** L'arrêt choisi sur la carte n'existe pas (ou plus) dans le référentiel : ce n'est pas une panne de recherche. */
+    data object PickedStopUnknown : SearchState
     data class NoResults(val query: String) : SearchState
 
     /** @property truncated vrai si d'autres arrêts correspondent : l'utilisateur doit affiner sa recherche. */
@@ -222,20 +225,24 @@ class AddFavoriteViewModel(
 
     /**
      * Retour de « Choisir sur la carte » (C1) : l'arrêt physique choisi mène directement au choix de la ligne, comme après une
-     * recherche. Un arrêt inconnu ou sans ligne n'est pas proposé (message d'erreur de recherche, on reste sur la première étape).
+     * recherche. Un arrêt inconnu ou sans ligne n'est pas proposé : message adapté ([SearchState.PickedStopUnknown]), on repart de la
+     * première étape (voie « par arrêt »). Une vraie panne de lecture garde le message d'erreur de recherche.
      */
     fun onStopPicked(stopPointRef: String) {
         viewModelScope.launch {
+            var failed = false
             val choice = try {
                 catalog.stopPoint(stopPointRef)
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
+                failed = true
                 null
             }
             directionsJob?.cancel()
             if (choice == null) {
-                _state.update { it.copy(stack = listOf(AddStep.Search), search = SearchState.Error) }
+                val search = if (failed) SearchState.Error else SearchState.PickedStopUnknown
+                _state.update { it.copy(stack = listOf(AddStep.Search), mode = AddMode.ByStop, search = search) }
             } else {
                 _state.update { it.copy(stack = listOf(AddStep.Search, AddStep.Lines(choice)), mode = AddMode.ByStop) }
             }
