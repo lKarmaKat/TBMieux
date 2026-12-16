@@ -1,5 +1,8 @@
 package dev.karmakat.tbmieux.ui.map
 
+import android.content.ActivityNotFoundException
+import android.content.Intent
+import android.net.Uri
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -46,10 +49,12 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
@@ -78,6 +83,7 @@ import dev.karmakat.tbmieux.domain.LineSummary
 import dev.karmakat.tbmieux.domain.MapSearch
 import dev.karmakat.tbmieux.domain.MapUiState
 import dev.karmakat.tbmieux.domain.NearbyStop
+import dev.karmakat.tbmieux.domain.SheetDetent
 import dev.karmakat.tbmieux.domain.SheetPassages
 import dev.karmakat.tbmieux.domain.StopGroup
 import dev.karmakat.tbmieux.domain.StopSheet
@@ -86,6 +92,7 @@ import dev.karmakat.tbmieux.ui.common.DepartureTextFormatter
 import dev.karmakat.tbmieux.ui.common.DepartureTimeView
 import dev.karmakat.tbmieux.ui.common.LineBadge
 import dev.karmakat.tbmieux.ui.common.rememberDepartureTextFormatter
+import kotlinx.coroutines.launch
 
 const val MAP_SCREEN_TAG = "map_screen"
 const val MAP_SEARCH_TAG = "map_search_field"
@@ -106,10 +113,11 @@ fun coupleTag(key: CoupleKey) = "couple_${key.lineRef}_${key.directionRef}"
 fun starTag(key: CoupleKey) = "star_${key.lineRef}_${key.directionRef}"
 
 private const val SHEET_MAX_HEIGHT_FRACTION = 0.5f
+private const val COURSE_MAX_HEIGHT_FRACTION = 0.6f
 private const val SHEET_PASSAGES = 3
 private const val SELECTED_PASSAGES = 4
 
-/** Branche le modèle de vue : événements (arrêt choisi, favoris) et retour (ferme d'abord la fiche). */
+/** Branche le modèle de vue : événements (arrêt choisi, favoris), retour (course, plein écran, puis fiche) et lien « Infos pratiques ». */
 @Composable
 fun MapRoute(
     viewModel: MapViewModel,
@@ -119,9 +127,13 @@ fun MapRoute(
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     val snackbar = remember { SnackbarHostState() }
+    val scope = rememberCoroutineScope()
+    val context = LocalContext.current
     val added = stringResource(R.string.favorite_map_added)
     val removed = stringResource(R.string.favorite_map_removed)
     val failed = stringResource(R.string.favorite_map_failed)
+    val practicalUrl = stringResource(R.string.practical_url)
+    val practicalFailed = stringResource(R.string.practical_failed)
     LaunchedEffect(viewModel) {
         viewModel.events.collect { event ->
             when (event) {
@@ -132,7 +144,32 @@ fun MapRoute(
             }
         }
     }
-    BackHandler(enabled = state.sheet != null) { viewModel.closeSheet() }
+    // Retour : d'abord le détail de la course, puis le plein écran (redescend au cran moyen), puis la fiche.
+    BackHandler(enabled = state.sheet != null) {
+        val sheet = state.sheet
+        when {
+            sheet?.course != null -> viewModel.closeCourse()
+            sheet?.detent == SheetDetent.Full -> viewModel.setDetent(SheetDetent.Half)
+            else -> viewModel.closeSheet()
+        }
+    }
+    val fullActions = FullSheetActions(
+        onSelectCouple = viewModel::selectCouple,
+        onStar = viewModel::onStarTapped,
+        onBackToMap = { viewModel.setDetent(SheetDetent.Half) },
+        onPreviousDay = viewModel::previousDay,
+        onNextDay = viewModel::nextDay,
+        onSelectDate = viewModel::selectDate,
+        onPickHour = viewModel::pickHour,
+        onOpenCourse = viewModel::openCourse,
+        onOpenPractical = {
+            try {
+                context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(practicalUrl)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+            } catch (e: ActivityNotFoundException) {
+                scope.launch { snackbar.showSnackbar(practicalFailed) }
+            }
+        },
+    )
     MapScreen(
         state = state,
         surface = surface,
@@ -152,6 +189,12 @@ fun MapRoute(
         onRefresh = viewModel::refresh,
         onChoose = viewModel::choose,
         onRetryLoad = viewModel::retryLoad,
+        onSetDetent = viewModel::setDetent,
+        onDetentUp = viewModel::detentUp,
+        onDetentDown = viewModel::detentDown,
+        onToggleDetent = viewModel::toggleDetent,
+        onCloseCourse = viewModel::closeCourse,
+        fullActions = fullActions,
     )
 }
 
@@ -175,7 +218,15 @@ fun MapScreen(
     onRefresh: () -> Unit,
     onChoose: () -> Unit,
     onRetryLoad: () -> Unit,
+    onSetDetent: (SheetDetent) -> Unit,
+    onDetentUp: () -> Unit,
+    onDetentDown: () -> Unit,
+    onToggleDetent: () -> Unit,
+    onCloseCourse: () -> Unit,
+    fullActions: FullSheetActions,
 ) {
+    // Plein écran : la fiche recouvre la carte et ses commandes ; le détail d'une course redonne la carte (tracé) au-dessus d'un panneau.
+    val fullOpen = state.sheet?.let { it.detent == SheetDetent.Full && it.course == null } == true
     var baseMapAvailable by remember { mutableStateOf(true) }
     val dark = isSystemInDarkTheme()
     val mapDescription = stringResource(R.string.map_description)
@@ -196,29 +247,37 @@ fun MapScreen(
             CircularProgressIndicator(Modifier.align(Alignment.Center))
         }
 
-        Column(Modifier.align(Alignment.TopCenter).statusBarsPadding().padding(horizontal = 12.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            SearchBar(state, onBack, onQueryChange, onClearSearch)
-            SearchResults(state.search, onSelectGroup)
-            Pills(state, baseMapAvailable, onRetryLoad)
-        }
+        if (!fullOpen) {
+            Column(Modifier.align(Alignment.TopCenter).statusBarsPadding().padding(horizontal = 12.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                SearchBar(state, onBack, onQueryChange, onClearSearch)
+                SearchResults(state.search, onSelectGroup)
+                Pills(state, baseMapAvailable, onRetryLoad)
+            }
 
-        BoxWithConstraints(Modifier.align(Alignment.BottomCenter).fillMaxWidth()) {
-            val maxPanel = maxHeight * SHEET_MAX_HEIGHT_FRACTION
-            Column(Modifier.fillMaxWidth().navigationBarsPadding()) {
-                Attribution(Modifier.align(Alignment.End))
-                BottomPanel(
-                    state = state,
-                    maxHeight = maxPanel,
-                    onStopTapped = onStopTapped,
-                    onCloseSheet = onCloseSheet,
-                    onSelectCouple = onSelectCouple,
-                    onToggleExpanded = onToggleExpanded,
-                    onStar = onStar,
-                    onRefresh = onRefresh,
-                    onChoose = onChoose,
-                )
+            BoxWithConstraints(Modifier.align(Alignment.BottomCenter).fillMaxWidth()) {
+                val boxHeight = maxHeight
+                Column(Modifier.fillMaxWidth().navigationBarsPadding()) {
+                    Attribution(Modifier.align(Alignment.End))
+                    BottomPanel(
+                        state = state,
+                        maxHeight = boxHeight * (if (state.sheet?.course != null) COURSE_MAX_HEIGHT_FRACTION else SHEET_MAX_HEIGHT_FRACTION),
+                        onStopTapped = onStopTapped,
+                        onCloseSheet = onCloseSheet,
+                        onSelectCouple = onSelectCouple,
+                        onToggleExpanded = onToggleExpanded,
+                        onStar = onStar,
+                        onRefresh = onRefresh,
+                        onChoose = onChoose,
+                        onSetDetent = onSetDetent,
+                        onDetentUp = onDetentUp,
+                        onDetentDown = onDetentDown,
+                        onToggleDetent = onToggleDetent,
+                        onCloseCourse = onCloseCourse,
+                    )
+                }
             }
         }
+        state.sheet?.takeIf { fullOpen }?.let { StopSheetFull(state, it, fullActions) }
         SnackbarHost(snackbarHostState, Modifier.align(Alignment.TopCenter).statusBarsPadding().padding(top = 72.dp))
     }
     state.sheet?.confirmRemove?.let { key ->
@@ -347,18 +406,38 @@ private fun BottomPanel(
     onStar: (CoupleKey) -> Unit,
     onRefresh: () -> Unit,
     onChoose: () -> Unit,
+    onSetDetent: (SheetDetent) -> Unit,
+    onDetentUp: () -> Unit,
+    onDetentDown: () -> Unit,
+    onToggleDetent: () -> Unit,
+    onCloseCourse: () -> Unit,
 ) {
+    val sheet = state.sheet
+    val course = sheet?.course
+    if (sheet != null && course != null) {
+        CoursePanel(state, sheet, course, maxHeight, onCloseCourse)
+        return
+    }
     Surface(
         Modifier.fillMaxWidth().heightIn(max = maxHeight),
         shape = RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp),
         tonalElevation = 8.dp,
         shadowElevation = 8.dp,
     ) {
-        val sheet = state.sheet
-        if (sheet != null) {
-            StopSheetContent(state, sheet, onCloseSheet, onSelectCouple, onToggleExpanded, onStar, onRefresh, onChoose)
-        } else {
+        if (sheet == null) {
             NearbyContent(state.nearby, state.ready, onStopTapped)
+        } else if (sheet.detent == SheetDetent.Collapsed) {
+            CollapsedBanner(
+                stopName = sheet.stop.name,
+                couple = sheet.selectedCouple,
+                official = sheet.selectedCouple?.let { state.colors[it.key.lineRef] },
+                starred = sheet.selectedCouple?.let { state.favoriteOf(it.key) != null } == true,
+                onUp = onDetentUp,
+                onDown = onDetentDown,
+                onStar = { sheet.selectedCouple?.let { onStar(it.key) } },
+            )
+        } else {
+            StopSheetContent(state, sheet, onCloseSheet, onSelectCouple, onToggleExpanded, onStar, onRefresh, onChoose, onSetDetent, onDetentUp, onDetentDown, onToggleDetent)
         }
     }
 }
@@ -417,6 +496,10 @@ private fun StopSheetContent(
     onStar: (CoupleKey) -> Unit,
     onRefresh: () -> Unit,
     onChoose: () -> Unit,
+    onSetDetent: (SheetDetent) -> Unit,
+    onDetentUp: () -> Unit,
+    onDetentDown: () -> Unit,
+    onToggleDetent: () -> Unit,
 ) {
     val presenter = remember { DeparturePresenter() }
     val formatter = rememberDepartureTextFormatter()
@@ -425,7 +508,8 @@ private fun StopSheetContent(
         sheet.stop.name,
     )
     Column(Modifier.fillMaxWidth().testTag(MAP_SHEET_TAG).verticalScroll(rememberScrollState()).padding(bottom = 12.dp)) {
-        Row(Modifier.fillMaxWidth().padding(start = 16.dp, top = 8.dp, end = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+        SheetHandle(sheet.detent, onDetentUp, onDetentDown, onToggleDetent)
+        Row(Modifier.fillMaxWidth().padding(start = 16.dp, end = 4.dp), verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f).clearAndSetSemantics { contentDescription = titleDescription; heading() }) {
                 Text(sheet.stop.name, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold, maxLines = 2, overflow = TextOverflow.Ellipsis)
                 if (sheet.wheelchair == Wheelchair.Accessible) {
@@ -481,6 +565,12 @@ private fun StopSheetContent(
                 val label = stringResource(if (sheet.expanded) R.string.sheet_collapse else R.string.sheet_expand)
                 TextButton(onClick = onToggleExpanded, Modifier.padding(horizontal = 8.dp).defaultMinSize(minHeight = 48.dp).testTag(MAP_EXPAND_TAG)) { Text(label) }
             }
+            val allDescription = stringResource(R.string.sheet_all_timetables_description)
+            TextButton(
+                onClick = { onSetDetent(SheetDetent.Full) },
+                Modifier.padding(horizontal = 8.dp).defaultMinSize(minHeight = 48.dp).testTag(SHEET_ALL_TIMETABLES_TAG)
+                    .semantics { contentDescription = allDescription },
+            ) { Text(stringResource(R.string.sheet_all_timetables)) }
             if (sheet.routeUnavailable) {
                 Text(
                     stringResource(R.string.sheet_route_unavailable),
@@ -535,9 +625,6 @@ private fun CoupleRow(
         else -> stringResource(R.string.sheet_passages_loading)
     }
     val description = stringResource(R.string.couple_description, couple.line.code, spokenDirection, passagesSpoken)
-    // Libellé stable : l'état (coché ou non) est porté par `toggleableState`, l'action par l'étiquette du clic.
-    val starDescription = stringResource(R.string.star_description, couple.line.code, spokenDirection, stopName)
-    val starAction = stringResource(if (starred) R.string.star_remove_action else R.string.star_add_action)
     Row(
         Modifier.fillMaxWidth().background(if (selected) MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.5f) else Color.Transparent),
         verticalAlignment = Alignment.CenterVertically,
@@ -568,21 +655,7 @@ private fun CoupleRow(
                 }
             }
         }
-        IconButton(
-            onClick = onStar,
-            Modifier.size(48.dp).testTag(starTag(couple.key)).clearAndSetSemantics {
-                contentDescription = starDescription
-                role = Role.Checkbox
-                toggleableState = if (starred) ToggleableState.On else ToggleableState.Off
-                onClick(label = starAction) { onStar(); true }
-            },
-        ) {
-            Icon(
-                if (starred) Icons.Filled.Star else Icons.Outlined.Star,
-                contentDescription = null,
-                tint = if (starred) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-        }
+        StarButton(couple, stopName, starred, onStar)
     }
 }
 

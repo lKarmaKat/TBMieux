@@ -2,7 +2,19 @@ package dev.karmakat.tbmieux.ui.map
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import dev.karmakat.tbmieux.domain.AlertCache
+import dev.karmakat.tbmieux.domain.AlertRefreshLauncher
 import dev.karmakat.tbmieux.domain.CameraRequest
+import dev.karmakat.tbmieux.domain.CourseView
+import dev.karmakat.tbmieux.domain.DayTimetable
+import dev.karmakat.tbmieux.domain.NoSchedule
+import dev.karmakat.tbmieux.domain.ParisZone
+import dev.karmakat.tbmieux.domain.RefreshAlerts
+import dev.karmakat.tbmieux.domain.ScheduleSource
+import dev.karmakat.tbmieux.domain.ScheduledPassage
+import dev.karmakat.tbmieux.domain.SheetDetent
+import dev.karmakat.tbmieux.domain.TimetableDates
+import dev.karmakat.tbmieux.domain.defaultHour
 import dev.karmakat.tbmieux.domain.Couple
 import dev.karmakat.tbmieux.domain.CoupleKey
 import dev.karmakat.tbmieux.domain.Departure
@@ -28,6 +40,7 @@ import dev.karmakat.tbmieux.domain.nearestStops
 import dev.karmakat.tbmieux.domain.normalizeForSearch
 import java.time.Clock
 import java.time.Duration
+import java.time.LocalDate
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.FlowPreview
 import kotlinx.coroutines.Job
@@ -71,6 +84,12 @@ class MapViewModel(
     private val searchDebounceMillis: Long = SEARCH_DEBOUNCE_MILLIS,
     private val tickMillis: Long = TICK_MILLIS,
     private val minRefreshGap: Duration = MIN_REFRESH_GAP,
+    /** Horaires théoriques du GTFS (cran plein écran, détail d'une course, C2). */
+    private val schedule: ScheduleSource = NoSchedule,
+    /** Messages du réseau (cache S4) pour l'info trafic de la ligne ; `null` : pas d'info trafic. */
+    private val alertCache: AlertCache? = null,
+    /** Actualisation des messages à l'ouverture du plein écran (mêmes plafonds que les autres écrans) ; `null` : aucune. */
+    refreshAlerts: RefreshAlerts? = null,
 ) : ViewModel() {
 
     private val _state = MutableStateFlow(MapUiState(pickMode = pickMode, now = clock.instant()))
@@ -82,7 +101,10 @@ class MapViewModel(
     private var fetchJob: Job? = null
     private var tickJob: Job? = null
     private var searchGroupJob: Job? = null
+    private var timetableJob: Job? = null
+    private var courseJob: Job? = null
     private var cameraId = 0L
+    private val alertRefresh = refreshAlerts?.let(::AlertRefreshLauncher)
 
     private val _events = Channel<MapEvent>(Channel.BUFFERED)
     val events: Flow<MapEvent> = _events.receiveAsFlow()
@@ -97,6 +119,17 @@ class MapViewModel(
             }
         }
         viewModelScope.launch { favorites.favorites.collect { list -> _state.update { it.copy(favorites = list) } } }
+        alertCache?.let { cache ->
+            viewModelScope.launch {
+                try {
+                    cache.observe().collect { c -> _state.update { it.copy(alerts = c.alerts, alertsFetchedAt = c.fetchedAt) } }
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: Exception) {
+                    // Info trafic : confort, jamais bloquant.
+                }
+            }
+        }
         viewModelScope.launch { query.debounce(searchDebounceMillis).distinctUntilChanged().collectLatest { runSearch(it) } }
     }
 
@@ -236,6 +269,8 @@ class MapViewModel(
         val stop = _state.value.stops.firstOrNull { it.stopPointRef == stopPointRef } ?: return
         sheetJob?.cancel()
         fetchJob?.cancel()
+        timetableJob?.cancel()
+        courseJob?.cancel()
         _state.update { it.copy(sheet = StopSheet(stop), route = null, severalQuays = false, now = clock.instant()) }
         startTicker()
         sheetJob = viewModelScope.launch {
@@ -255,6 +290,8 @@ class MapViewModel(
                 dev.karmakat.tbmieux.domain.Wheelchair.Unknown
             }
             updateSheet(stopPointRef) { it.copy(couples = couples, selected = couples.firstOrNull()?.key, wheelchair = wheelchair) }
+            // Plein écran demandé avant l'arrivée des couples : les horaires attendaient le couple sélectionné.
+            _state.value.sheet?.timetable?.let { loadTimetable(it.date) }
             updateRoute()
             fetchPassages(stop)
         }
@@ -263,6 +300,8 @@ class MapViewModel(
     fun closeSheet() {
         sheetJob?.cancel()
         fetchJob?.cancel()
+        timetableJob?.cancel()
+        courseJob?.cancel()
         tickJob?.cancel()
         _state.update { it.copy(sheet = null, route = null) }
     }
@@ -309,12 +348,16 @@ class MapViewModel(
             } catch (e: Exception) {
                 SheetPassages.Failed
             }
+            val selectedBefore = _state.value.sheet?.selected
             updateSheet(stop.stopPointRef) { sheet ->
                 val refined = (result as? SheetPassages.Loaded)?.let { refine(sheet, it.batch.departures) } ?: sheet
                 // Un échec d'actualisation garde les passages déjà affichés ; sans passages, il est signalé.
                 val passages = if (result is SheetPassages.Failed && sheet.passages is SheetPassages.Loaded) sheet.passages else result
                 refined.copy(passages = passages, refreshing = false)
             }
+            // Le couple sélectionné peut changer avec les passages observés : les horaires affichés suivent.
+            val selectedAfter = _state.value.sheet?.selected
+            if (selectedBefore != selectedAfter) _state.value.sheet?.timetable?.let { loadTimetable(it.date) }
             if (result is SheetPassages.Loaded) updateRoute()
             _state.update { it.copy(now = clock.instant()) }
         }
@@ -344,8 +387,11 @@ class MapViewModel(
     fun selectCouple(key: CoupleKey) {
         val sheet = _state.value.sheet ?: return
         if (sheet.couples.none { it.key == key } || sheet.selected == key) return
-        updateSheet(sheet.stop.stopPointRef) { it.copy(selected = key) }
+        courseJob?.cancel()
+        updateSheet(sheet.stop.stopPointRef) { it.copy(selected = key, course = null) }
         viewModelScope.launch { updateRoute() }
+        // Les horaires affichés sont ceux du couple : on les recharge pour le nouveau sens, au même jour.
+        sheet.timetable?.let { loadTimetable(it.date) }
     }
 
     fun toggleExpanded() {
@@ -407,6 +453,146 @@ class MapViewModel(
                 _state.update { it.copy(now = clock.instant()) }
             }
         }
+    }
+
+    // --- Crans de la fiche (C2) ----------------------------------------------------------------------------------
+
+    /** Tire ou touche : passe au cran voulu. Le plein écran charge « Tous les horaires » et rafraîchit l'info trafic. */
+    fun setDetent(detent: SheetDetent) {
+        val sheet = _state.value.sheet ?: return
+        if (sheet.detent == detent) return
+        updateSheet(sheet.stop.stopPointRef) { it.copy(detent = detent) }
+        if (detent == SheetDetent.Full) {
+            if (sheet.timetable == null) loadTimetable(today())
+            alertRefresh?.launch(viewModelScope, force = false)
+        }
+    }
+
+    /** Toucher la poignée : mi-hauteur <-> plein écran ; depuis le bandeau, rouvre à mi-hauteur. */
+    fun toggleDetent() {
+        val sheet = _state.value.sheet ?: return
+        setDetent(if (sheet.detent == SheetDetent.Half) SheetDetent.Full else SheetDetent.Half)
+    }
+
+    /** Tirer vers le haut. */
+    fun detentUp() = _state.value.sheet?.let { setDetent(it.detent.up()) }
+
+    /** Tirer vers le bas. */
+    fun detentDown() = _state.value.sheet?.let { setDetent(it.detent.down()) }
+
+    // --- Tous les horaires (C2) ------------------------------------------------------------------------------------
+
+    /** Jour précédent (jamais avant aujourd'hui). */
+    fun previousDay() = shiftDay(-1)
+
+    /** Jour suivant (au plus [TimetableDates.MAX_DAYS_AHEAD] jours devant). */
+    fun nextDay() = shiftDay(1)
+
+    private fun shiftDay(delta: Long) {
+        val table = _state.value.sheet?.timetable ?: return
+        selectDate(table.date.plusDays(delta))
+    }
+
+    /** Date choisie dans le sélecteur ; hors bornes ou inchangée : ignorée. */
+    fun selectDate(date: LocalDate) {
+        val state = _state.value
+        val table = state.sheet?.timetable ?: return
+        val today = today()
+        if (date == table.date || date < today || date > today.plusDays(TimetableDates.MAX_DAYS_AHEAD)) return
+        loadTimetable(date)
+    }
+
+    /** Pastille d'heure touchée : liste des passages de cette heure. */
+    fun pickHour(hour: Int) {
+        val sheet = _state.value.sheet ?: return
+        val table = sheet.timetable ?: return
+        if (hour !in table.hours) return
+        updateSheet(sheet.stop.stopPointRef) { it.copy(timetable = table.copy(hour = hour)) }
+    }
+
+    private fun today(): LocalDate = clock.instant().atZone(ParisZone).toLocalDate()
+
+    private fun loadTimetable(date: LocalDate) {
+        val sheet = _state.value.sheet ?: return
+        val couple = sheet.selectedCouple
+        timetableJob?.cancel()
+        val stopRef = sheet.stop.stopPointRef
+        if (couple == null) {
+            // Les couples ne sont pas encore connus : on réessaie à leur arrivée (voir `selectStop`).
+            updateSheet(stopRef) { it.copy(timetable = DayTimetable(date, loading = true)) }
+            return
+        }
+        updateSheet(stopRef) { it.copy(timetable = DayTimetable(date, loading = true)) }
+        timetableJob = viewModelScope.launch {
+            var available = true
+            var failed = false
+            var passages = emptyList<ScheduledPassage>()
+            try {
+                available = schedule.isAvailable()
+                if (available) passages = schedule.passagesOn(stopRef, couple.key.lineRef, couple.key.directionRef, date)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                failed = true
+            }
+            val hour = defaultHour(passages, date, clock.instant())
+            _state.update { state ->
+                val current = state.sheet
+                // Le couple, l'arrêt ou le jour ont pu changer pendant la lecture : on ne pose que le résultat encore attendu.
+                if (current == null || current.stop.stopPointRef != stopRef || current.selected != couple.key || current.timetable?.date != date) {
+                    state
+                } else {
+                    state.copy(sheet = current.copy(timetable = DayTimetable(date, loading = false, available = available, failed = failed, passages = passages, hour = hour)))
+                }
+            }
+        }
+    }
+
+    // --- Détail d'une course (C2) ----------------------------------------------------------------------------------
+
+    /** Heure touchée dans la liste : arrêts et heures de la course. La fiche et son cran sont conservés dessous. */
+    fun openCourse(passage: ScheduledPassage) {
+        val sheet = _state.value.sheet ?: return
+        val stopRef = sheet.stop.stopPointRef
+        courseJob?.cancel()
+        updateSheet(stopRef) { it.copy(course = CourseView(passage)) }
+        courseJob = viewModelScope.launch {
+            val detail = try {
+                schedule.course(passage.tripId, passage.stopIndex)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                null
+            }
+            val colors = _state.value.colors
+            _state.update { state ->
+                val current = state.sheet
+                if (current == null || current.stop.stopPointRef != stopRef || current.course?.passage?.tripId != passage.tripId) return@update state
+                // Tracé de la course : celui du couple (déjà dessiné) ; sans tracé GTFS, la ligne brisée de ses arrêts.
+                val key = current.selected
+                val couple = current.selectedCouple
+                val fallback = if (state.route == null && detail != null && key != null && couple != null) {
+                    val points = detail.stops.mapNotNull { s -> if (s.latitude != null && s.longitude != null) GeoPoint(s.latitude, s.longitude) else null }
+                    val badge = lineBadgeColors(colors[key.lineRef], couple.line.code)
+                    points.takeIf { it.size >= 2 }?.let { RouteOverlay(key, it, badge.light.background, badge.dark.background) }
+                } else {
+                    null
+                }
+                state.copy(
+                    route = state.route ?: fallback,
+                    sheet = current.copy(course = CourseView(passage, loading = false, detail = detail, unavailable = detail == null)),
+                )
+            }
+        }
+    }
+
+    /** Retour du détail : la fiche revient telle qu'elle était (cran, date, heure). */
+    fun closeCourse() {
+        val sheet = _state.value.sheet ?: return
+        if (sheet.course == null) return
+        courseJob?.cancel()
+        updateSheet(sheet.stop.stopPointRef) { it.copy(course = null) }
+        viewModelScope.launch { updateRoute() }
     }
 
     // --- Favoris : une étoile = un favori ---------------------------------------------------------------------

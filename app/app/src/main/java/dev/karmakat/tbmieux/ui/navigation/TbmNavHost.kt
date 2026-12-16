@@ -354,6 +354,9 @@ private fun MapDestination(container: AppContainer, pickMode: Boolean, onBack: (
                     favorites = container.favoriteRepository,
                     lastStop = container.lastStopStore,
                     clock = container.clock,
+                    schedule = container.mapSchedule,
+                    alertCache = container.alertCache,
+                    refreshAlerts = container.refreshAlerts,
                 )
             }
         },

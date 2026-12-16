@@ -595,4 +595,59 @@
     <string name="favorite_map_added">Favori ajouté</string>
     <string name="favorite_map_removed">Favori retiré</string>
     <string name="favorite_map_failed">Action impossible sur le favori</string>
+
+    <!-- Fiche d'arrêt, crans et plein écran (C2) -->
+    <string name="sheet_handle_description">Hauteur de la fiche, %1$s</string>
+    <string name="sheet_detent_collapsed">réduite</string>
+    <string name="sheet_detent_half">à mi-hauteur</string>
+    <string name="sheet_detent_full">plein écran</string>
+    <string name="sheet_handle_up">Agrandir la fiche</string>
+    <string name="sheet_handle_down">Réduire la fiche</string>
+    <string name="sheet_banner_description">Arrêt %1$s, ligne %2$s. Toucher pour rouvrir la fiche</string>
+    <string name="sheet_banner_no_line_description">Arrêt %1$s. Toucher pour rouvrir la fiche</string>
+    <string name="sheet_all_timetables">Tous les horaires</string>
+    <string name="sheet_all_timetables_description">Tous les horaires : ouvre la fiche en plein écran</string>
+    <string name="sheet_full_back">Revenir à la carte</string>
+    <string name="sheet_full_title_description">Ligne %1$s, direction %2$s, arrêt %3$s</string>
+    <string name="sheet_direction_menu_description">Direction %1$s : changer de sens</string>
+    <string name="sheet_map_button">Carte</string>
+    <string name="sheet_map_button_description">Carte : redescendre la fiche pour voir la carte</string>
+    <string name="timetable_title">Tous les horaires</string>
+    <string name="timetable_subtitle">Horaires de passage à titre indicatif</string>
+    <string name="timetable_updated_seconds">Mis à jour : %1$d s</string>
+    <string name="timetable_updated_minutes">Mis à jour : %1$d min</string>
+    <string name="timetable_prev_day">Jour précédent : %1$s</string>
+    <string name="timetable_next_day">Jour suivant : %1$s</string>
+    <string name="timetable_date_description">Jour affiché : %1$s. Choisir un autre jour</string>
+    <string name="timetable_date_choice_description">%1$s</string>
+    <plurals name="timetable_hour_description">
+        <item quantity="one">%1$s heures, %2$d passage</item>
+        <item quantity="other">%1$s heures, %2$d passages</item>
+    </plurals>
+    <string name="timetable_hour_label">%1$dh</string>
+    <string name="timetable_loading">Chargement des horaires…</string>
+    <string name="timetable_unavailable">Les horaires sont en cours de téléchargement. Réessayez dans quelques instants.</string>
+    <string name="timetable_failed">Horaires indisponibles pour le moment.</string>
+    <string name="timetable_empty">Aucun passage ce jour-là.</string>
+    <string name="timetable_no_couple">Choisissez un sens pour voir ses horaires.</string>
+    <string name="timetable_row_terminus">→ %1$s</string>
+    <string name="timetable_row_theoretical_description">Direction %1$s, %2$s, horaire théorique. Ouvrir le détail de la course</string>
+    <string name="timetable_row_realtime_description">Direction %1$s, %2$s, temps réel. Ouvrir le détail de la course</string>
+    <string name="traffic_title">Info trafic</string>
+    <string name="traffic_none">Aucune perturbation connue sur cette ligne.</string>
+    <string name="traffic_not_loaded">Les messages du réseau ne sont pas encore chargés.</string>
+    <string name="practical_title">Infos pratiques</string>
+    <string name="practical_subtitle">Affluence, plans PDF et fiches horaires sur le site TBM</string>
+    <string name="practical_description">Infos pratiques : ouvre le site TBM dans le navigateur</string>
+    <string name="practical_url" translatable="false">https://www.infotbm.com</string>
+    <string name="practical_failed">Impossible d\'ouvrir le navigateur.</string>
+    <string name="course_title">Course de %1$s</string>
+    <string name="course_subtitle">→ %1$s · horaire théorique</string>
+    <string name="course_back">Retour à la fiche de l\'arrêt</string>
+    <string name="course_loading">Chargement de la course…</string>
+    <string name="course_unavailable">Cette course n\'existe plus dans les horaires.</string>
+    <string name="course_boarding">Montée</string>
+    <string name="course_stop_description">%1$s, %2$s</string>
+    <string name="course_boarding_description">Arrêt de montée, %1$s, %2$s</string>
+    <string name="course_note">Le tracé de la ligne est affiché sur la carte. Les horaires de passage sont théoriques (GTFS) : ils ne tiennent pas compte du temps réel.</string>
 </resources>

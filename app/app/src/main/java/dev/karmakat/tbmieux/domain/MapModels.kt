@@ -72,7 +72,7 @@ sealed interface SheetPassages {
     data class Loaded(val batch: DepartureBatch, val fetchedAt: Instant) : SheetPassages
 }
 
-/** Fiche d'arrêt à mi-hauteur (specs/09 §3.3, sans les crans haut et bas de C2). */
+/** Fiche d'arrêt à trois crans (specs/09 §3.3) : [detent], « Tous les horaires » ([timetable]) et détail d'une course ([course]). */
 data class StopSheet(
     val stop: MapStop,
     val wheelchair: Wheelchair = Wheelchair.Unknown,
@@ -86,6 +86,12 @@ data class StopSheet(
     val routeUnavailable: Boolean = false,
     /** Actualisation des passages en cours (les anciens restent affichés). */
     val refreshing: Boolean = false,
+    /** Cran : mi-hauteur à l'ouverture. */
+    val detent: SheetDetent = SheetDetent.Half,
+    /** Horaires du jour choisi pour le couple sélectionné ; `null` tant que le cran plein écran n'a pas été ouvert. */
+    val timetable: DayTimetable? = null,
+    /** Course ouverte (détail) ; la fiche et son cran sont conservés dessous. */
+    val course: CourseView? = null,
 ) {
     val selectedCouple: Couple? get() = couples.firstOrNull { it.key == selected }
 
@@ -127,12 +133,22 @@ data class MapUiState(
     val route: RouteOverlay? = null,
     val colors: Map<String, RouteColors> = emptyMap(),
     val favorites: List<Favorite> = emptyList(),
+    /** Messages du réseau (cache S4) et date de leur dernière récupération ; filtrés à l'affichage sur la ligne du couple. */
+    val alerts: List<Alert> = emptyList(),
+    val alertsFetchedAt: Instant? = null,
     val now: Instant = Instant.EPOCH,
     val pickMode: Boolean = false,
     /** Dernier message de la recherche : « plusieurs quais, touchez celui voulu ». */
     val severalQuays: Boolean = false,
 ) {
     val showZoomHint: Boolean get() = zoom < MapDefaults.MIN_STOP_ZOOM
+
+    /** Jour courant (Europe/Paris) selon l'horloge de l'application. */
+    val today: java.time.LocalDate get() = now.atZone(ParisZone).toLocalDate()
+
+    /** Info trafic de la ligne [lineRef] : messages actifs (règles de S4), perturbations d'abord. */
+    fun trafficOf(lineRef: String): List<Alert> =
+        alerts.filter { it.lineRef == lineRef }.displayable(now, alertsFetchedAt).sortedWith(TrafficOrder)
     val selectedStopRef: String? get() = sheet?.stop?.stopPointRef
 
     /** Favori correspondant au couple [key] à l'arrêt de la fiche, `null` s'il n'existe pas. */
@@ -148,3 +164,5 @@ interface LastStopStore {
 
     suspend fun set(stopPointRef: String)
 }
+
+private val TrafficOrder = alertComparator { it }

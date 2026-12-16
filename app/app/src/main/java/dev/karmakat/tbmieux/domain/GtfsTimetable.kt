@@ -130,3 +130,6 @@ object NoSchedule : ScheduleSource {
     override suspend fun passagesOn(stopRef: String, lineRef: String, directionRef: String, date: LocalDate) = emptyList<ScheduledPassage>()
     override suspend fun course(tripId: Long, boardingStopIndex: Int?): CourseDetail? = null
 }
+
+/** « HH:mm » d'une heure de service en secondes (peut dépasser 24 h : 25:10 s'affiche « 01:10 »). */
+fun Int.serviceClock(): String = "%02d:%02d".format(this / 3600 % 24, this / 60 % 60)

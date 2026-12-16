@@ -20,6 +20,8 @@ import dev.karmakat.tbmieux.domain.ConvertFavoritesToTrips
 import dev.karmakat.tbmieux.data.repository.DataStoreFavoriteConversionState
 import dev.karmakat.tbmieux.data.repository.ReferentielRepository
 import dev.karmakat.tbmieux.data.repository.GtfsRepository
+import dev.karmakat.tbmieux.data.repository.GtfsTimetableRepository
+import dev.karmakat.tbmieux.domain.ScheduleSource
 import dev.karmakat.tbmieux.data.repository.DataStoreLastStopStore
 import dev.karmakat.tbmieux.domain.LastStopStore
 import dev.karmakat.tbmieux.ui.map.MapSurface
@@ -192,6 +194,23 @@ class AppContainer(
     }
 
     val departureRepository: DepartureRepository by lazy { DepartureRepository(tbmApi) }
+
+    /** Horaires théoriques du GTFS (cran plein écran de la fiche, détail d'une course : C2). */
+    val gtfsTimetable: GtfsTimetableRepository by lazy { GtfsTimetableRepository(database.gtfsDao()) }
+
+    /** Horaires de la fiche d'arrêt remplaçables (tests seulement) ; `null` en production : le GTFS stocké. */
+    @Volatile
+    var mapScheduleOverride: ScheduleSource? = null
+
+    val mapSchedule: ScheduleSource by lazy {
+        object : ScheduleSource {
+            private val current: ScheduleSource get() = mapScheduleOverride ?: gtfsTimetable
+            override suspend fun isAvailable() = current.isAvailable()
+            override suspend fun passagesOn(stopRef: String, lineRef: String, directionRef: String, date: java.time.LocalDate) =
+                current.passagesOn(stopRef, lineRef, directionRef, date)
+            override suspend fun course(tripId: Long, boardingStopIndex: Int?) = current.course(tripId, boardingStopIndex)
+        }
+    }
 
     /** Horloge unique de l'application (tous les calculs de temps passent par elle ; remplaçable en test). */
     override val clock: Clock = SwitchableClock()

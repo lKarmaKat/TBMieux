@@ -497,7 +497,7 @@ class MapWiringTest {
 
     @Test
     fun `l'extrait GTFS embarque est present dans les assets de l'application`() {
-        val names = listOf("stops.txt", "routes.txt", "shapes.txt", "trips.txt")
+        val names = listOf("stops.txt", "routes.txt", "shapes.txt", "trips.txt", "calendar.txt", "calendar_dates.txt", "stop_times.txt")
         names.forEach { name -> context.assets.open("gtfs/$name").use { assertTrue(it.read() >= 0) } }
         // Le démarrage l'a déjà importé (base vide, sans réseau) ; sinon ce repli l'importe : jamais deux fois par-dessus.
         awaitUntil("extrait importé") { runBlocking { container.gtfsRepository.loadEmbeddedIfEmpty(); !container.gtfsRepository.isEmpty() } }

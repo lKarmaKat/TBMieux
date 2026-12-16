@@ -20,8 +20,13 @@ import dev.karmakat.tbmieux.domain.Wheelchair
 import dev.karmakat.tbmieux.ui.map.MapSurface
 import dev.karmakat.tbmieux.ui.map.MapSurfaceCallbacks
 import dev.karmakat.tbmieux.ui.map.MapSurfaceModel
+import dev.karmakat.tbmieux.domain.CourseDetail
+import dev.karmakat.tbmieux.domain.CourseStop
+import dev.karmakat.tbmieux.domain.ScheduleSource
+import dev.karmakat.tbmieux.domain.ScheduledPassage
 import java.time.Duration
 import java.time.Instant
+import java.time.LocalDate
 
 /** GTFS en mémoire pour les tests de la carte (aucune base, aucun réseau). */
 class FakeGtfs(
@@ -34,6 +39,37 @@ class FakeGtfs(
     override suspend fun shape(lineRef: String, directionRef: String) = shapes[lineRef to directionRef].orEmpty()
     override suspend fun headsign(lineRef: String, directionRef: String) = headsigns[lineRef to directionRef]
     override suspend fun wheelchair(stopPointRef: String) = wheelchairs[stopPointRef] ?: Wheelchair.Unknown
+}
+
+/** Horaires théoriques en mémoire (aucune base) : passages par couple et jour, courses par identifiant. */
+class FakeSchedule(
+    var available: Boolean = true,
+    /** Clé : ligne, sens, jour. */
+    var passages: Map<Triple<String, String, LocalDate>, List<ScheduledPassage>> = emptyMap(),
+    var courses: Map<Long, CourseDetail> = emptyMap(),
+) : ScheduleSource {
+    var passagesError: Exception? = null
+    var courseError: Exception? = null
+
+    /** Demandes reçues : arrêt, ligne, sens, jour. */
+    val requests = mutableListOf<List<Any>>()
+
+    /** Si posé, `passagesOn` attend (résultat tardif d'un ancien couple ou d'un ancien jour). */
+    var gate: kotlinx.coroutines.CompletableDeferred<Unit>? = null
+
+    override suspend fun isAvailable() = available
+
+    override suspend fun passagesOn(stopRef: String, lineRef: String, directionRef: String, date: LocalDate): List<ScheduledPassage> {
+        requests += listOf(stopRef, lineRef, directionRef, date)
+        gate?.await()
+        passagesError?.let { throw it }
+        return passages[Triple(lineRef, directionRef, date)].orEmpty()
+    }
+
+    override suspend fun course(tripId: Long, boardingStopIndex: Int?): CourseDetail? {
+        courseError?.let { throw it }
+        return courses[tripId]?.copy(boardingIndex = boardingStopIndex)
+    }
 }
 
 class FakeLastStopStore(var value: String? = null) : LastStopStore {
@@ -117,6 +153,38 @@ object MapScenario {
             departure(l1, "1", "ARTIGUES BLANCHERIE", 7),
             departure(l34, "1", "PESSAC FRANCE ALOUETTE", 9),
         ),
+    )
+
+    /** Mardi 15 décembre 2026 (jour de `now`, 13:00 à Paris) : la 1 sens 0 passe à 12:25, 12:55, 13:04, 13:34 et 14:05. */
+    val day: LocalDate = LocalDate.of(2026, 12, 15)
+
+    fun passage(tripId: Long, hour: Int, minute: Int, terminus: String = "Beaudésert", stopIndex: Int = 1) =
+        ScheduledPassage(tripId, stopIndex, hour * 3600 + minute * 60, terminus)
+
+    val dayPassages = listOf(passage(1, 12, 25), passage(2, 12, 55), passage(3, 13, 4), passage(4, 13, 34), passage(5, 14, 5))
+
+    /** Course 3 (13:04 au Manège) : quatre arrêts, dont le Manège en second. */
+    val course3 = CourseDetail(
+        tripId = 3,
+        lineRef = l1.lineRef,
+        directionRef = "0",
+        stops = listOf(
+            CourseStop("bordeaux:StopPoint:BP:90:LOC", "Mérignac Centre", 13 * 3600 + 1 * 60, 44.83, -0.65),
+            CourseStop(manege.stopPointRef, "Manège", 13 * 3600 + 4 * 60, 44.84, -0.64),
+            CourseStop("bordeaux:StopPoint:BP:91:LOC", "Les Pins", 13 * 3600 + 9 * 60, 44.85, -0.63),
+            CourseStop("bordeaux:StopPoint:BP:92:LOC", "Beaudésert", 25 * 3600 + 10 * 60, 44.86, -0.62),
+        ),
+        boardingIndex = 1,
+    )
+
+    fun schedule() = FakeSchedule(
+        passages = mapOf(
+            Triple(l1.lineRef, "0", day) to dayPassages,
+            Triple(l1.lineRef, "0", day.plusDays(1)) to listOf(passage(11, 5, 0), passage(12, 5, 30), passage(13, 6, 10)),
+            Triple(l1.lineRef, "1", day) to listOf(passage(21, 13, 20, "Artigues Blancherie")),
+            Triple(l34.lineRef, "1", day) to listOf(passage(31, 13, 15, "Pessac France Alouette")),
+        ),
+        courses = mapOf(3L to course3),
     )
 
     fun catalog(): FakeStopCatalog = FakeStopCatalog(
