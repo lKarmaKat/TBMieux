@@ -9,6 +9,8 @@ import android.provider.Settings
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
+import androidx.compose.ui.test.assertIsEnabled
+import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.junit4.createEmptyComposeRule
@@ -41,6 +43,9 @@ import dev.karmakat.tbmieux.testutil.awaitUntil
 import dev.karmakat.tbmieux.ui.map.COURSE_ADD_TRIP_TAG
 import dev.karmakat.tbmieux.ui.map.COURSE_PANEL_TAG
 import dev.karmakat.tbmieux.ui.map.MAP_ADD_TRIP_TAG
+import dev.karmakat.tbmieux.ui.map.MAP_CHOOSE_TAG
+import dev.karmakat.tbmieux.ui.map.MAP_CLEAR_LOCATION_TAG
+import dev.karmakat.tbmieux.ui.map.MAP_USER_FOUND_TAG
 import dev.karmakat.tbmieux.ui.map.MAP_FULL_TAG
 import dev.karmakat.tbmieux.ui.map.MAP_LOCATE_MESSAGE_TAG
 import dev.karmakat.tbmieux.ui.map.MAP_LOCATE_RETRY_TAG
@@ -176,6 +181,8 @@ class MapPositionTripWiringTest {
         if (granted) shadowOf(application).grantPermissions(*request.requestedPermissions)
         val results = IntArray(request.requestedPermissions.size) { if (granted) PackageManager.PERMISSION_GRANTED else PackageManager.PERMISSION_DENIED }
         activity.onRequestPermissionsResult(request.requestCode, request.requestedPermissions, results)
+        // Le système lève lui-même ce drapeau en livrant la réponse ; sans cela, une seconde demande serait annulée d'office (résultat vide).
+        org.robolectric.util.ReflectionHelpers.setField(activity, "mHasCurrentPermissionsRequest", false)
         compose.waitForIdle()
     }
 
@@ -278,6 +285,89 @@ class MapPositionTripWiringTest {
     }
 
     @Test
+    fun `refus simple - le systeme propose encore d'expliquer - message Position non autorisee, Reessayer, pas de lien vers les reglages`() {
+        shadowOf(application.packageManager).setShouldShowRequestPermissionRationale(fine, true)
+        openMap()
+        click(MAP_LOCATE_TAG)
+        answerPermissionRequest(granted = false)
+        waitForTag(MAP_LOCATE_MESSAGE_TAG)
+        waitForText("Position non autorisée", substring = true)
+        compose.onNode(hasTestTag(MAP_LOCATE_SETTINGS_TAG)).assertDoesNotExist()
+        compose.onNode(hasTestTag(MAP_LOCATE_RETRY_TAG)).assertExists()
+        assertEquals(0, location.calls)
+        // Réessayer redemande la permission.
+        click(MAP_LOCATE_RETRY_TAG)
+        checkNotNull(shadowOf(activity).lastRequestedPermission)
+        location.result = LocationResult.Found(here)
+        answerPermissionRequest(granted = true)
+        waitFor("point bleu après réessai") { assertTrue(textOf("fake_map_user").startsWith("user=44.8401")) }
+    }
+
+    @Test
+    fun `demande interrompue (resultat vide) - ce n'est pas un refus, aucun message, le bouton reste utilisable`() {
+        openMap()
+        click(MAP_LOCATE_TAG)
+        val request = checkNotNull(shadowOf(activity).lastRequestedPermission)
+        // Pendant la demande : bouton désactivé.
+        compose.onNode(hasTestTag(MAP_LOCATE_TAG)).assertIsNotEnabled()
+        activity.onRequestPermissionsResult(request.requestCode, emptyArray(), IntArray(0))
+        compose.waitForIdle()
+        compose.onNode(hasTestTag(MAP_LOCATE_MESSAGE_TAG)).assertDoesNotExist()
+        compose.onNode(hasTestTag(MAP_LOCATE_TAG)).assertIsEnabled()
+        assertEquals(0, location.calls)
+    }
+
+    @Test
+    fun `position trouvee - annoncee, Effacer ma position revient a la liste du centre de la carte`() {
+        location.result = LocationResult.Found(here)
+        shadowOf(application).grantPermissions(coarse)
+        openMap()
+        click(MAP_LOCATE_TAG)
+        waitForTag(MAP_USER_FOUND_TAG)
+        assertEquals(androidx.compose.ui.semantics.LiveRegionMode.Polite, compose.onNode(hasTestTag(MAP_USER_FOUND_TAG)).fetchSemanticsNode().config.getOrNull(SemanticsProperties.LiveRegion))
+        click(MAP_CLEAR_LOCATION_TAG)
+        waitForTag(MAP_NEARBY_TAG)
+        compose.onNode(hasTestTag(MAP_USER_NEARBY_TAG)).assertDoesNotExist()
+        assertEquals("user=none", textOf("fake_map_user"))
+    }
+
+    // --- Mode « choisir un arrêt » -------------------------------------------------------------------------------------
+
+    private fun openPickMap() {
+        seed()
+        launch(WidgetIntents.addFavorite(context))
+        waitForText("Par ligne")
+        click("add_choose_on_map")
+        waitForTag(MAP_SCREEN_TAG)
+        waitForTag("fake_map_stop_${manege.stopPointRef}")
+    }
+
+    @Test
+    fun `mode choisir - Ma position fonctionne, l'arret proche touche ouvre sa fiche et Choisir reste proposé`() {
+        location.result = LocationResult.Found(here)
+        openPickMap()
+        click(MAP_LOCATE_TAG)
+        answerPermissionRequest(granted = true)
+        waitFor("point bleu") { assertTrue(textOf("fake_map_user").startsWith("user=44.8401")) }
+        waitForTag(mapUserNearbyTag(manege2.stopPointRef))
+        click(mapUserNearbyTag(manege2.stopPointRef))
+        waitForTag(MAP_SHEET_TAG)
+        assertTrue(textOf("fake_map_selected").endsWith(manege2.stopPointRef))
+        compose.onNode(hasTestTag(MAP_CHOOSE_TAG)).assertExists()
+        compose.onNode(hasTestTag(MAP_ADD_TRIP_TAG)).assertDoesNotExist()
+    }
+
+    @Test
+    fun `mode choisir - pas d'acces aux horaires complets, donc jamais de detail de course ni d'Ajouter a un trajet`() {
+        openPickMap()
+        click("fake_map_stop_${manege.stopPointRef}")
+        waitForTag(coupleTag(CoupleKey(l1.lineRef, "0")))
+        compose.onNode(hasTestTag(SHEET_ALL_TIMETABLES_TAG)).assertDoesNotExist()
+        compose.onNode(hasTestTag(COURSE_ADD_TRIP_TAG)).assertDoesNotExist()
+        compose.onNode(hasTestTag(MAP_ADD_TRIP_TAG)).assertDoesNotExist()
+    }
+
+    @Test
     fun `localisation desactivee - message, reglages de localisation, Reessayer relance la recherche`() {
         location.result = LocationResult.Disabled
         shadowOf(application).grantPermissions(coarse, fine)
@@ -355,6 +445,9 @@ class MapPositionTripWiringTest {
         waitForTag(timetableRowTag(3))
         click(timetableRowTag(3))
         waitForTag(COURSE_PANEL_TAG)
+        // Voice Access : le nom accessible commence par le libellé visible.
+        val description = compose.onNode(hasTestTag(COURSE_ADD_TRIP_TAG)).fetchSemanticsNode().config.getOrNull(SemanticsProperties.ContentDescription)!!.first()
+        assertTrue(description, description.startsWith("Ajouter à un trajet"))
         click(COURSE_ADD_TRIP_TAG)
         waitForTag("step_form")
         assertFormValue("Ligne", "1")

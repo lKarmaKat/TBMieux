@@ -58,6 +58,13 @@ internal fun finishPick(navController: NavController, stopPointRef: String): Boo
     return navController.popBackStack()
 }
 
+/** Arguments de `Routes.TRIP_NEW_FROM_STOP` (partagés avec les tests de navigation). */
+internal val TRIP_NEW_FROM_STOP_ARGUMENTS = listOf(
+    navArgument(Routes.TRIP_NEW_FROM_STOP_BOARD_ARG) { type = NavType.StringType; nullable = true; defaultValue = null },
+    navArgument(Routes.TRIP_NEW_FROM_STOP_LINE_ARG) { type = NavType.StringType; nullable = true; defaultValue = null },
+    navArgument(Routes.TRIP_NEW_FROM_STOP_DIRECTION_ARG) { type = NavType.StringType; nullable = true; defaultValue = null },
+)
+
 object Routes {
     const val FAVORITES = "favorites"
     const val ADD_FAVORITE = "add-favorite"
@@ -305,11 +312,7 @@ fun TbmNavHost(
         }
         composable(
             route = Routes.TRIP_NEW_FROM_STOP,
-            arguments = listOf(
-                navArgument(Routes.TRIP_NEW_FROM_STOP_BOARD_ARG) { type = NavType.StringType; nullable = true; defaultValue = null },
-                navArgument(Routes.TRIP_NEW_FROM_STOP_LINE_ARG) { type = NavType.StringType; nullable = true; defaultValue = null },
-                navArgument(Routes.TRIP_NEW_FROM_STOP_DIRECTION_ARG) { type = NavType.StringType; nullable = true; defaultValue = null },
-            ),
+            arguments = TRIP_NEW_FROM_STOP_ARGUMENTS,
         ) { entry ->
             val board = entry.arguments?.getString(Routes.TRIP_NEW_FROM_STOP_BOARD_ARG)
             val line = entry.arguments?.getString(Routes.TRIP_NEW_FROM_STOP_LINE_ARG)

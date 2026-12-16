@@ -99,12 +99,24 @@ class ManifestTest {
         assertTrue("Vulkan ne doit jamais être exigé", vulkan.none { it.flags and android.content.pm.FeatureInfo.FLAG_REQUIRED != 0 })
     }
 
-    /** Aucune demande de permission au lancement : le manifeste ne déclare ni service ni récepteur de position. */
+    /** Aucun service de premier plan de type position (la position n'est lue qu'au toucher, application ouverte). */
     @Test
-    fun `la position n'est utilisee qu'au premier plan - aucun service ni composant de localisation`() {
-        val info = pm.getPackageInfo(context.packageName, PackageManager.GET_SERVICES or PackageManager.GET_RECEIVERS)
+    fun `aucun service de premier plan de type position`() {
+        val info = pm.getPackageInfo(context.packageName, PackageManager.GET_SERVICES)
         val withLocation = info.services.orEmpty().filter { it.foregroundServiceType and android.content.pm.ServiceInfo.FOREGROUND_SERVICE_TYPE_LOCATION != 0 }
         assertTrue("service de position : ${withLocation.map { it.name }}", withLocation.isEmpty())
+    }
+
+    /** Aucun composant (service, récepteur, fournisseur) dédié à la position : rien ne peut la lire hors de l'écran de la carte. */
+    @Test
+    fun `aucun service, recepteur ni fournisseur de contenu de localisation`() {
+        val info = pm.getPackageInfo(
+            context.packageName,
+            PackageManager.GET_SERVICES or PackageManager.GET_RECEIVERS or PackageManager.GET_PROVIDERS,
+        )
+        val names = info.services.orEmpty().map { it.name } + info.receivers.orEmpty().map { it.name } + info.providers.orEmpty().map { it.name }
+        val location = names.filter { it.contains("location", ignoreCase = true) || it.contains("geofence", ignoreCase = true) }
+        assertTrue("composants de localisation : $location", location.isEmpty())
     }
 
     /** `uses-feature` de position : jamais obligatoires (l'application s'installe sur tout appareil, la carte marche sans). */
