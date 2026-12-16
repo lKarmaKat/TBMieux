@@ -446,6 +446,7 @@ private fun Pills(state: MapUiState, baseMapAvailable: Boolean, onRetryLoad: () 
         // Choix d'un arrêt d'étape (C4) : ce que la carte propose.
         state.pickConstraint?.let { constraint ->
             val text = when {
+                state.pickNoStopAfter -> stringResource(R.string.map_pick_no_stop_after)
                 state.pickOrderUnknown -> stringResource(R.string.map_pick_order_unknown, constraint.lineCode)
                 constraint.isAlight && constraint.afterStopRef != null -> stringResource(R.string.map_pick_alight_hint, constraint.lineCode)
                 constraint.isAlight -> stringResource(R.string.map_pick_alight_any_hint, constraint.lineCode)

@@ -95,11 +95,23 @@ class MapPickConstraintTest {
     }
 
     @Test
-    fun `descente apres un terminus - ordre declare inconnu, tous les arrets du couple sauf la montee`() = runTest(main.dispatcher) {
+    fun `descente apres un terminus - ordre connu, aucun arret propose et message dedie`() = runTest(main.dispatcher) {
         val vm = viewModel(alightAfter(quinconces.stopPointRef))
         runCurrent()
-        assertEquals(setOf(manege.stopPointRef, manege2.stopPointRef), vm.uiState.value.stops.map { it.stopPointRef }.toSet())
+        assertTrue(vm.uiState.value.stops.isEmpty())
+        assertTrue(vm.uiState.value.pickNoStopAfter)
+        assertFalse(vm.uiState.value.pickOrderUnknown)
+        assertTrue(vm.uiState.value.ready)
+    }
+
+    @Test
+    fun `ensemble autorise sans arret de la carte - aucun arret propose, ordre inconnu signale`() = runTest(main.dispatcher) {
+        catalog.lineStops = mapOf(l1.lineRef to listOf(LineStop("inconnu", "Inconnu")))
+        val vm = viewModel(alightAfter(manege.stopPointRef), FakeSchedule(available = false))
+        runCurrent()
+        assertTrue(vm.uiState.value.stops.isEmpty())
         assertTrue(vm.uiState.value.pickOrderUnknown)
+        assertFalse(vm.uiState.value.pickNoStopAfter)
     }
 
     @Test

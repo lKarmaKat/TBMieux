@@ -584,6 +584,7 @@
     <string name="map_pick_board_hint">Ligne %1$s : touchez l\'arrêt où vous montez</string>
     <string name="map_pick_alight_hint">Ligne %1$s : seuls les arrêts après la montée sont proposés</string>
     <string name="map_pick_alight_any_hint">Ligne %1$s : touchez l\'arrêt où vous descendez</string>
+    <string name="map_pick_no_stop_after">Aucun arrêt après celui-ci</string>
     <string name="map_pick_order_unknown">Ligne %1$s : ordre des arrêts inconnu, tous les arrêts de la ligne sont proposés</string>
     <string name="map_description">Carte des arrêts. Sans la carte, utilisez la recherche et la liste des arrêts proches.</string>
     <string name="map_search_hint">Rechercher un arrêt</string>

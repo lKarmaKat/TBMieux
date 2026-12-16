@@ -178,6 +178,8 @@ data class MapUiState(
     val pickRoute: RouteOverlay? = null,
     /** L'ordre des arrêts est inconnu (pas d'horaires GTFS) : tous les arrêts de la ligne sont proposés, sans filtre « après la montée ». */
     val pickOrderUnknown: Boolean = false,
+    /** La montée est le terminus du sens : l'ordre est connu, aucun arrêt ne suit. */
+    val pickNoStopAfter: Boolean = false,
 ) {
     /** Faux tant que les arrêts ne sont pas lus (chargement, échec, référentiel vide) : « aucun arrêt proche » n'est alors pas une réponse. */
     val stopsAvailable: Boolean get() = ready && !loadFailed && stops.isNotEmpty()

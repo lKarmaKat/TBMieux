@@ -213,6 +213,7 @@ class MapViewModel(
                     userNearby = state.userFix?.let { nearbyGroups(shown, it.point) }.orEmpty(),
                     pickRoute = pick?.route,
                     pickOrderUnknown = pick?.orderUnknown ?: false,
+                    pickNoStopAfter = pick?.noStopAfter ?: false,
                 )
             }
             applyFocus()
@@ -231,12 +232,12 @@ class MapViewModel(
     }
 
     /** Ce que le choix d'un arrêt d'étape change sur la carte (voir [resolvePick]). */
-    private class PickView(val stops: List<MapStop>, val route: RouteOverlay?, val orderUnknown: Boolean, val frame: Pair<GeoPoint, Double>?)
+    private class PickView(val stops: List<MapStop>, val route: RouteOverlay?, val orderUnknown: Boolean, val noStopAfter: Boolean, val frame: Pair<GeoPoint, Double>?)
 
     /**
      * Arrêts proposés pour la montée (tous ceux du couple) ou la descente (ceux qui suivent la montée dans le sens), d'après l'ordre des
      * arrêts des courses du GTFS. Sans horaires, ou si la montée n'est dans aucune course : tous les arrêts de la ligne, l'ordre est
-     * déclaré inconnu (message). Les lectures échouées se replient de même : la carte reste utilisable.
+     * déclaré inconnu (message). Montée au terminus : aucun arrêt, message dédié ; ensemble sans arrêt de la carte : aucun arrêt. Les lectures échouées se replient de même : la carte reste utilisable.
      */
     private suspend fun resolvePick(constraint: PickConstraint, all: List<MapStop>, colors: Map<String, dev.karmakat.tbmieux.domain.RouteColors>): PickView {
         val sequences = try {
@@ -247,11 +248,14 @@ class MapViewModel(
             emptyList()
         }
         var orderUnknown = false
+        var noStopAfter = false
         var allowed: Set<String>? = when {
             sequences.isEmpty() -> null
             !constraint.alight || constraint.afterStopRef == null -> stopsOfSequences(sequences)
             else -> stopsAfter(sequences, constraint.afterStopRef).takeIf { it.isNotEmpty() }
-                ?: stopsOfSequences(sequences).minus(constraint.afterStopRef).also { orderUnknown = true }
+                // Montée terminus d'une course connue : l'ordre est connu, il n'y a simplement rien après.
+                ?: if (sequences.any { constraint.afterStopRef in it }) emptySet<String>().also { noStopAfter = true }
+                else stopsOfSequences(sequences).minus(constraint.afterStopRef).also { orderUnknown = true }
         }
         if (allowed == null) {
             orderUnknown = true
@@ -263,7 +267,9 @@ class MapViewModel(
                 null
             }
         }
-        val shown = allowed?.let { ok -> all.filter { it.stopPointRef in ok } }?.takeIf { it.isNotEmpty() } ?: all
+        // Ensemble autorisé connu mais sans aucun arrêt de la carte : rien n'est proposé (jamais tout le réseau).
+        val shown = allowed?.let { ok -> all.filter { it.stopPointRef in ok } } ?: all
+        if (shown.isEmpty() && !noStopAfter) orderUnknown = true
         val points = try {
             gtfs.shape(constraint.lineRef, constraint.directionRef)
         } catch (e: CancellationException) {
@@ -277,7 +283,7 @@ class MapViewModel(
         }
         // Cadrage : les arrêts proposés et, pour la descente, la montée.
         val framed = shown.map { it.position } + listOfNotNull(constraint.afterStopRef?.let { ref -> all.firstOrNull { it.stopPointRef == ref }?.position })
-        return PickView(shown, route, orderUnknown, frameOf(framed.ifEmpty { points })?.let { (center, zoom) -> center to maxOf(zoom, MapDefaults.MIN_STOP_ZOOM) })
+        return PickView(shown, route, orderUnknown, noStopAfter, frameOf(framed.ifEmpty { points })?.let { (center, zoom) -> center to maxOf(zoom, MapDefaults.MIN_STOP_ZOOM) })
     }
 
     fun retryLoad() = loadStops()
