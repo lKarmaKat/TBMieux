@@ -130,6 +130,12 @@ interface ScheduleSource {
 
     /** Arrêts et heures de la course [tripId] ; `null` si elle n'existe plus (GTFS remplacé entre-temps). */
     suspend fun course(tripId: Long, boardingStopIndex: Int?): CourseDetail?
+
+    /**
+     * Séquences d'arrêts (quais, dans l'ordre de la course) du couple [lineRef] + [directionRef] : une par variante de parcours.
+     * Sert à proposer, sur la carte, les arrêts situés après la montée (C4). Vide si le GTFS n'a pas d'horaires.
+     */
+    suspend fun stopSequences(lineRef: String, directionRef: String): List<List<String>> = emptyList()
 }
 
 /** Sans horaires : tout est vide (repli et tests). */

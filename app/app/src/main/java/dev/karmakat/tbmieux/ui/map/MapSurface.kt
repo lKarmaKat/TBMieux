@@ -6,6 +6,7 @@ import dev.karmakat.tbmieux.domain.CameraRequest
 import dev.karmakat.tbmieux.domain.GeoPoint
 import dev.karmakat.tbmieux.domain.MapStop
 import dev.karmakat.tbmieux.domain.RouteOverlay
+import dev.karmakat.tbmieux.domain.TripOverlay
 import dev.karmakat.tbmieux.domain.UserFix
 
 /** Ce que la carte doit afficher (état pur, sans MapLibre). */
@@ -20,6 +21,10 @@ data class MapSurfaceModel(
     val dark: Boolean,
     /** Point bleu et cercle de précision ; `null` tant que la position n'est pas connue (C3). */
     val userPosition: UserFix? = null,
+    /** Itinéraire d'un trajet (C4) : tracés par étape, pastilles, marche en pointillé ; `null` pour la carte des arrêts. */
+    val trip: TripOverlay? = null,
+    /** Texte de la bulle « Monter ici · 34 » posée sur la pastille de montée de l'étape mise en avant. */
+    val tripBubbleText: String? = null,
 )
 
 /** Ce que la carte rapporte à l'écran. */
@@ -30,6 +35,8 @@ class MapSurfaceCallbacks(
     val onCameraIdle: (Double, Double, Double) -> Unit,
     /** Faux quand le fond de carte est inaccessible (repli sur un fond uni) ; vrai quand il se charge. */
     val onBaseMapAvailable: (Boolean) -> Unit,
+    /** Pastille de montée ou de descente d'un itinéraire touchée (C4) : indice de l'étape. */
+    val onTripStepTapped: (Int) -> Unit = {},
 )
 
 /**

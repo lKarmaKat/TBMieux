@@ -71,9 +71,52 @@ object MapStyles {
 }
 
 /** Jetons de couleur de la spec 8 pour les pastilles d'arrêt. */
-private class StopPalette(val fill: String, val stroke: String, val clusterText: String) {
+private class StopPalette(val fill: String, val stroke: String, val clusterText: String, val bubbleText: String, val bubbleHalo: String) {
     companion object {
-        fun of(dark: Boolean) = if (dark) StopPalette("#18212C", "#7DB4EE", "#0C1118") else StopPalette("#FFFFFF", "#0B5CAD", "#FFFFFF")
+        fun of(dark: Boolean) =
+            if (dark) StopPalette("#18212C", "#7DB4EE", "#0C1118", "#FFFFFF", "#12161C") else StopPalette("#FFFFFF", "#0B5CAD", "#FFFFFF", "#0B1220", "#FFFFFF")
+    }
+}
+
+/** GeoJSON de l'itinéraire d'un trajet (C4) : tracés, marche, pastilles et bulle. Pur, donc exécutable hors du thread principal. */
+private object TripGeoJson {
+    class Json(val lines: String, val markers: String, val bubble: String)
+
+    private fun hex(argb: Int) = "#%06X".format(argb and 0xFFFFFF)
+
+    fun build(trip: dev.karmakat.tbmieux.domain.TripOverlay?, dark: Boolean, bubbleText: String?): Json {
+        val none = FeatureCollection.fromFeatures(emptyList<Feature>()).toJson()
+        if (trip == null) return Json(none, none, none)
+        val selected = trip.selectedStep
+        // Étape mise en avant : les autres sont atténuées (la marche garde sa teinte).
+        fun dimmed(step: Int?) = selected != null && step != null && step != selected
+        val lines = FeatureCollection.fromFeatures(
+            trip.segments.filter { it.points.size >= 2 }.map { segment ->
+                Feature.fromGeometry(LineString.fromLngLats(segment.points.map { Point.fromLngLat(it.longitude, it.latitude) })).also {
+                    it.addStringProperty("color", hex(if (dark) segment.colorDark else segment.colorLight))
+                    it.addBooleanProperty("dashed", segment.dashed)
+                    it.addBooleanProperty("dim", dimmed(segment.stepIndex))
+                    segment.stepIndex?.let { step -> it.addNumberProperty("step", step) }
+                }
+            },
+        ).toJson()
+        val markers = FeatureCollection.fromFeatures(
+            trip.markers.map { marker ->
+                Feature.fromGeometry(Point.fromLngLat(marker.point.longitude, marker.point.latitude)).also {
+                    it.addStringProperty("color", hex(if (dark) marker.colorDark else marker.colorLight))
+                    it.addStringProperty("kind", if (marker.kind == dev.karmakat.tbmieux.domain.MarkerKind.Board) "board" else "alight")
+                    it.addBooleanProperty("dim", dimmed(marker.stepIndex))
+                    it.addNumberProperty("step", marker.stepIndex)
+                }
+            },
+        ).toJson()
+        val anchor = trip.bubbleMarker
+        val bubble = if (anchor == null || bubbleText == null) {
+            none
+        } else {
+            Feature.fromGeometry(Point.fromLngLat(anchor.point.longitude, anchor.point.latitude)).also { it.addStringProperty("text", bubbleText) }.toJson()
+        }
+        return Json(lines, markers, bubble)
     }
 }
 
@@ -281,6 +324,19 @@ class MapLibreSurface : MapSurface {
             }
         }
 
+        // Itinéraire d'un trajet (C4) : tracés par étape, marche en pointillé, pastilles et bulle ; JSON construit hors du thread principal.
+        LaunchedEffect(map, styleVersion, model.trip, model.tripBubbleText, model.dark) {
+            val m = map ?: return@LaunchedEffect
+            val trip = model.trip
+            val dark = model.dark
+            val bubbleText = model.tripBubbleText
+            val json = withContext(Dispatchers.Default) { TripGeoJson.build(trip, dark, bubbleText) }
+            val style = m.style ?: return@LaunchedEffect
+            style.getSourceAs<GeoJsonSource>(TRIP_LINES_SOURCE)?.setGeoJson(json.lines)
+            style.getSourceAs<GeoJsonSource>(TRIP_MARKERS_SOURCE)?.setGeoJson(json.markers)
+            style.getSourceAs<GeoJsonSource>(TRIP_BUBBLE_SOURCE)?.setGeoJson(json.bubble)
+        }
+
         LaunchedEffect(map, model.camera.id) {
             val m = map ?: return@LaunchedEffect
             if (model.camera.id == appliedCamera) return@LaunchedEffect
@@ -305,6 +361,7 @@ class MapLibreSurface : MapSurface {
                 PropertyFactory.lineColor("#0B5CAD"),
             ),
         )
+        installTripLayers(style, palette, withText)
         // Position de l'utilisateur sous les arrêts : cercle de précision puis point bleu cerclé de blanc.
         style.addSource(GeoJsonSource(USER_ACCURACY_SOURCE, FeatureCollection.fromFeatures(emptyList<Feature>())))
         style.addLayer(
@@ -368,11 +425,67 @@ class MapLibreSurface : MapSurface {
         )
     }
 
+    /** Couches de l'itinéraire d'un trajet (C4), vides tant que la carte n'en montre pas. */
+    private fun installTripLayers(style: Style, palette: StopPalette, withText: Boolean) {
+        val empty = FeatureCollection.fromFeatures(emptyList<Feature>())
+        style.addSource(GeoJsonSource(TRIP_LINES_SOURCE, empty))
+        val dim = Expression.eq(Expression.get("dim"), Expression.literal(true))
+        style.addLayer(
+            LineLayer(TRIP_LINE_LAYER, TRIP_LINES_SOURCE).withFilter(Expression.eq(Expression.get("dashed"), Expression.literal(false))).withProperties(
+                PropertyFactory.lineColor(Expression.toColor(Expression.get("color"))),
+                PropertyFactory.lineWidth(Expression.switchCase(dim, Expression.literal(3f), Expression.literal(6f))),
+                PropertyFactory.lineOpacity(Expression.switchCase(dim, Expression.literal(0.45f), Expression.literal(1f))),
+                PropertyFactory.lineCap("round"),
+                PropertyFactory.lineJoin("round"),
+            ),
+        )
+        // Marche entre deux étapes : pointillé.
+        style.addLayer(
+            LineLayer(TRIP_WALK_LAYER, TRIP_LINES_SOURCE).withFilter(Expression.eq(Expression.get("dashed"), Expression.literal(true))).withProperties(
+                PropertyFactory.lineColor(Expression.toColor(Expression.get("color"))),
+                PropertyFactory.lineWidth(3f),
+                PropertyFactory.lineDasharray(arrayOf(1.5f, 2f)),
+            ),
+        )
+        style.addSource(GeoJsonSource(TRIP_MARKERS_SOURCE, empty))
+        val board = Expression.eq(Expression.get("kind"), Expression.literal("board"))
+        style.addLayer(
+            CircleLayer(TRIP_MARKER_LAYER, TRIP_MARKERS_SOURCE).withProperties(
+                // Montée : pastille pleine ; descente : pastille évidée cerclée de la couleur de la ligne.
+                PropertyFactory.circleColor(Expression.switchCase(board, Expression.toColor(Expression.get("color")), Expression.color(android.graphics.Color.WHITE))),
+                PropertyFactory.circleRadius(Expression.switchCase(dim, Expression.literal(6f), Expression.literal(9f))),
+                PropertyFactory.circleStrokeColor(Expression.toColor(Expression.get("color"))),
+                PropertyFactory.circleStrokeWidth(3f),
+            ),
+        )
+        style.addSource(GeoJsonSource(TRIP_BUBBLE_SOURCE, empty))
+        if (withText) {
+            style.addLayer(
+                SymbolLayer(TRIP_BUBBLE_LAYER, TRIP_BUBBLE_SOURCE).withProperties(
+                    PropertyFactory.textField(Expression.get("text")),
+                    PropertyFactory.textFont(arrayOf("Noto Sans Bold")),
+                    PropertyFactory.textSize(13f),
+                    PropertyFactory.textColor(palette.bubbleText),
+                    PropertyFactory.textHaloColor(palette.bubbleHalo),
+                    PropertyFactory.textHaloWidth(2.5f),
+                    PropertyFactory.textOffset(arrayOf(0f, -1.8f)),
+                    PropertyFactory.textAllowOverlap(true),
+                ),
+            )
+        }
+    }
+
     private fun handleTap(map: MapLibreMap, latLng: LatLng, density: Float, callbacks: MapSurfaceCallbacks) {
         val point: PointF = map.projection.toScreenLocation(latLng)
         // Zone de toucher de 48 dp autour du doigt.
         val half = 24f * density
         val area = RectF(point.x - half, point.y - half, point.x + half, point.y + half)
+        // Itinéraire d'un trajet : une pastille (ou un tracé) touchée met son étape en avant.
+        val tripFeature = map.queryRenderedFeatures(area, TRIP_MARKER_LAYER, TRIP_LINE_LAYER).firstOrNull()
+        if (tripFeature != null && tripFeature.hasProperty("step")) {
+            callbacks.onTripStepTapped(tripFeature.getNumberProperty("step").toInt())
+            return
+        }
         val features = map.queryRenderedFeatures(area, SELECTED_LAYER, STOP_LAYER, CLUSTER_LAYER)
         val feature = features.firstOrNull() ?: return
         val ref = feature.getStringProperty("ref")
@@ -393,6 +506,13 @@ class MapLibreSurface : MapSurface {
         const val CLUSTER_COUNT_LAYER = "stops-cluster-count"
         const val STOP_LAYER = "stops-circle"
         const val SELECTED_LAYER = "stops-selected"
+        const val TRIP_LINES_SOURCE = "trip-lines"
+        const val TRIP_LINE_LAYER = "trip-line"
+        const val TRIP_WALK_LAYER = "trip-walk"
+        const val TRIP_MARKERS_SOURCE = "trip-markers"
+        const val TRIP_MARKER_LAYER = "trip-marker"
+        const val TRIP_BUBBLE_SOURCE = "trip-bubble"
+        const val TRIP_BUBBLE_LAYER = "trip-bubble-text"
         const val USER_SOURCE = "user"
         const val USER_LAYER = "user-dot"
         const val USER_ACCURACY_SOURCE = "user-accuracy"

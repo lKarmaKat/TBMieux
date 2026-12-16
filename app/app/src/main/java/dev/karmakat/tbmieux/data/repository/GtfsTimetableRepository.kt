@@ -86,6 +86,10 @@ class GtfsTimetableRepository(
         )
     }
 
+    override suspend fun stopSequences(lineRef: String, directionRef: String): List<List<String>> = withContext(ioDispatcher) {
+        dao.stopSequencesOf(lineRef, directionRef).groupBy({ it.patternId }, { it.stopRef }).values.toList()
+    }
+
     /** Origine des heures de service (GTFS) : midi moins 12 h du jour, soit minuit sauf les jours de changement d'heure. */
     private fun serviceOrigin(serviceDate: LocalDate): ZonedDateTime = serviceDate.atTime(LocalTime.NOON).atZone(zone).minusHours(12)
 

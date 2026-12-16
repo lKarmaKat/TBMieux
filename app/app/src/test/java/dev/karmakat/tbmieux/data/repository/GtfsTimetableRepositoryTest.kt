@@ -130,6 +130,24 @@ class GtfsTimetableRepositoryTest {
     }
 
     @Test
+    fun `sequences d'arrets du couple - ordre des quais de la course, base vide ou couple inconnu sans erreur`() = runBlocking {
+        assertEquals(emptyList<Any>(), timetable.stopSequences(line1, "0"))
+        repo.loadEmbeddedIfEmpty()
+        val sequences = timetable.stopSequences(line1, "0")
+        assertTrue(sequences.isNotEmpty())
+        val longest = sequences.maxBy { it.size }
+        assertEquals(51, longest.size)
+        // Ordre de la course : 9829 puis 7553 (Blancherie) puis 6829.
+        assertEquals(listOf("bordeaux:StopPoint:BP:9829:LOC", blancherie, "bordeaux:StopPoint:BP:6829:LOC"), longest.take(3))
+        val after = dev.karmakat.tbmieux.domain.stopsAfter(sequences, blancherie)
+        assertTrue("bordeaux:StopPoint:BP:6829:LOC" in after)
+        assertFalse("bordeaux:StopPoint:BP:9829:LOC" in after)
+        assertFalse(blancherie in after)
+        assertEquals(emptyList<Any>(), timetable.stopSequences("bordeaux:Line:ZZ:LOC", "0"))
+        assertEquals(emptyList<Any>(), timetable.stopSequences(line1, "9"))
+    }
+
+    @Test
     fun `le detail d'une course liste ses arrets dans l'ordre avec leurs heures et l'arret de montee`() = runBlocking {
         repo.loadEmbeddedIfEmpty()
         val first = timetable.passagesOn(blancherie, line1, "0", LocalDate.of(2026, 12, 16)).first()

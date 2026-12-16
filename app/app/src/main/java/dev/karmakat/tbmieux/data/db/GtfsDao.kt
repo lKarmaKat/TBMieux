@@ -168,7 +168,17 @@ abstract class GtfsDao {
             "FROM gtfs_pattern_stop ps LEFT JOIN gtfs_stop s ON s.stopRef = ps.stopRef WHERE ps.patternId = :patternId ORDER BY ps.idx",
     )
     abstract suspend fun patternStops(patternId: Int): List<PatternStopRow>
+
+    /** Arrêts de toutes les séquences du couple, dans l'ordre (séquence, rang) : sert à ordonner montée et descente (C4). */
+    @Query(
+        "SELECT ps.patternId AS patternId, ps.stopRef AS stopRef FROM gtfs_pattern_stop ps " +
+            "JOIN gtfs_pattern p ON p.patternId = ps.patternId WHERE p.lineRef = :lineRef AND p.directionRef = :directionRef " +
+            "ORDER BY ps.patternId, ps.idx",
+    )
+    abstract suspend fun stopSequencesOf(lineRef: String, directionRef: String): List<SequenceStopRow>
 }
+
+data class SequenceStopRow(val patternId: Int, val stopRef: String)
 
 /** Lignes d'une jointure « courses d'un couple à un arrêt ». */
 data class TripAtStopRow(
