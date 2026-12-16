@@ -753,11 +753,16 @@
     <string name="map_panel_pill_none">Aucun arrêt proche ▲</string>
     <string name="map_panel_pill_unknown">Arrêts proches ▲</string>
     <plurals name="map_panel_pill_description">
-        <item quantity="one">%1$d arrêt proche. Ouvrir la liste à mi-hauteur.</item>
-        <item quantity="other">%1$d arrêts proches. Ouvrir la liste à mi-hauteur.</item>
+        <item quantity="one">%1$d arrêt proche.</item>
+        <item quantity="other">%1$d arrêts proches.</item>
     </plurals>
-    <string name="map_panel_pill_none_description">Aucun arrêt proche. Ouvrir le volet à mi-hauteur.</string>
-    <string name="map_panel_pill_unknown_description">Arrêts proches. Ouvrir la liste à mi-hauteur.</string>
+    <plurals name="map_panel_pill_user_description">
+        <item quantity="one">%1$d arrêt à moins de %2$d m.</item>
+        <item quantity="other">%1$d arrêts à moins de %2$d m.</item>
+    </plurals>
+    <string name="map_panel_pill_none_description">Aucun arrêt proche.</string>
+    <string name="map_panel_pill_user_none_description">Aucun arrêt à moins de %1$d m de votre position.</string>
+    <string name="map_panel_pill_unknown_description">Arrêts proches.</string>
     <string name="map_panel_expand">Agrandir le volet des arrêts proches</string>
     <string name="map_panel_collapse">Réduire le volet des arrêts proches</string>
     <string name="map_panel_state_collapsed">Volet réduit</string>

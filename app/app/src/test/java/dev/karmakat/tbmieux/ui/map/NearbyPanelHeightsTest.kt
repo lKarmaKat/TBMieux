@@ -44,4 +44,19 @@ class NearbyPanelHeightsTest {
         assertEquals(heights.collapsed, heights.clamp(10f), 0f)
         assertEquals(heights.full, heights.clamp(5000f), 0f)
     }
+
+    @Test
+    fun `la barre de navigation est soustraite du plein ecran (le bouton flottant ne mord pas sur la recherche)`() {
+        val withNav = PanelHeights.of(containerDp = 800f, topInsetDp = 24f, navBottomDp = 48f)
+        assertEquals(heights.full - 48f, withNav.full, 0.01f)
+        assertEquals(heights.half, withNav.half, 0.01f)
+    }
+
+    @Test
+    fun `le cran reduit suit le contenu mesure quand il depasse 88 dp, jamais en dessous`() {
+        assertEquals(88f, PanelHeights.of(800f, 24f, 0f, 60f).collapsed, 0f)
+        val big = PanelHeights.of(800f, 24f, 0f, 140f)
+        assertEquals(140f, big.collapsed, 0f)
+        assertTrue(big.collapsed < big.half && big.half < big.full)
+    }
 }

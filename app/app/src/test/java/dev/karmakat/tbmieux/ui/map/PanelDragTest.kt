@@ -127,7 +127,8 @@ class PanelDragTest {
         setContent()
         compose.onNode(hasTestTag("handle")).performTouchInput { swipe(Offset(centerX, 40f), Offset(centerX, -40f), 100) }
         compose.waitForIdle()
-        assertTrue("cran visé ${detent}", detent != SheetDetent.Collapsed)
+        assertEquals(SheetDetent.Half, detent)
+        assertEquals(heights.half, panelHeight(), 1f)
     }
 
     @Test

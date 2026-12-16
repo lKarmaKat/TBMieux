@@ -2,6 +2,7 @@ package dev.karmakat.tbmieux.ui.map
 
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
+import dev.karmakat.tbmieux.domain.CameraPadding
 import dev.karmakat.tbmieux.domain.CameraRequest
 import dev.karmakat.tbmieux.domain.GeoPoint
 import dev.karmakat.tbmieux.domain.MapStop
@@ -25,6 +26,8 @@ data class MapSurfaceModel(
     val trip: TripOverlay? = null,
     /** Texte de la bulle « Monter ici · 34 » posée sur la pastille de montée de l'étape mise en avant. */
     val tripBubbleText: String? = null,
+    /** Marge de la caméra initiale : celle du volet quand « Ma position » est suivie, sinon aucune (le centre rapporté est déjà celui de la vue). */
+    val initialPadding: CameraPadding = CameraPadding.None,
 )
 
 /** Ce que la carte rapporte à l'écran. */

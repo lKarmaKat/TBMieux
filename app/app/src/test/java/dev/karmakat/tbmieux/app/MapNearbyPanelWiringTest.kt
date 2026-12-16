@@ -176,13 +176,13 @@ class MapNearbyPanelWiringTest {
         compose.onNode(hasTestTag(MAP_NEARBY_TAG)).assertDoesNotExist()
         // Pastille décrite pour TalkBack : nombre d'arrêts proches du centre de la carte.
         val description = compose.onNode(hasTestTag(MAP_PANEL_PILL_TAG)).fetchSemanticsNode().config.getOrNull(SemanticsProperties.ContentDescription)!!.joinToString(" ")
-        assertTrue(description, description.contains("arrêt") && description.endsWith("Ouvrir la liste à mi-hauteur."))
+        assertTrue(description, description.contains("arrêt") && description.endsWith("proches."))
     }
 
     @Test
     fun `toucher la pastille ouvre le volet a mi-hauteur avec la liste`() {
         openMap()
-        click(MAP_PANEL_PILL_TAG)
+        click(MAP_PANEL_TOGGLE_TAG)
         waitForTag(MAP_NEARBY_TAG)
         settle(heights.half)
         assertEquals(screenDp() * 0.45f, panelDp(), 1.5f)
@@ -259,7 +259,7 @@ class MapNearbyPanelWiringTest {
         waitFor("marge au cran réduit") { assertEquals(88f, padding().second, 0.5f) }
         val afterLocate = cameraId()
 
-        click(MAP_PANEL_PILL_TAG)
+        click(MAP_PANEL_TOGGLE_TAG)
         waitFor("marge à mi-hauteur") { assertEquals(heights.half, padding().second, 0.5f) }
         assertEquals(panelDp(), padding().second, 1f)
         val afterHalf = cameraId()
@@ -286,7 +286,7 @@ class MapNearbyPanelWiringTest {
         openMap()
         click(MAP_LOCATE_TAG)
         waitFor("point bleu") { assertTrue(textOf("fake_map_user").startsWith("user=44.8401")) }
-        click(MAP_PANEL_PILL_TAG)
+        click(MAP_PANEL_TOGGLE_TAG)
         waitForTag(mapUserNearbyTag(manege2.stopPointRef))
         waitFor("marge à mi-hauteur") { assertEquals(heights.half, padding().second, 0.5f) }
         click(mapUserNearbyTag(manege2.stopPointRef))

@@ -202,7 +202,17 @@ class MapLibreSurface : MapSurface {
                 m.uiSettings.isCompassEnabled = false
                 // Caméra initiale : centre et zoom courants du modèle de vue (après une rotation : là où l'utilisateur était), pas la
                 // dernière demande de déplacement.
-                m.moveCamera(CameraUpdateFactory.newLatLngZoom(LatLng(current.center.latitude, current.center.longitude), current.zoom))
+                // Pendant le suivi de « Ma position », la marge du volet s'applique aussi à la caméra recréée (rotation, thème).
+                val pad = current.initialPadding
+                m.moveCamera(
+                    CameraUpdateFactory.newCameraPosition(
+                        CameraPosition.Builder()
+                            .target(LatLng(current.center.latitude, current.center.longitude))
+                            .zoom(current.zoom)
+                            .padding(0.0, pad.topDp * density.density.toDouble(), 0.0, pad.bottomDp * density.density.toDouble())
+                            .build(),
+                    ),
+                )
                 appliedCamera = current.camera.id
                 // Un geste (et non un déplacement demandé par l'écran) : l'utilisateur reprend la main, le suivi de « Ma position » s'arrête.
                 m.addOnCameraMoveStartedListener { reason ->

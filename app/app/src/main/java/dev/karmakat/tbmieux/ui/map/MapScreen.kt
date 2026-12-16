@@ -70,6 +70,9 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -227,6 +230,7 @@ fun MapRoute(
         onToggle = viewModel::toggleNearby,
         onCoverChanged = viewModel::onCoverChanged,
         onUserMovedMap = viewModel::onUserMovedMap,
+        onClearLocation = viewModel::clearLocation,
     )
     val fullActions = FullSheetActions(
         onSelectCouple = viewModel::selectCouple,
@@ -322,7 +326,7 @@ fun MapScreen(
             // Une carte est peu utilisable avec TalkBack : sa description renvoie vers la recherche et la liste (alternative complète).
             Box(Modifier.fillMaxSize().semantics { contentDescription = mapDescription }) {
                 surface.Content(
-                    model = MapSurfaceModel(state.stops, state.selectedStopRef, state.route ?: state.pickRoute, state.camera, state.center, state.zoom, dark, state.userFix),
+                    model = MapSurfaceModel(state.stops, state.selectedStopRef, state.route ?: state.pickRoute, state.camera, state.center, state.zoom, dark, state.userFix, initialPadding = if (state.following) state.cover else CameraPadding.None),
                     callbacks = callbacks,
                     modifier = Modifier.fillMaxSize(),
                 )
@@ -343,13 +347,16 @@ fun MapScreen(
                 val density = LocalDensity.current
                 val topInsetDp = with(density) { WindowInsets.statusBars.getTop(density).toDp().value }
                 val navBottom = with(density) { WindowInsets.navigationBars.getBottom(density).toDp() }
-                val heights = remember(boxHeight, topInsetDp) { PanelHeights.of(boxHeight.value, topInsetDp) }
+                // Hauteur mesurée de l'en-tête réduit : le cran réduit grandit avec la police (jamais tronqué à 150–200 %).
+                var collapsedContentPx by rememberSaveable { mutableIntStateOf(0) }
+                val collapsedContentDp = with(density) { collapsedContentPx.toDp().value }
+                val heights = remember(boxHeight, topInsetDp, navBottom, collapsedContentDp) { PanelHeights.of(boxHeight.value, topInsetDp, navBottom.value, collapsedContentDp) }
                 val detent = state.nearbyDetent
                 val target = heights.of(detent)
                 // Hauteur du volet : animée vers le cran voulu, ou celle du doigt pendant le glisser (accroche au cran le plus proche au lâcher).
                 val panel = rememberPanelController(heights, detent, nearbyActions.onSetDetent)
                 // Zone masquée par le volet : cran visé (pas la hauteur animée) pour le volet des arrêts proches, hauteur mesurée pour une fiche.
-                var sheetPanelHeightPx by remember { mutableStateOf(0) }
+                var sheetPanelHeightPx by remember(state.sheet?.stop) { mutableIntStateOf(0) }
                 val coverBottomDp: Float? = if (state.sheet == null) target + navBottom.value else sheetPanelHeightPx.takeIf { it > 0 }?.let { with(density) { it.toDp().value + navBottom.value } }
                 if (coverBottomDp != null) {
                     LaunchedEffect(coverBottomDp, topInsetDp) {
@@ -366,6 +373,8 @@ fun MapScreen(
                             detent = detent,
                             height = panel.state.height.dp,
                             nearbyCount = count,
+                            located = state.userFix != null,
+                            onCollapsedContentMeasured = { collapsedContentPx = it },
                             title = stringResource(if (state.userFix != null) R.string.map_user_nearby_title else R.string.map_nearby_title),
                             actions = nearbyActions,
                             onDragDelta = panel.onDrag,
@@ -379,23 +388,26 @@ fun MapScreen(
                             }
                         }
                     } else {
-                        Box(Modifier.onSizeChanged { sheetPanelHeightPx = it.height }) {
-                            BottomPanel(
-                                state = state,
-                                maxHeight = boxHeight * (if (state.sheet.course != null) COURSE_MAX_HEIGHT_FRACTION else SHEET_MAX_HEIGHT_FRACTION),
-                                onCloseSheet = onCloseSheet,
-                                onSelectCouple = onSelectCouple,
-                                onToggleExpanded = onToggleExpanded,
-                                onStar = onStar,
-                                onRefresh = onRefresh,
-                                onChoose = onChoose,
-                                onSetDetent = onSetDetent,
-                                onDetentUp = onDetentUp,
-                                onDetentDown = onDetentDown,
-                                onToggleDetent = onToggleDetent,
-                                onCloseCourse = onCloseCourse,
-                                onAddToTrip = onAddToTrip,
-                            )
+                        // Une autre fiche = une nouvelle mesure (la hauteur de la précédente ne sert plus).
+                        key(state.sheet.stop) {
+                            Box(Modifier.onSizeChanged { sheetPanelHeightPx = it.height }) {
+                                BottomPanel(
+                                    state = state,
+                                    maxHeight = boxHeight * (if (state.sheet.course != null) COURSE_MAX_HEIGHT_FRACTION else SHEET_MAX_HEIGHT_FRACTION),
+                                    onCloseSheet = onCloseSheet,
+                                    onSelectCouple = onSelectCouple,
+                                    onToggleExpanded = onToggleExpanded,
+                                    onStar = onStar,
+                                    onRefresh = onRefresh,
+                                    onChoose = onChoose,
+                                    onSetDetent = onSetDetent,
+                                    onDetentUp = onDetentUp,
+                                    onDetentDown = onDetentDown,
+                                    onToggleDetent = onToggleDetent,
+                                    onCloseCourse = onCloseCourse,
+                                    onAddToTrip = onAddToTrip,
+                                )
+                            }
                         }
                     }
                 }

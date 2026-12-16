@@ -4,22 +4,17 @@ import androidx.compose.material3.SnackbarHostState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.unit.dp
-import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.clickable
-import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.hasTestTag
-import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performSemanticsAction
-import androidx.compose.ui.test.performTouchInput
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.unit.Density
 import dev.karmakat.tbmieux.domain.CameraPadding
 import dev.karmakat.tbmieux.domain.GeoPoint
 import dev.karmakat.tbmieux.domain.MapUiState
@@ -32,7 +27,6 @@ import dev.karmakat.tbmieux.testutil.MapScenario.l1
 import dev.karmakat.tbmieux.testutil.MapScenario.manege
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
-import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -53,13 +47,16 @@ class MapNearbyPanelUiTest {
     private val covers = mutableListOf<CameraPadding>()
     private val tapped = mutableListOf<String>()
     private val locates = mutableListOf<String>()
+    private val clears = mutableListOf<String>()
     private var state by mutableStateOf(MapUiState(ready = true, stops = MapScenario.stops, now = MapScenario.now))
 
     private fun group(name: String, ref: String, meters: Int) = NearbyGroup(name, ref, meters, listOf(l1), 1)
 
-    private fun show(initial: MapUiState = state) {
+    private fun show(initial: MapUiState = state, fontScale: Float = 1f) {
         state = initial
         compose.setContent {
+            val base = LocalDensity.current
+            CompositionLocalProvider(LocalDensity provides Density(base.density, fontScale)) {
             MapScreen(
                 state = state,
                 surface = surface,
@@ -90,8 +87,10 @@ class MapNearbyPanelUiTest {
                     onSetDetent = { state = state.copy(nearbyDetent = it) },
                     onToggle = { state = state.copy(nearbyDetent = state.nearbyDetent.cycle()) },
                     onCoverChanged = { covers += it },
+                    onClearLocation = { clears += "clear" },
                 ),
             )
+            }
         }
         compose.waitForIdle()
     }
@@ -129,14 +128,14 @@ class MapNearbyPanelUiTest {
     fun `pastille - pluriel, singulier et zero, texte et description`() {
         show(withNearby(3))
         compose.onNodeWithText("3 arrêts proches ▲", useUnmergedTree = true).assertExists()
-        assertEquals("3 arrêts proches. Ouvrir la liste à mi-hauteur.", description(MAP_PANEL_PILL_TAG))
+        assertEquals("3 arrêts à moins de 600 m.", description(MAP_PANEL_PILL_TAG))
         state = withNearby(1)
         compose.waitForIdle()
         compose.onNodeWithText("1 arrêt proche ▲", useUnmergedTree = true).assertExists()
         state = withNearby(0)
         compose.waitForIdle()
         compose.onNodeWithText("Aucun arrêt proche ▲", useUnmergedTree = true).assertExists()
-        assertEquals("Aucun arrêt proche. Ouvrir le volet à mi-hauteur.", description(MAP_PANEL_PILL_TAG))
+        assertEquals("Aucun arrêt à moins de 600 m de votre position.", description(MAP_PANEL_PILL_TAG))
         // Arrêts pas encore lus : jamais « Aucun arrêt proche ».
         state = state.copy(ready = false, stops = emptyList(), userNearby = emptyList())
         compose.waitForIdle()
@@ -150,9 +149,9 @@ class MapNearbyPanelUiTest {
     }
 
     @Test
-    fun `toucher la pastille passe a mi-hauteur, la liste apparait`() {
+    fun `ouvrir le volet a mi-hauteur - la liste apparait`() {
         show(withNearby(3))
-        node(MAP_PANEL_PILL_TAG).performSemanticsAction(SemanticsActions.OnClick)
+        node(MAP_PANEL_TOGGLE_TAG).performSemanticsAction(SemanticsActions.OnClick)
         compose.waitForIdle()
         assertEquals(SheetDetent.Half, state.nearbyDetent)
         assertEquals(screenDp() * 0.45f, panelDp(), 1f)
@@ -241,5 +240,61 @@ class MapNearbyPanelUiTest {
         state = state.copy(following = true)
         compose.waitForIdle()
         assertEquals("Position centrée dans la zone visible", stateDescription(MAP_LOCATE_TAG))
+    }
+
+    @Test
+    fun `pastille - sans position, description du nombre d'arrets proches du centre de la carte`() {
+        show(state.copy(nearby = dev.karmakat.tbmieux.domain.nearestStops(MapScenario.stops, GeoPoint(44.8401, -0.6402), 2)))
+        assertEquals("2 arrêts proches.", description(MAP_PANEL_PILL_TAG))
+        assertEquals(null, node(MAP_PANEL_PILL_TAG).fetchSemanticsNode().config.getOrNull(SemanticsProperties.LiveRegion))
+    }
+
+    @Test
+    fun `TalkBack au cran reduit apres Ma position - zone vive sur la pastille et Effacer ma position accessible`() {
+        show(withNearby(3))
+        val config = node(MAP_PANEL_PILL_TAG).fetchSemanticsNode().config
+        assertEquals(androidx.compose.ui.semantics.LiveRegionMode.Polite, config.getOrNull(SemanticsProperties.LiveRegion))
+        assertEquals("3 arrêts à moins de 600 m.", description(MAP_PANEL_PILL_TAG))
+        assertEquals("Effacer ma position", description(MAP_CLEAR_LOCATION_TAG))
+        assertTrue(bounds(MAP_CLEAR_LOCATION_TAG).height / density() >= 47.5f)
+        node(MAP_CLEAR_LOCATION_TAG).performSemanticsAction(SemanticsActions.OnClick)
+        assertEquals(listOf("clear"), clears)
+    }
+
+    @Test
+    fun `sans position, pas de bouton Effacer au cran reduit`() {
+        show()
+        node(MAP_CLEAR_LOCATION_TAG).assertDoesNotExist()
+    }
+
+    @Test
+    fun `une seule cible TalkBack pour agrandir le volet - la pastille informe, le bouton agit`() {
+        show(withNearby(3))
+        assertFalse(node(MAP_PANEL_PILL_TAG).fetchSemanticsNode().config.contains(SemanticsActions.OnClick))
+        assertTrue(node(MAP_PANEL_TOGGLE_TAG).fetchSemanticsNode().config.contains(SemanticsActions.OnClick))
+    }
+
+    @Test
+    fun `le titre annonce le changement de cran (zone vive et etat)`() {
+        show(withNearby(3).copy(nearbyDetent = SheetDetent.Half))
+        val title = compose.onNodeWithText("Arrêts proches de vous").fetchSemanticsNode().config
+        assertEquals(androidx.compose.ui.semantics.LiveRegionMode.Polite, title.getOrNull(SemanticsProperties.LiveRegion))
+        assertEquals("Volet à mi-hauteur", title.getOrNull(SemanticsProperties.StateDescription))
+        state = state.copy(nearbyDetent = SheetDetent.Full)
+        compose.waitForIdle()
+        assertEquals("Volet en plein écran", compose.onNodeWithText("Arrêts proches de vous").fetchSemanticsNode().config.getOrNull(SemanticsProperties.StateDescription))
+    }
+
+    @Test
+    fun `police a 200 pour cent - le cran reduit grandit avec son contenu, rien n'est tronque`() {
+        show(withNearby(3), fontScale = 2f)
+        val panel = bounds(MAP_PANEL_TAG)
+        assertTrue("cran réduit ${panelDp()} dp", panelDp() >= 87.5f)
+        // Pastille, bouton Effacer et ▲ restent entiers dans le volet.
+        for (tag in listOf(MAP_PANEL_PILL_TAG, MAP_CLEAR_LOCATION_TAG, MAP_PANEL_TOGGLE_TAG)) {
+            assertTrue("$tag dépasse du volet", bounds(tag).bottom <= panel.bottom + 0.5f && bounds(tag).top >= panel.top - 0.5f)
+        }
+        // La zone masquée rapportée est la hauteur réelle du volet (le recentrage de la caméra en tient compte).
+        assertEquals(panelDp(), covers.last().bottomDp, 1f)
     }
 }
