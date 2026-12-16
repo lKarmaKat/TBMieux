@@ -22,9 +22,6 @@ interface WidgetWorkScheduler {
     /** Dernier widget retiré : annule la périodique et tous les travaux ponctuels. */
     fun cancelAll()
 
-    /** Bouton du widget : actualisation immédiate et prioritaire, `force`. */
-    fun refreshNow()
-
     /** Actualisation sans `force` (plafonds habituels) : onUpdate, validation de la configuration. */
     fun refreshSoon()
 
@@ -40,8 +37,7 @@ interface WidgetWorkScheduler {
 /**
  * Planification des travaux des widgets (specs/03 « Rafraîchissement ») :
  * - périodique de 15 min (minimum Android), avec contrainte réseau, **une seule** instance (nom unique) tant qu'au moins un widget existe ;
- * - actualisation manuelle (bouton) : travail unique prioritaire (expedited), `KEEP` : un appui pendant une actualisation en
- *   cours ne la double pas (plafond de fréquence), sans contrainte réseau pour échouer vite hors ligne ;
+ * - actualisation manuelle (bouton) : exécutée directement par le clic (voir WidgetActions), plus de travail WorkManager ;
  * - actualisation automatique ponctuelle (pose, redémarrage, mise à jour) : unique, `KEEP`, attend le réseau ;
  * - redessin depuis le cache à l'heure de la prochaine bascule minutes vers heures (aucun réseau).
  */
@@ -68,15 +64,6 @@ class WidgetScheduler(private val workManager: WorkManager) : WidgetWorkSchedule
         workManager.cancelUniqueWork(AUTO_NAME)
         workManager.cancelUniqueWork(MANUAL_NAME)
         workManager.cancelUniqueWork(REDRAW_NAME)
-    }
-
-    /** Bouton du widget : actualisation immédiate et prioritaire, `force` (la limite de 15 s par arrêt est levée). */
-    override fun refreshNow() {
-        val request = OneTimeWorkRequestBuilder<WidgetRefreshWorker>()
-            .setInputData(Data.Builder().putBoolean(WidgetRefreshWorker.KEY_FORCE, true).build())
-            .setExpedited(OutOfQuotaPolicy.RUN_AS_NON_EXPEDITED_WORK_REQUEST)
-            .build()
-        workManager.enqueueUniqueWork(MANUAL_NAME, ExistingWorkPolicy.KEEP, request)
     }
 
     /** Actualisation sans `force` (plafonds habituels) : onUpdate, validation de la configuration. */

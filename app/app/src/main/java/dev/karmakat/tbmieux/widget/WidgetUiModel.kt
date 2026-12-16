@@ -156,11 +156,27 @@ class WidgetUiModelFactory(private val resources: Resources) {
         }
     }
 
-    fun createModels(appWidgetId: Int, states: List<WidgetState>, refreshing: Boolean): WidgetModels =
-        WidgetModels(
-            compact = create(appWidgetId, states.first(), refreshing),
-            list = createList(appWidgetId, states, refreshing),
+    /**
+     * @param refreshFailed la dernière actualisation demandée par le bouton a échoué (réseau, délai) : la zone « màj » le dit,
+     * les dernières données restent affichées. Sans effet pendant une actualisation.
+     */
+    fun createModels(appWidgetId: Int, states: List<WidgetState>, refreshing: Boolean, refreshFailed: Boolean = false): WidgetModels {
+        val compact = create(appWidgetId, states.first(), refreshing)
+        val list = createList(appWidgetId, states, refreshing)
+        if (!refreshFailed || refreshing || states.first() == WidgetState.Empty) return WidgetModels(compact, list)
+        val failed = resources.getString(R.string.widget_refresh_failed)
+        val failedSpoken = resources.getString(R.string.spoken_widget_refresh_failed)
+        return WidgetModels(
+            compact = compact.copy(
+                updatedText = failed, updatedRequired = true,
+                bodyDescription = listOf(compact.bodyDescription, failedSpoken).joinToString(", "),
+            ),
+            list = list.copy(
+                updatedText = failed, updatedSpoken = failedSpoken,
+                headerDescription = listOf(resources.getString(R.string.widget_open_app), failedSpoken).joinToString(", "),
+            ),
         )
+    }
 
     /** Modèle des formats moyen et grand : une ligne par état ayant un favori ([WidgetState.Empty] est ignoré). */
     fun createList(appWidgetId: Int, states: List<WidgetState>, refreshing: Boolean): WidgetListUiModel {

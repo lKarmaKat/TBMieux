@@ -104,19 +104,6 @@ class WidgetWorkTest {
         assertNotEquals(first, second)
     }
 
-    @Test
-    fun `refreshNow lance le worker avec force (travail unique)`() = runBlocking {
-        val deps = depsWithFavorite(widgetScheduler = scheduler)
-        // Sans force, une 2e actualisation 5 s plus tard serait ignorée (limite de 15 s) ; avec force elle part.
-        scheduler.refreshNow()
-        awaitUntil("1er worker") { infos(WidgetScheduler.MANUAL_NAME).all { it.state.isFinished } && deps.departureSource.calls.size == 1 }
-        clock.advance(Duration.ofSeconds(11))
-        scheduler.refreshNow()
-        awaitUntil("2e worker : la limite de 15 s est levée par force") { deps.departureSource.calls.size == 2 }
-        assertEquals(2, deps.departureSource.calls.size)
-        assertEquals(1, infos(WidgetScheduler.MANUAL_NAME).size) // un seul travail unique (le 2e remplace le 1er terminé)
-    }
-
     // --- Worker ----------------------------------------------------------------------------------------------------------
 
     private fun depsWithFavorite(

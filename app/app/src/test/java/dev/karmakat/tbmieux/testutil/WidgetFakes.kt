@@ -112,10 +112,6 @@ class RecordingWidgetScheduler : WidgetWorkScheduler {
         calls += "cancelAll"
     }
 
-    override fun refreshNow() {
-        calls += "refreshNow"
-    }
-
     override fun refreshSoon() {
         calls += "refreshSoon"
     }
@@ -155,6 +151,7 @@ class TestWidgetDependencies(
     override val widgetScheduler: WidgetWorkScheduler = RecordingWidgetScheduler(),
     /** Widget des trajets (S9b) ; `null` pour les tests du seul widget des favoris. */
     override val tripWidget: dev.karmakat.tbmieux.widget.TripWidgetDependencies? = null,
+    forcedBudget: Duration = WidgetRefresher.FORCED_BUDGET,
 ) : WidgetDependencies {
     override val widgetConfig = FakeWidgetConfigRepository { favoriteRepository.current.map { it.id }.toSet() }
     override val pendingWidgetPin: PendingWidgetPin = InMemoryPendingWidgetPin()
@@ -165,7 +162,7 @@ class TestWidgetDependencies(
     override val refreshAlerts: RefreshAlerts = RefreshAlerts(alertSource, alertCache, clock)
     /** Messages de journal du rafraîchisseur (jamais `Log` : absent des tests JVM purs). */
     val logs = mutableListOf<String>()
-    override val widgetRefresher: WidgetRefresher = WidgetRefresher(this, log = { message, _ -> logs += message })
+    override val widgetRefresher: WidgetRefresher = WidgetRefresher(this, log = { message, _ -> logs += message }, forcedBudget = forcedBudget)
     /** Portée de test des redessins différés (temps virtuel : avancée explicite). */
     val backgroundTestScope = kotlinx.coroutines.test.TestScope()
     override val backgroundScope: kotlinx.coroutines.CoroutineScope get() = backgroundTestScope

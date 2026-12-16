@@ -43,7 +43,8 @@ class TbmieuxWidget : GlanceAppWidget() {
             val states = WidgetStateLoader(deps).loadList(appWidgetId)
             requestRefreshIfStale(deps, states)
             val refreshing = isRefreshIndicatorShown(deps.widgetRefreshState.startedAt(), deps.clock.instant())
-            return WidgetUiModelFactory(context.resources).createModels(appWidgetId, states, refreshing)
+            val failed = lastForcedRefreshFailed(deps)
+            return WidgetUiModelFactory(context.resources).createModels(appWidgetId, states, refreshing, failed)
         }
 
         /**

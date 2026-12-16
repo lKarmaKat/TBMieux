@@ -13,7 +13,10 @@ import java.time.Duration
 import java.time.Instant
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.async
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.coroutines.withContext
 
 /** Résultat d'une actualisation des widgets ; les deux sources sont indépendantes. */
@@ -49,6 +52,8 @@ class WidgetRefresher(
     private val deps: WidgetDependencies,
     /** Journal (message, exception) ; production : `Log.e`. Jamais de donnée de l'utilisateur dans le message. */
     private val log: (String, Throwable) -> Unit = { message, error -> Log.e(TAG, message, error) },
+    private val forcedBudget: Duration = FORCED_BUDGET,
+    private val backgroundBudget: Duration = BACKGROUND_BUDGET,
 ) {
 
     @Volatile
@@ -67,13 +72,11 @@ class WidgetRefresher(
             }
 
             var crashed = false
-            var departures: RefreshResult? = null
-            var alerts: AlertRefreshResult? = null
-            // Widget des favoris : passages des arrêts configurés et messages (inchangé depuis S5).
+            var stops: Set<String> = emptySet()
             if (live.isNotEmpty()) {
                 quietly { deps.widgetConfig.purgeOrphans(live) }
                 // Lecture du stockage (configuration, favoris) : une panne est un échec des passages (nouvel essai), pas un plantage.
-                val stops = try {
+                stops = try {
                     val configured = deps.widgetConfig.all().filterKeys { it in live }.values.flatten().toSet()
                     if (configured.isEmpty()) {
                         emptySet()
@@ -87,31 +90,47 @@ class WidgetRefresher(
                     log("Lecture de la configuration des widgets impossible (${e.javaClass.simpleName})", e)
                     emptySet()
                 }
-                if (stops.isNotEmpty()) {
-                    try {
-                        departures = deps.refreshDepartures(only = stops, force = effectiveForce)
+            }
+            // Passages (arrêts des seuls widgets), messages et trajets sont indépendants : en parallèle, chacun borné par [budget]
+            // (un serveur lent ou muet ne doit pas faire tourner l'indicateur ; le cache est conservé, chaque arrêt étant écrit
+            // dans sa propre transaction). Un dépassement compte comme un échec réseau.
+            val budget = (if (force) forcedBudget else backgroundBudget).toMillis()
+            val (departures, alerts, tripsFailed) = coroutineScope {
+                val dep = async {
+                    if (stops.isEmpty()) null else try {
+                        withTimeoutOrNull(budget) { deps.refreshDepartures(only = stops, force = effectiveForce) }
+                            ?: RefreshResult(emptySet(), stops.associateWith { RefreshFailure.Network })
                     } catch (e: CancellationException) {
                         throw e
                     } catch (e: Exception) {
                         crashed = true
+                        null
                     }
                 }
-                alerts = try {
-                    deps.refreshAlerts(force = effectiveForce)
-                } catch (e: CancellationException) {
-                    throw e
-                } catch (e: Exception) {
-                    AlertRefreshResult.Failed(RefreshFailure.Storage)
+                val alt = async {
+                    if (live.isEmpty()) null else try {
+                        withTimeoutOrNull(budget) { deps.refreshAlerts(force = effectiveForce) }
+                            ?: AlertRefreshResult.Failed(RefreshFailure.Network)
+                    } catch (e: CancellationException) {
+                        throw e
+                    } catch (e: Exception) {
+                        AlertRefreshResult.Failed(RefreshFailure.Storage)
+                    }
                 }
-                // Mémorise l'échec pour que les widgets sans cache affichent « Données indisponibles » ; un succès (même partiel) l'efface.
+                // Widget des trajets (S9b) : seulement s'il existe un trajet actif ; une seule demande mutualisée, jamais en boucle.
+                val trp = async {
+                    if (tripLive.isEmpty()) false else withTimeoutOrNull(budget) { refreshTrips(effectiveForce) } ?: true
+                }
+                Triple(dep.await(), alt.await(), trp.await())
+            }
+            // Mémorise l'échec pour que les widgets sans cache affichent « Données indisponibles » ; un succès (même partiel) l'efface.
+            if (live.isNotEmpty()) {
                 if (crashed || departures?.allFailed == true) {
                     quietly { deps.widgetRefreshState.markRefreshFailed(true) }
                 } else if (departures != null) {
                     quietly { deps.widgetRefreshState.markRefreshFailed(false) }
                 }
             }
-            // Widget des trajets (S9b) : seulement s'il existe un trajet actif ; une seule demande mutualisée, jamais en boucle.
-            val tripsFailed = if (tripLive.isNotEmpty()) refreshTrips(effectiveForce) else false
             val outcome = WidgetRefreshOutcome(departures, alerts, departuresCrashed = crashed, tripsFailed = tripsFailed)
             quietly { deps.widgetRefreshState.recordRun(WidgetRunInfo(deps.clock.instant(), force, !outcome.shouldRetry)) }
             return outcome
@@ -211,6 +230,12 @@ class WidgetRefresher(
 
     companion object {
         private const val TAG = "WidgetRefresher"
+
+        /** Bouton : durée maximale par source (passages, messages, trajets) ; le récepteur du clic doit rendre la main en moins de 10 s. */
+        val FORCED_BUDGET: Duration = Duration.ofSeconds(8)
+
+        /** Actualisation automatique (travail de fond) : durée maximale par source. */
+        val BACKGROUND_BUDGET: Duration = Duration.ofSeconds(30)
 
         /** Deux actualisations forcées (bouton) sont séparées d'au moins 10 s. */
         val FORCE_FLOOR: Duration = Duration.ofSeconds(10)

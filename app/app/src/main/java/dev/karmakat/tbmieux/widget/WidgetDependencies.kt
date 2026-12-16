@@ -55,7 +55,23 @@ interface WidgetRefreshState {
 /** Dernière actualisation des widgets, pour l'écran Réglages : quand, sur demande (bouton) ou automatique, et si elle a abouti. */
 data class WidgetRunInfo(val at: Instant, val forced: Boolean, val succeeded: Boolean)
 
-val REFRESH_INDICATOR_TIMEOUT: Duration = Duration.ofSeconds(60)
+val REFRESH_INDICATOR_TIMEOUT: Duration = Duration.ofSeconds(20)
+
+/** Durée pendant laquelle l'échec d'une actualisation demandée par le bouton reste signalé sur le widget. */
+val REFRESH_FAILURE_DISPLAY: Duration = Duration.ofMinutes(2)
+
+/** Vrai si la dernière exécution est une actualisation du bouton, échouée il y a moins de [REFRESH_FAILURE_DISPLAY]. */
+suspend fun lastForcedRefreshFailed(deps: WidgetDependencies): Boolean {
+    val run = try {
+        deps.widgetRefreshState.lastRun()
+    } catch (e: kotlinx.coroutines.CancellationException) {
+        throw e
+    } catch (_: Exception) {
+        null
+    } ?: return false
+    val age = Duration.between(run.at, deps.clock.instant())
+    return run.forced && !run.succeeded && !age.isNegative && age < REFRESH_FAILURE_DISPLAY
+}
 
 fun isRefreshIndicatorShown(startedAt: Instant?, now: Instant): Boolean {
     if (startedAt == null) return false

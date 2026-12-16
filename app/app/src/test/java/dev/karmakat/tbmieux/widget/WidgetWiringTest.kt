@@ -63,15 +63,22 @@ class WidgetWiringTest {
     // --- Bouton d'actualisation ------------------------------------------------------------------------------------
 
     @Test
-    fun `le callback du bouton lance le travail force, redessine et efface l'indicateur a la fin`() = runBlocking {
+    fun `le callback du bouton actualise directement les arrets du widget, redessine et efface l'indicateur`() = runBlocking {
         RefreshWidgetCallback().onAction(context, AppWidgetId(1), actionParametersOf())
-        // Le worker (CoroutineWorker) s'exécute hors du thread de test : on attend sa fin (redessin final + indicateur effacé).
-        awaitUntil("worker terminé") { deps.widgetUpdater.count >= 2 && deps.widgetRefreshState.started == null }
 
-        assertEquals("le worker a interrogé l'arrêt du favori", listOf("S1"), deps.departureSource.calls.map { it.stopPointRef })
-        assertEquals("une fois pour le chargement, une fois à la fin du travail", 2, deps.widgetUpdater.count)
-        assertNull("indicateur effacé par le worker", deps.widgetRefreshState.started)
-        assertEquals(1, WorkManager.getInstance(context).getWorkInfosForUniqueWork(WidgetScheduler.MANUAL_NAME).get().size)
+        assertEquals("l'arrêt du widget est interrogé, sans passer par WorkManager", listOf("S1"), deps.departureSource.calls.map { it.stopPointRef })
+        assertEquals("une fois pour l'indicateur, une fois à la fin", 2, deps.widgetUpdater.count)
+        assertNull("indicateur effacé", deps.widgetRefreshState.started)
+        assertTrue(deps.widgetRefreshState.run!!.forced)
+        assertTrue(deps.widgetRefreshState.run!!.succeeded)
+        assertEquals("aucun travail WorkManager pour le bouton", 0, WorkManager.getInstance(context).getWorkInfosForUniqueWork(WidgetScheduler.MANUAL_NAME).get().size)
+    }
+
+    @Test
+    fun `le bouton n'interroge que les arrets affiches par les widgets, pas tous les favoris`() = runBlocking {
+        deps.favoriteRepository.add(NewFavorite("S2", "L2", "0", "Autre", "2", "Direction"))
+        RefreshWidgetCallback().onAction(context, AppWidgetId(1), actionParametersOf())
+        assertEquals(listOf("S1"), deps.departureSource.calls.map { it.stopPointRef })
     }
 
     @Test
@@ -79,8 +86,45 @@ class WidgetWiringTest {
         var startedWhenFetching: java.time.Instant? = null
         deps.departureSource.beforeAnswer = { startedWhenFetching = deps.widgetRefreshState.started }
         WidgetActions.requestRefresh(deps)
-        awaitUntil("worker terminé") { deps.widgetUpdater.count >= 2 && deps.widgetRefreshState.started == null }
         assertEquals(clock.instant(), startedWhenFetching)
+        assertNull(deps.widgetRefreshState.started)
+    }
+
+    @Test
+    fun `un serveur muet ne fait pas tourner l'indicateur - delai depasse, indicateur efface, echec affiche`() = runBlocking {
+        val slow = TestWidgetDependencies(clock = clock, widgetScheduler = scheduler, forcedBudget = Duration.ofMillis(300))
+        slow.favoriteRepository.add(NewFavorite("S1", "L1", "0", "Manège", "1", "Direction"))
+        slow.widgetConfig.put(1, listOf(1))
+        slow.departureSource.beforeAnswer = { kotlinx.coroutines.awaitCancellation() }
+        app.deps = slow
+        val t0 = System.nanoTime()
+        WidgetActions.requestRefresh(slow)
+        assertTrue("rend la main au délai, pas au timeout réseau", (System.nanoTime() - t0) < 5_000_000_000L)
+        assertNull("indicateur effacé", slow.widgetRefreshState.started)
+        val run = slow.widgetRefreshState.run!!
+        assertTrue(run.forced)
+        assertFalse("échec enregistré", run.succeeded)
+        assertTrue("échec visible sur le widget", lastForcedRefreshFailed(slow))
+        assertTrue("redessiné à la fin", slow.widgetUpdater.count >= 2)
+    }
+
+    @Test
+    fun `l'echec du bouton est affiche dans la zone maj puis disparait`() = runBlocking {
+        deps.widgetRefreshState.run = WidgetRunInfo(clock.instant(), forced = true, succeeded = false)
+        assertTrue(lastForcedRefreshFailed(deps))
+        clock.advance(Duration.ofMinutes(3))
+        assertFalse(lastForcedRefreshFailed(deps))
+        deps.widgetRefreshState.run = WidgetRunInfo(clock.instant(), forced = false, succeeded = false)
+        assertFalse("un échec automatique n'est pas signalé", lastForcedRefreshFailed(deps))
+
+        val factory = WidgetUiModelFactory(context.resources)
+        val states = listOf(WidgetTestData.data(ageSeconds = 30))
+        val failed = factory.createModels(1, states, refreshing = false, refreshFailed = true)
+        assertEquals(context.getString(dev.karmakat.tbmieux.R.string.widget_refresh_failed), failed.compact.updatedText)
+        assertEquals(context.getString(dev.karmakat.tbmieux.R.string.widget_refresh_failed), failed.list.updatedText)
+        assertTrue(failed.compact.updatedRequired)
+        val spinning = factory.createModels(1, states, refreshing = true, refreshFailed = true)
+        assertFalse("pendant une actualisation, pas de message d'échec", spinning.compact.updatedText == failed.compact.updatedText)
     }
 
     @Test
@@ -93,19 +137,19 @@ class WidgetWiringTest {
 
     @Test
     fun `un indicateur perime n'empeche pas une nouvelle actualisation`() = runBlocking {
-        deps.widgetRefreshState.started = clock.instant().minus(Duration.ofSeconds(61))
+        deps.widgetRefreshState.started = clock.instant().minus(Duration.ofSeconds(21))
         WidgetActions.requestRefresh(deps)
-        awaitUntil("worker terminé") { deps.departureSource.calls.size == 1 && deps.widgetRefreshState.started == null }
         assertEquals(1, deps.departureSource.calls.size)
+        assertNull(deps.widgetRefreshState.started)
     }
 
     @Test
-    fun `l'indicateur n'est affiche que 60 s au plus`() {
+    fun `l'indicateur n'est affiche que 20 s au plus`() {
         val now = clock.instant()
         assertFalse(isRefreshIndicatorShown(null, now))
         assertTrue(isRefreshIndicatorShown(now, now))
-        assertTrue(isRefreshIndicatorShown(now.minusSeconds(59), now))
-        assertFalse(isRefreshIndicatorShown(now.minusSeconds(60), now))
+        assertTrue(isRefreshIndicatorShown(now.minusSeconds(19), now))
+        assertFalse(isRefreshIndicatorShown(now.minusSeconds(20), now))
         assertFalse("horloge reculée", isRefreshIndicatorShown(now.plusSeconds(5), now))
     }
 
@@ -194,31 +238,27 @@ class WidgetWiringTest {
     }
 
     @Test
-    fun `annulation pendant le lancement du bouton - l'indicateur est quand meme efface et l'annulation relancee`() = runBlocking {
-        val cancelling = object : dev.karmakat.tbmieux.work.WidgetWorkScheduler by dev.karmakat.tbmieux.testutil.RecordingWidgetScheduler() {
-            lateinit var job: kotlinx.coroutines.Job
-            override fun refreshNow() {
-                job.cancel()
-                throw kotlinx.coroutines.CancellationException("annulé")
-            }
+    fun `annulation pendant l'actualisation du bouton - l'indicateur est quand meme efface et l'annulation relancee`() = runBlocking {
+        val inFetch = kotlinx.coroutines.CompletableDeferred<Unit>()
+        deps.departureSource.beforeAnswer = {
+            inFetch.complete(Unit)
+            kotlinx.coroutines.awaitCancellation()
         }
-        val local = TestWidgetDependencies(clock = clock, widgetScheduler = cancelling)
         var thrown: Throwable? = null
-        // Course corrigée : la coroutine ne démarre qu'une fois `cancelling.job` renseigné (sinon, sur Default, elle pouvait lire la
-        // propriété lateinit avant son affectation et lever UninitializedPropertyAccessException au lieu d'être annulée).
-        val job = kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.Dispatchers.Default).launch(start = kotlinx.coroutines.CoroutineStart.LAZY) {
+        val job = kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.Dispatchers.Default).launch {
             try {
-                WidgetActions.requestRefresh(local)
+                WidgetActions.requestRefresh(deps)
             } catch (e: kotlinx.coroutines.CancellationException) {
                 thrown = e
                 throw e
             }
         }
-        cancelling.job = job
-        job.start()
+        inFetch.await()
+        assertNotNull("indicateur posé pendant la requête", deps.widgetRefreshState.started)
+        job.cancel()
         job.join()
         assertTrue("l'annulation n'est pas avalée", thrown is kotlinx.coroutines.CancellationException)
-        assertNull("indicateur effacé malgré l'annulation", local.widgetRefreshState.started)
+        assertNull("indicateur effacé malgré l'annulation", deps.widgetRefreshState.started)
     }
 
     @Test

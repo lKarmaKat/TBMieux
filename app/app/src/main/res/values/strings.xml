@@ -217,6 +217,8 @@
     <string name="widget_open_app">Ouvrir TBMieux</string>
     <string name="widget_refresh">Actualiser</string>
     <string name="widget_refreshing">Actualisation en cours</string>
+    <string name="widget_refresh_failed">Échec, réessayez</string>
+    <string name="spoken_widget_refresh_failed">dernière actualisation échouée, appuyez sur actualiser pour réessayer</string>
     <string name="widget_updated">màj %1$s</string>
     <string name="spoken_widget_updated_at">données mises à jour à %1$s</string>
     <string name="widget_preview_line">1</string>

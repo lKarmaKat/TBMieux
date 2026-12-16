@@ -8,6 +8,7 @@ import androidx.glance.GlanceId
 import androidx.glance.action.ActionParameters
 import androidx.glance.appwidget.action.ActionCallback
 import dev.karmakat.tbmieux.MainActivity
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.withContext
 
@@ -80,28 +81,24 @@ object WidgetIntents {
 /** Actions déclenchées par le widget, séparées des classes Glance pour être testées sans composition. */
 object WidgetActions {
     /**
-     * Bouton de rafraîchissement : travail unique prioritaire (`force`), indicateur de chargement, redessin. Un appui pendant
-     * qu'une actualisation est déjà signalée en cours est ignoré (plafond de fréquence : jamais deux requêtes forcées empilées).
+     * Bouton de rafraîchissement : exécuté directement (sans passer par WorkManager, que HyperOS peut différer de plusieurs
+     * minutes), `force`, chaque source bornée à [WidgetRefresher.FORCED_BUDGET]. L'indicateur est posé AVANT et le widget
+     * redessiné aussitôt ; [WidgetRefresher.refresh] l'efface et redessine à la fin quoi qu'il arrive (échec, délai, annulation).
+     * Un appui pendant qu'une actualisation est signalée en cours est ignoré (jamais deux requêtes forcées empilées).
      */
     suspend fun requestRefresh(deps: WidgetDependencies) {
         val now = deps.clock.instant()
         if (isRefreshIndicatorShown(deps.widgetRefreshState.startedAt(), now)) return
-        // L'indicateur est posé AVANT le travail : un travail rapide qui se termine tout de suite l'efface (sinon il resterait 60 s).
         deps.widgetRefreshState.markStarted(now)
         try {
-            deps.widgetScheduler.refreshNow()
-        } catch (e: Exception) {
-            // Même annulé, l'indicateur doit être effacé (sinon il tourne jusqu'à 60 s) : écriture non annulable, puis on relance.
-            withContext(NonCancellable) {
-                try {
-                    deps.widgetRefreshState.clear()
-                } catch (_: Exception) {
-                    // Le délai de 60 s de l'indicateur rattrape un échec d'écriture.
-                }
-            }
+            deps.widgetUpdater.updateAll()
+        } catch (e: CancellationException) {
+            withContext(NonCancellable) { runCatching { deps.widgetRefreshState.clear() } }
             throw e
+        } catch (_: Exception) {
+            // Le redessin de l'indicateur est un confort ; l'actualisation continue.
         }
-        deps.widgetRefresher.redraw()
+        deps.widgetRefresher.refresh(force = true)
     }
 }
 
