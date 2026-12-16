@@ -162,6 +162,8 @@ fun MapRoute(
         onSelectDate = viewModel::selectDate,
         onPickHour = viewModel::pickHour,
         onOpenCourse = viewModel::openCourse,
+        onRetryTimetables = viewModel::retryTimetables,
+        onChoose = viewModel::choose,
         onOpenPractical = {
             try {
                 context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(practicalUrl)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
@@ -435,6 +437,9 @@ private fun BottomPanel(
                 onUp = onDetentUp,
                 onDown = onDetentDown,
                 onStar = { sheet.selectedCouple?.let { onStar(it.key) } },
+                onClose = onCloseSheet,
+                pickMode = state.pickMode,
+                onChoose = onChoose,
             )
         } else {
             StopSheetContent(state, sheet, onCloseSheet, onSelectCouple, onToggleExpanded, onStar, onRefresh, onChoose, onSetDetent, onDetentUp, onDetentDown, onToggleDetent)
@@ -534,13 +539,7 @@ private fun StopSheetContent(
             }
         }
         if (state.pickMode) {
-            // Le libellé accessible commence par le libellé visible (contrôle vocal : « Choisir cet arrêt »).
-            val chooseDescription = stringResource(R.string.sheet_choose_description, sheet.stop.name)
-            Button(
-                onClick = onChoose,
-                Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp).defaultMinSize(minHeight = 48.dp).testTag(MAP_CHOOSE_TAG)
-                    .semantics { contentDescription = chooseDescription },
-            ) { Text(stringResource(R.string.sheet_choose)) }
+            ChooseButton(sheet.stop.name, onChoose, Modifier.padding(horizontal = 16.dp, vertical = 4.dp))
         }
         PassagesStatus(sheet)
         if (sheet.couples.isEmpty()) {
@@ -565,12 +564,15 @@ private fun StopSheetContent(
                 val label = stringResource(if (sheet.expanded) R.string.sheet_collapse else R.string.sheet_expand)
                 TextButton(onClick = onToggleExpanded, Modifier.padding(horizontal = 8.dp).defaultMinSize(minHeight = 48.dp).testTag(MAP_EXPAND_TAG)) { Text(label) }
             }
-            val allDescription = stringResource(R.string.sheet_all_timetables_description)
-            TextButton(
-                onClick = { onSetDetent(SheetDetent.Full) },
-                Modifier.padding(horizontal = 8.dp).defaultMinSize(minHeight = 48.dp).testTag(SHEET_ALL_TIMETABLES_TAG)
-                    .semantics { contentDescription = allDescription },
-            ) { Text(stringResource(R.string.sheet_all_timetables)) }
+            // Choisir un arrêt pour un favori n'a pas besoin des horaires complets : le bouton est masqué en mode « choisir ».
+            if (!state.pickMode) {
+                val allDescription = stringResource(R.string.sheet_all_timetables_description)
+                TextButton(
+                    onClick = { onSetDetent(SheetDetent.Full) },
+                    Modifier.padding(horizontal = 8.dp).defaultMinSize(minHeight = 48.dp).testTag(SHEET_ALL_TIMETABLES_TAG)
+                        .semantics { contentDescription = allDescription },
+                ) { Text(stringResource(R.string.sheet_all_timetables)) }
+            }
             if (sheet.routeUnavailable) {
                 Text(
                     stringResource(R.string.sheet_route_unavailable),

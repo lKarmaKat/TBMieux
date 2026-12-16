@@ -45,7 +45,13 @@ import dev.karmakat.tbmieux.ui.map.FULL_BACK_TAG
 import dev.karmakat.tbmieux.R
 import dev.karmakat.tbmieux.ui.map.FULL_DIRECTION_TAG
 import dev.karmakat.tbmieux.ui.map.FULL_MAP_BUTTON_TAG
+import dev.karmakat.tbmieux.ui.map.MAP_CHOOSE_TAG
 import dev.karmakat.tbmieux.ui.map.MAP_FULL_TAG
+import dev.karmakat.tbmieux.ui.map.MAP_SHEET_CLOSE_TAG
+import dev.karmakat.tbmieux.ui.map.TIMETABLE_PARTIAL_TAG
+import dev.karmakat.tbmieux.ui.map.TIMETABLE_RETRY_TAG
+import dev.karmakat.tbmieux.widget.WidgetIntents
+import androidx.compose.ui.test.assertCountEquals
 import dev.karmakat.tbmieux.ui.map.MAP_SCREEN_TAG
 import dev.karmakat.tbmieux.ui.map.MAP_SHEET_TAG
 import dev.karmakat.tbmieux.ui.map.PRACTICAL_TAG
@@ -137,8 +143,8 @@ class MapSheetWiringTest {
         )
     }
 
-    private fun launch() {
-        controllers += Robolectric.buildActivity(MainActivity::class.java, Intent(context, MainActivity::class.java)).setup()
+    private fun launch(intent: Intent = Intent(context, MainActivity::class.java)) {
+        controllers += Robolectric.buildActivity(MainActivity::class.java, intent).setup()
     }
 
     private fun waitFor(what: String, check: () -> Unit) = awaitUntil(what) {
@@ -374,7 +380,124 @@ class MapSheetWiringTest {
         schedule.available = false
         openSheet()
         click(SHEET_ALL_TIMETABLES_TAG)
-        waitForText("Les horaires sont en cours de téléchargement. Réessayez dans quelques instants.")
+        waitForText("Les horaires ne sont pas encore disponibles : ils doivent être téléchargés.")
+    }
+
+    @Test
+    fun `horaires indisponibles - Reessayer relance l'import et affiche ensuite les horaires`() {
+        schedule.available = false
+        var imports = 0
+        container.retryGtfsImportOverride = {
+            imports++
+            schedule.available = true
+            true
+        }
+        try {
+            openSheet()
+            click(SHEET_ALL_TIMETABLES_TAG)
+            waitForTag(TIMETABLE_RETRY_TAG)
+            click(TIMETABLE_RETRY_TAG)
+            waitForTag(timetableRowTag(3))
+            assertEquals(1, imports)
+            compose.onNode(hasTestTag(TIMETABLE_RETRY_TAG)).assertDoesNotExist()
+        } finally {
+            container.retryGtfsImportOverride = null
+        }
+    }
+
+    @Test
+    fun `extrait embarque - note d'horaires incomplets et Reessayer, un jour vide n'est pas annonce comme aucun passage`() {
+        schedule.partial = true
+        container.retryGtfsImportOverride = { schedule.partial = false; true }
+        try {
+            openFull()
+            waitForTag(TIMETABLE_PARTIAL_TAG)
+            waitForTag(TIMETABLE_RETRY_TAG)
+            // Dimanche 20 : rien dans l'extrait, mais ce n'est pas un vrai « aucun passage ».
+            click(TIMETABLE_DATE_TAG)
+            click(timetableDateChoiceTag(day.plusDays(5)))
+            waitForText("Aucun passage dans l'extrait d'horaires disponible. Ce n'est pas une certitude : les horaires complets ne sont pas encore téléchargés.")
+            compose.onNodeWithText("Aucun passage ce jour-là.").assertDoesNotExist()
+            click(TIMETABLE_RETRY_TAG)
+            waitForText("Aucun passage ce jour-là.")
+            compose.onNode(hasTestTag(TIMETABLE_RETRY_TAG)).assertDoesNotExist()
+        } finally {
+            container.retryGtfsImportOverride = null
+        }
+    }
+
+    @Test
+    fun `pastilles d'heure - groupe de selection, libelles au singulier et au pluriel`() {
+        val extra = schedule.passages.getValue(Triple(l1.lineRef, "0", day)) + MapScenario.passage(41, 1, 5)
+        schedule.passages = schedule.passages + (Triple(l1.lineRef, "0", day) to extra)
+        openFull()
+        assertEquals("1 heure, 1 passage", descriptionOf(timetableHourTag(1)))
+        assertEquals("12 heures, 2 passages", descriptionOf(timetableHourTag(12)))
+        val group = SemanticsMatcher.keyIsDefined(SemanticsProperties.SelectableGroup)
+        compose.onAllNodes(group and hasAnyDescendant(hasTestTag(timetableHourTag(13)))).assertCountEquals(1)
+    }
+
+    @Test
+    fun `la poignee a une zone tactile d'au moins 48 dp`() {
+        openSheet()
+        val density = context.resources.displayMetrics.density
+        val height = compose.onNode(hasTestTag(SHEET_HANDLE_TAG)).fetchSemanticsNode().size.height
+        assertTrue("hauteur $height px", height >= 48 * density - 0.5f)
+    }
+
+    @Test
+    fun `cran bas - le bandeau a un bouton fermer qui ferme la fiche`() {
+        openSheet()
+        swipeVertically(SHEET_HANDLE_TAG, up = false)
+        waitForTag(SHEET_BANNER_TAG)
+        click(MAP_SHEET_CLOSE_TAG)
+        gone(SHEET_BANNER_TAG)
+        gone(MAP_SHEET_TAG)
+    }
+
+    // --- Mode « choisir sur la carte » aux trois crans -------------------------------------------------------------------
+
+    @Test
+    fun `mode choisir - Choisir cet arret existe aux trois crans, Tous les horaires est masque, le choix est renvoye`() {
+        seed()
+        launch(WidgetIntents.addFavorite(context))
+        waitForText("Par ligne")
+        click("add_choose_on_map")
+        waitForTag("fake_map_stop_${manege.stopPointRef}")
+        click("fake_map_stop_${manege.stopPointRef}")
+        waitForTag(coupleTag(CoupleKey(l1.lineRef, "0")))
+        // Mi-hauteur.
+        waitForTag(MAP_CHOOSE_TAG)
+        compose.onNode(hasTestTag(SHEET_ALL_TIMETABLES_TAG)).assertDoesNotExist()
+        // Bandeau.
+        swipeVertically(SHEET_HANDLE_TAG, up = false)
+        waitForTag(SHEET_BANNER_TAG)
+        waitForTag(MAP_CHOOSE_TAG)
+        assertTrue(descriptionOf(MAP_CHOOSE_TAG).startsWith("Choisir cet arrêt"))
+        click(SHEET_BANNER_TAG)
+        waitForTag(MAP_SHEET_TAG)
+        // Plein écran.
+        swipeVertically(SHEET_HANDLE_TAG, up = true)
+        waitForTag(MAP_FULL_TAG)
+        waitForTag(MAP_CHOOSE_TAG)
+        assertTrue(descriptionOf(MAP_CHOOSE_TAG).startsWith("Choisir cet arrêt"))
+        click(MAP_CHOOSE_TAG)
+        waitForText("Choisissez la ligne")
+    }
+
+    @Test
+    fun `mode choisir - le bouton du bandeau renvoie aussi l'arret`() {
+        seed()
+        launch(WidgetIntents.addFavorite(context))
+        waitForText("Par ligne")
+        click("add_choose_on_map")
+        waitForTag("fake_map_stop_${manege.stopPointRef}")
+        click("fake_map_stop_${manege.stopPointRef}")
+        waitForTag(coupleTag(CoupleKey(l1.lineRef, "0")))
+        swipeVertically(SHEET_HANDLE_TAG, up = false)
+        waitForTag(SHEET_BANNER_TAG)
+        click(MAP_CHOOSE_TAG)
+        waitForText("Choisissez la ligne")
     }
 
     // --- Détail d'une course --------------------------------------------------------------------------------------
@@ -479,7 +602,7 @@ class MapSheetWiringTest {
         openSheet()
         click(SHEET_ALL_TIMETABLES_TAG)
         waitForTag(MAP_FULL_TAG)
-        waitForText("Les horaires sont en cours de téléchargement. Réessayez dans quelques instants.")
+        waitForText("Les horaires ne sont pas encore disponibles : ils doivent être téléchargés.")
         click(FULL_MAP_BUTTON_TAG)
         waitForTag(MAP_SHEET_TAG)
     }

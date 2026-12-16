@@ -14,6 +14,7 @@ import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
@@ -22,6 +23,7 @@ import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowLeft
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.ArrowDropDown
+import androidx.compose.material3.Button
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
@@ -29,6 +31,7 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -85,6 +88,8 @@ const val TIMETABLE_PREV_TAG = "timetable_prev"
 const val TIMETABLE_NEXT_TAG = "timetable_next"
 const val TIMETABLE_DATE_TAG = "timetable_date"
 const val TIMETABLE_STATUS_TAG = "timetable_status"
+const val TIMETABLE_RETRY_TAG = "timetable_retry"
+const val TIMETABLE_PARTIAL_TAG = "timetable_partial_note"
 const val TRAFFIC_TAG = "traffic_card"
 const val PRACTICAL_TAG = "practical_card"
 
@@ -114,6 +119,10 @@ class FullSheetActions(
     val onPickHour: (Int) -> Unit,
     val onOpenCourse: (ScheduledPassage) -> Unit,
     val onOpenPractical: () -> Unit,
+    /** « Réessayer » de l'écran des horaires : relance l'import. */
+    val onRetryTimetables: () -> Unit,
+    /** Mode « choisir sur la carte » : renvoie l'arrêt de la fiche. */
+    val onChoose: () -> Unit,
 )
 
 /**
@@ -127,6 +136,7 @@ fun StopSheetFull(state: MapUiState, sheet: StopSheet, actions: FullSheetActions
         Box(Modifier.fillMaxSize()) {
             Column(Modifier.fillMaxSize().statusBarsPadding()) {
                 FullHeader(state, sheet, couple, actions)
+                if (state.pickMode) ChooseButton(sheet.stop.name, actions.onChoose, Modifier.padding(horizontal = 12.dp))
                 Column(
                     Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = 12.dp, vertical = 8.dp),
                     verticalArrangement = Arrangement.spacedBy(12.dp),
@@ -276,13 +286,32 @@ private fun TimetableCard(state: MapUiState, sheet: StopSheet, actions: FullShee
             return@SectionCard
         }
         DateRow(table.date, state.today, actions)
+        // Ordre des cas : import en cours, chargement, aucun couple (rien à lire : ni « indisponible » ni « vide »), horaires absents,
+        // échec de lecture, extrait partiel sans passage, vrai « aucun passage », sinon la liste.
         when {
+            table.importing -> TimetableMessage(stringResource(R.string.timetable_importing), live = true)
             table.loading -> TimetableMessage(stringResource(R.string.timetable_loading), live = true)
-            !table.available -> TimetableMessage(stringResource(R.string.timetable_unavailable))
-            table.failed -> TimetableMessage(stringResource(R.string.timetable_failed))
             sheet.selectedCouple == null -> TimetableMessage(stringResource(R.string.timetable_no_couple))
+            !table.available -> {
+                TimetableMessage(stringResource(R.string.timetable_unavailable), live = true)
+                RetryButton(actions.onRetryTimetables)
+            }
+            table.failed -> TimetableMessage(stringResource(R.string.timetable_failed))
+            table.emptyPartial -> {
+                TimetableMessage(stringResource(R.string.timetable_empty_partial), live = true)
+                RetryButton(actions.onRetryTimetables)
+            }
             table.empty -> TimetableMessage(stringResource(R.string.timetable_empty), live = true)
             else -> {
+                if (table.partial) {
+                    Text(
+                        stringResource(R.string.timetable_partial_note),
+                        Modifier.padding(top = 12.dp).testTag(TIMETABLE_PARTIAL_TAG),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    RetryButton(actions.onRetryTimetables)
+                }
                 HourPills(table, actions.onPickHour)
                 table.hourPassages.forEachIndexed { index, passage ->
                     PassageRow(passage, realtime.byTrip[passage.tripId], formatter, showDivider = index > 0) { actions.onOpenCourse(passage) }
@@ -290,6 +319,25 @@ private fun TimetableCard(state: MapUiState, sheet: StopSheet, actions: FullShee
             }
         }
     }
+}
+
+@Composable
+private fun RetryButton(onRetry: () -> Unit) {
+    val description = stringResource(R.string.timetable_retry_description)
+    TextButton(onClick = onRetry, Modifier.defaultMinSize(minHeight = 48.dp).testTag(TIMETABLE_RETRY_TAG).semantics { contentDescription = description }) {
+        Text(stringResource(R.string.timetable_retry))
+    }
+}
+
+/** « Choisir cet arrêt » (mode « choisir sur la carte »), identique aux trois crans. */
+@Composable
+fun ChooseButton(stopName: String, onChoose: () -> Unit, modifier: Modifier = Modifier) {
+    // Le libellé accessible commence par le libellé visible (contrôle vocal : « Choisir cet arrêt »).
+    val description = stringResource(R.string.sheet_choose_description, stopName)
+    Button(
+        onClick = onChoose,
+        modifier.fillMaxWidth().defaultMinSize(minHeight = 48.dp).testTag(MAP_CHOOSE_TAG).semantics { contentDescription = description },
+    ) { Text(stringResource(R.string.sheet_choose)) }
 }
 
 @Composable
@@ -364,11 +412,16 @@ private fun RoundArrow(enabled: Boolean, description: String, tag: String, onCli
 
 @Composable
 private fun HourPills(table: DayTimetable, onPick: (Int) -> Unit) {
-    Row(Modifier.fillMaxWidth().padding(top = 12.dp).horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+    // Un seul groupe de sélection (une pastille choisie à la fois) pour les services d'accessibilité.
+    Row(
+        Modifier.fillMaxWidth().padding(top = 12.dp).horizontalScroll(rememberScrollState()).selectableGroup(),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
         table.hours.forEach { hour ->
             val selected = hour == table.hour
             val count = table.passages.count { it.hour == hour }
-            val description = pluralStringResource(R.plurals.timetable_hour_description, count, "$hour", count)
+            val spokenHour = pluralStringResource(R.plurals.timetable_hour_spoken, hour, hour)
+            val description = pluralStringResource(R.plurals.timetable_hour_description, count, spokenHour, count)
             Surface(
                 Modifier.defaultMinSize(minWidth = 60.dp, minHeight = 48.dp).testTag(timetableHourTag(hour))
                     .clickable(role = Role.Tab) { onPick(hour) }

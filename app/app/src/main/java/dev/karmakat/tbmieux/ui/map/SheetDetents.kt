@@ -14,13 +14,18 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Star
 import androidx.compose.material.icons.outlined.Star
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.ui.composed
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.input.pointer.pointerInput
@@ -33,6 +38,7 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.customActions
 import androidx.compose.ui.semantics.onClick
 import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.toggleableState
 import androidx.compose.ui.state.ToggleableState
 import androidx.compose.ui.text.font.FontWeight
@@ -48,6 +54,9 @@ const val SHEET_HANDLE_TAG = "sheet_handle"
 const val SHEET_BANNER_TAG = "sheet_banner"
 const val SHEET_ALL_TIMETABLES_TAG = "sheet_all_timetables"
 
+/** Zone tactile de la poignée : 48 dp au moins (la barre dessinée reste fine). */
+internal val HANDLE_HEIGHT = 48.dp
+
 /** Distance verticale (dp) au-delà de laquelle un geste est un « tirer » et pas un simple toucher. */
 private const val DRAG_THRESHOLD_DP = 24
 
@@ -55,21 +64,26 @@ private const val DRAG_THRESHOLD_DP = 24
  * Tirer vers le haut ([onUp]) ou vers le bas ([onDown]) : un geste vertical d'au moins [DRAG_THRESHOLD_DP] change de cran. Posé sur
  * la poignée et le bandeau, jamais sur le contenu défilant de la fiche (pas de conflit avec le défilement).
  */
-fun Modifier.detentDrag(onUp: () -> Unit, onDown: () -> Unit): Modifier = pointerInput(onUp, onDown) {
-    var total = 0f
-    val threshold = DRAG_THRESHOLD_DP.dp.toPx()
-    detectVerticalDragGestures(
-        onDragStart = { total = 0f },
-        onDragEnd = {
-            if (total <= -threshold) onUp() else if (total >= threshold) onDown()
-            total = 0f
-        },
-        onDragCancel = { total = 0f },
-        onVerticalDrag = { change, amount ->
-            change.consume()
-            total += amount
-        },
-    )
+fun Modifier.detentDrag(onUp: () -> Unit, onDown: () -> Unit): Modifier = composed {
+    // Les rappels sont lus à la fin du geste : une recomposition (tick, nouveau lambda) ne doit pas relancer `pointerInput` et couper le geste.
+    val currentUp by rememberUpdatedState(onUp)
+    val currentDown by rememberUpdatedState(onDown)
+    pointerInput(Unit) {
+        var total = 0f
+        val threshold = DRAG_THRESHOLD_DP.dp.toPx()
+        detectVerticalDragGestures(
+            onDragStart = { total = 0f },
+            onDragEnd = {
+                if (total <= -threshold) currentUp() else if (total >= threshold) currentDown()
+                total = 0f
+            },
+            onDragCancel = { total = 0f },
+            onVerticalDrag = { change, amount ->
+                change.consume()
+                total += amount
+            },
+        )
+    }
 }
 
 /**
@@ -89,7 +103,7 @@ fun SheetHandle(detent: SheetDetent, onUp: () -> Unit, onDown: () -> Unit, onTog
     val up = stringResource(R.string.sheet_handle_up)
     val down = stringResource(R.string.sheet_handle_down)
     Box(
-        modifier.fillMaxWidth().height(40.dp).testTag(SHEET_HANDLE_TAG)
+        modifier.fillMaxWidth().height(HANDLE_HEIGHT).testTag(SHEET_HANDLE_TAG)
             .detentDrag(onUp, onDown)
             .clickable(role = Role.Button) { onToggle() }
             .clearAndSetSemantics {
@@ -117,6 +131,9 @@ fun CollapsedBanner(
     onUp: () -> Unit,
     onDown: () -> Unit,
     onStar: () -> Unit,
+    onClose: () -> Unit,
+    pickMode: Boolean = false,
+    onChoose: () -> Unit = {},
 ) {
     val description = if (couple != null) {
         stringResource(R.string.sheet_banner_description, stopName, couple.line.code)
@@ -144,7 +161,17 @@ fun CollapsedBanner(
             if (couple != null) LineBadge(couple.line.code, official = official)
             Text(stopName, Modifier.weight(1f), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
+        // Mode « choisir sur la carte » : « Choisir cet arrêt » reste à portée au cran bas.
+        if (pickMode) {
+            val chooseDescription = stringResource(R.string.sheet_choose_description, stopName)
+            TextButton(onClick = onChoose, Modifier.defaultMinSize(minHeight = 48.dp).testTag(MAP_CHOOSE_TAG).semantics { contentDescription = chooseDescription }) {
+                Text(stringResource(R.string.sheet_choose))
+            }
+        }
         if (couple != null) StarButton(couple, stopName, starred, onStar)
+        IconButton(onClick = onClose, Modifier.size(48.dp).testTag(MAP_SHEET_CLOSE_TAG)) {
+            Icon(Icons.Default.Close, contentDescription = stringResource(R.string.sheet_close))
+        }
     }
 }
 

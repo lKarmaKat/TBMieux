@@ -619,14 +619,22 @@
     <string name="timetable_prev_day">Jour précédent : %1$s</string>
     <string name="timetable_next_day">Jour suivant : %1$s</string>
     <string name="timetable_date_description">Jour affiché : %1$s. Choisir un autre jour</string>
-    <string name="timetable_date_choice_description">%1$s</string>
+    <plurals name="timetable_hour_spoken">
+        <item quantity="one">%1$d heure</item>
+        <item quantity="other">%1$d heures</item>
+    </plurals>
     <plurals name="timetable_hour_description">
-        <item quantity="one">%1$s heures, %2$d passage</item>
-        <item quantity="other">%1$s heures, %2$d passages</item>
+        <item quantity="one">%1$s, %2$d passage</item>
+        <item quantity="other">%1$s, %2$d passages</item>
     </plurals>
     <string name="timetable_hour_label">%1$dh</string>
     <string name="timetable_loading">Chargement des horaires…</string>
-    <string name="timetable_unavailable">Les horaires sont en cours de téléchargement. Réessayez dans quelques instants.</string>
+    <string name="timetable_unavailable">Les horaires ne sont pas encore disponibles : ils doivent être téléchargés.</string>
+    <string name="timetable_importing">Téléchargement des horaires en cours…</string>
+    <string name="timetable_retry">Réessayer</string>
+    <string name="timetable_retry_description">Réessayer : relancer le téléchargement des horaires</string>
+    <string name="timetable_partial_note">Horaires incomplets : seul un extrait est disponible pour l\'instant, le téléchargement des horaires complets est en attente.</string>
+    <string name="timetable_empty_partial">Aucun passage dans l\'extrait d\'horaires disponible. Ce n\'est pas une certitude : les horaires complets ne sont pas encore téléchargés.</string>
     <string name="timetable_failed">Horaires indisponibles pour le moment.</string>
     <string name="timetable_empty">Aucun passage ce jour-là.</string>
     <string name="timetable_no_couple">Choisissez un sens pour voir ses horaires.</string>

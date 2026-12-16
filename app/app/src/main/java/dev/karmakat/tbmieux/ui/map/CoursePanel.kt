@@ -114,7 +114,7 @@ fun CoursePanel(state: MapUiState, sheet: StopSheet, course: CourseView, maxHeig
                                     maxLines = 2,
                                     overflow = TextOverflow.Ellipsis,
                                 )
-                                if (boarding) Text(stringResource(R.string.course_boarding), style = MaterialTheme.typography.labelMedium, color = accent)
+                                if (boarding) Text(stringResource(R.string.course_boarding), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurface)
                                 Text(time, style = MaterialTheme.typography.bodyLarge, fontWeight = if (boarding) FontWeight.Bold else FontWeight.Normal)
                             }
                         }
