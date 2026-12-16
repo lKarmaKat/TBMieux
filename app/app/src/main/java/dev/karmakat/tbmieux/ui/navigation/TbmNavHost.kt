@@ -508,6 +508,7 @@ fun TbmNavHost(
                             favorites = container.favoriteRepository,
                             requestReferentielDownload = container::requestReferentielDownload,
                             downloadState = container.referentielDownloadState,
+                            schedule = container.mapSchedule,
                         )
                     }
                 },

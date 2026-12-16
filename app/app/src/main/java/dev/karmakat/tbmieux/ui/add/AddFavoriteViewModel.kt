@@ -11,10 +11,16 @@ import dev.karmakat.tbmieux.domain.LineStop
 import dev.karmakat.tbmieux.domain.LineSummary
 import dev.karmakat.tbmieux.domain.NewFavorite
 import dev.karmakat.tbmieux.domain.ReferentielDownloadState
+import dev.karmakat.tbmieux.domain.NoSchedule
+import dev.karmakat.tbmieux.domain.ScheduleSource
 import dev.karmakat.tbmieux.domain.StopCatalog
 import dev.karmakat.tbmieux.domain.StopGroup
 import dev.karmakat.tbmieux.domain.StopPointChoice
+import dev.karmakat.tbmieux.domain.nextStopRefs
 import dev.karmakat.tbmieux.domain.normalizeForSearch
+import dev.karmakat.tbmieux.domain.orderedStopRefs
+import dev.karmakat.tbmieux.domain.sortedNaturally
+import dev.karmakat.tbmieux.domain.stopsOfSequences
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.FlowPreview
 import kotlinx.coroutines.Job
@@ -63,12 +69,31 @@ sealed interface DirectionsState {
 sealed interface AddStep {
     data object Search : AddStep
 
-    data class StopPoints(val name: String, val choices: List<StopPointChoice>) : AddStep
+    /**
+     * Plusieurs arrêts physiques restent possibles : seulement quand le sens ne départage pas les quais (GTFS indisponible, ou deux
+     * quais desservis dans le même sens). [hints] : « vers <arrêt suivant> » par quai, quand les horaires le permettent.
+     * [line] et [direction] renseignés : le choix mène directement à la validation.
+     */
+    data class StopPoints(
+        val name: String,
+        val choices: List<StopPointChoice>,
+        val line: LineSummary? = null,
+        val direction: DirectionOption? = null,
+        val hints: Map<String, String> = emptyMap(),
+    ) : AddStep
 
     data class Lines(val stopPoint: StopPointChoice) : AddStep
 
+    /** Un nom d'arrêt, plusieurs quais : on choisit d'abord la ligne (union des lignes), le sens désigne ensuite le quai. */
+    data class AreaLines(val name: String, val quays: List<StopPointChoice>, val lines: List<LineSummary>) : AddStep
+
     /** Voie « par ligne » : direction de la ligne choisie ([options] : destinations lisibles, jamais les codes 0/1 seuls). */
-    data class LineDirections(val line: LineSummary, val options: List<DirectionOption>) : AddStep
+    data class LineDirections(
+        val line: LineSummary,
+        val options: List<DirectionOption>,
+        /** Quais du même nom desservis par la ligne (parcours « par arrêt ») : le sens choisi désigne le bon quai. `null` : voie « par ligne ». */
+        val quays: List<StopPointChoice>? = null,
+    ) : AddStep
 
     /**
      * Voie « par ligne » : arrêts desservis par [line], triés par nom (le référentiel ne donne ni l'ordre des arrêts sur la
@@ -79,6 +104,10 @@ sealed interface AddStep {
         val direction: DirectionOption,
         val stops: List<LineStop>,
         val filter: String = "",
+        /** Arrêts listés dans l'ordre du parcours et limités au sens choisi (GTFS) ; sinon tous les arrêts de la ligne, par nom. */
+        val ordered: Boolean = false,
+        /** « vers <arrêt suivant> » pour départager les arrêts de même nom restants. */
+        val hints: Map<String, String> = emptyMap(),
     ) : AddStep {
         val visibleStops: List<LineStop>
             get() {
@@ -144,6 +173,8 @@ class AddFavoriteViewModel(
     private val requestReferentielDownload: () -> Unit,
     private val downloadState: Flow<ReferentielDownloadState> = flowOf(ReferentielDownloadState.Unknown),
     private val searchDebounceMillis: Long = SEARCH_DEBOUNCE_MILLIS,
+    /** Horaires GTFS : relient ligne + sens aux quais réellement desservis (le bon quai est choisi sans numérotation). */
+    private val schedule: ScheduleSource = NoSchedule,
 ) : ViewModel() {
 
     private val _state = MutableStateFlow(AddFavoriteUiState())
@@ -218,7 +249,7 @@ class AddFavoriteViewModel(
                 0 -> _state.update { it.copy(search = SearchState.NoResults(group.name)) }
                 // Un seul arrêt physique : l'étape de choix est sautée.
                 1 -> push(AddStep.Lines(choices.single()))
-                else -> push(AddStep.StopPoints(group.name, choices))
+                else -> push(AddStep.AreaLines(group.name, choices, choices.flatMap { it.lines }.distinctBy { it.lineRef }.sortedNaturally()))
             }
         }
     }
@@ -251,16 +282,41 @@ class AddFavoriteViewModel(
 
     fun selectStopPoint(choice: StopPointChoice) {
         val step = _state.value.step as? AddStep.StopPoints ?: return
-        if (choice in step.choices) push(AddStep.Lines(choice))
+        if (choice !in step.choices) return
+        val line = step.line
+        if (line == null) {
+            push(AddStep.Lines(choice))
+        } else {
+            val direction = step.direction
+            push(AddStep.Directions(choice, line, intendedDirectionRef = direction?.directionRef, intendedLabel = direction?.label.orEmpty()))
+            loadDirections(choice, line)
+        }
     }
 
     fun selectLine(line: LineSummary) {
-        val stopPoint = when (val step = _state.value.step) {
-            is AddStep.Lines -> step.stopPoint
+        when (val step = _state.value.step) {
+            is AddStep.Lines -> {
+                push(AddStep.Directions(step.stopPoint, line))
+                loadDirections(step.stopPoint, line)
+            }
+            is AddStep.AreaLines -> selectAreaLine(step, line)
             else -> return
         }
-        push(AddStep.Directions(stopPoint, line))
-        loadDirections(stopPoint, line)
+    }
+
+    private fun selectAreaLine(step: AddStep.AreaLines, line: LineSummary) {
+        if (step.lines.none { it.lineRef == line.lineRef } || lineStepJob?.isActive == true) return
+        val quays = step.quays.filter { quay -> quay.lines.any { it.lineRef == line.lineRef } }
+        // Un seul quai dessert la ligne : rien à choisir.
+        quays.singleOrNull()?.let { quay ->
+            push(AddStep.Directions(quay, line))
+            loadDirections(quay, line)
+            return
+        }
+        lineStepJob = viewModelScope.launch {
+            val options = directionResolver.optionsForLine(line.lineRef)
+            push(AddStep.LineDirections(line, options, quays))
+        }
     }
 
     /** Relance la recherche des directions (ex. quand un bus est annoncé) ; annule l'appel précédent. */
@@ -325,6 +381,11 @@ class AddFavoriteViewModel(
         val step = _state.value.step as? AddStep.LineDirections ?: return
         if (option !in step.options || lineStepJob?.isActive == true) return
         lineStepJob = viewModelScope.launch {
+            val quays = step.quays
+            if (quays != null) {
+                resolveQuay(step.line, option, quays)
+                return@launch
+            }
             val stops = try {
                 catalog.stopsOfLine(step.line.lineRef)
             } catch (e: CancellationException) {
@@ -334,8 +395,63 @@ class AddFavoriteViewModel(
                 return@launch
             }
             _state.update { it.copy(lineStopsFailed = false) }
-            push(AddStep.LineStops(step.line, option, stops))
+            val sequences = sequencesOf(step.line.lineRef, option)
+            val allowed = stopsOfSequences(sequences)
+            if (allowed.isEmpty()) {
+                push(AddStep.LineStops(step.line, option, stops))
+            } else {
+                val byRef = stops.associateBy { it.stopPointRef }
+                val inDirection = orderedStopRefs(sequences).mapNotNull(byRef::get)
+                val hints = hintsFor(inDirection, sequences) { ref -> byRef[ref]?.name }
+                push(AddStep.LineStops(step.line, option, inDirection.ifEmpty { stops }, ordered = inDirection.isNotEmpty(), hints = hints))
+            }
         }
+    }
+
+    /** Lignes et sens du GTFS ; vide si les horaires manquent ou si la lecture échoue (repli sans filtre). */
+    private suspend fun sequencesOf(lineRef: String, direction: DirectionOption): List<List<String>> = try {
+        schedule.stopSequences(lineRef, direction.directionRef)
+    } catch (e: CancellationException) {
+        throw e
+    } catch (e: Exception) {
+        emptyList()
+    }
+
+    /** « vers <arrêt suivant> » pour les arrêts de [stops] dont le nom est partagé par un autre arrêt de la liste. */
+    private fun hintsFor(stops: List<LineStop>, sequences: List<List<String>>, nameOf: (String) -> String?): Map<String, String> {
+        val duplicated = stops.groupBy { normalizeForSearch(it.name) }.values.filter { it.size > 1 }.flatten().map { it.stopPointRef }.toSet()
+        if (duplicated.isEmpty()) return emptyMap()
+        return nextStopRefs(sequences, duplicated).mapNotNull { (ref, next) -> nameOf(next)?.let { ref to it } }.toMap()
+    }
+
+    /**
+     * Parcours « par arrêt » avec plusieurs quais du même nom : le sens choisi désigne le quai (GTFS). Si le sens ne départage pas
+     * les quais, on les présente avec « vers <arrêt suivant> » plutôt qu'avec un numéro.
+     */
+    private suspend fun resolveQuay(line: LineSummary, option: DirectionOption, quays: List<StopPointChoice>) {
+        val sequences = sequencesOf(line.lineRef, option)
+        val allowed = stopsOfSequences(sequences)
+        val matched = quays.filter { it.stopPointRef in allowed }
+        val name = quays.first().name
+        val single = matched.singleOrNull()
+        if (single != null) {
+            push(AddStep.Directions(single, line, intendedDirectionRef = option.directionRef, intendedLabel = option.label))
+            loadDirections(single, line)
+            return
+        }
+        val candidates = matched.ifEmpty { quays }
+        val nextRefs = if (matched.isEmpty()) emptyMap() else nextStopRefs(sequences, candidates.map { it.stopPointRef }.toSet())
+        val hints = nextRefs.mapNotNull { (ref, next) ->
+            val nextName = try {
+                catalog.stopPoint(next)?.name
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                null
+            }
+            nextName?.let { ref to it }
+        }.toMap()
+        push(AddStep.StopPoints(name, candidates, line, option, hints))
     }
 
     fun onLineStopFilterChange(text: String) {

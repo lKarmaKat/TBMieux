@@ -71,6 +71,7 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.karmakat.tbmieux.R
 import dev.karmakat.tbmieux.domain.END_OF_DAY
+import dev.karmakat.tbmieux.domain.nextStopRefs
 import dev.karmakat.tbmieux.domain.MAX_ITINERARIES
 import dev.karmakat.tbmieux.domain.RangeError
 import dev.karmakat.tbmieux.domain.Step
@@ -459,7 +460,7 @@ private fun StepFormCard(form: StepForm, isFirstStep: Boolean, actions: TripEdit
             val isBoard = picker == Picker.Board
             PickerDialog(
                 title = stringResource(if (isBoard) R.string.trip_picker_board else R.string.trip_picker_alight),
-                items = numberedStops(if (isBoard) form.boardChoices else form.alightChoices),
+                items = pickerItems(if (isBoard) form.boardChoices else form.alightChoices, form.sequences),
                 searchable = true,
                 onPick = { key ->
                     form.stops?.firstOrNull { it.stopPointRef == key }?.let { if (isBoard) actions.selectBoard(it) else actions.selectAlight(it) }
@@ -537,17 +538,17 @@ const val STEP_ALIGHT_ON_MAP_TAG = "step_alight_on_map"
 const val STEP_BOARD_SEARCH_TAG = "step_board_search"
 const val STEP_ALIGHT_SEARCH_TAG = "step_alight_search"
 
-/** Les arrêts homonymes (un par sens, souvent) sont numérotés pour être distingués. */
+/** Arrêts homonymes encore proposés (même sens) : départagés par « avant <arrêt suivant> », jamais par un numéro. */
 @Composable
-private fun numberedStops(stops: List<LineStop>): List<PickerItem> {
+private fun pickerItems(stops: List<LineStop>, sequences: List<List<String>>?): List<PickerItem> {
     val resources = androidx.compose.ui.platform.LocalContext.current.resources
-    return remember(stops) {
-        val counts = stops.groupingBy { it.name }.eachCount()
-        val seen = mutableMapOf<String, Int>()
+    return remember(stops, sequences) {
+        val duplicated = stops.groupBy { normalizeForSearch(it.name) }.values.filter { it.size > 1 }.flatten().map { it.stopPointRef }.toSet()
+        val next = if (duplicated.isEmpty() || sequences == null) emptyMap() else nextStopRefs(sequences, duplicated)
+        val names = stops.associate { it.stopPointRef to it.name }
         stops.map { stop ->
-            val rank = seen.merge(stop.name, 1, Int::plus)!!
-            val total = counts.getValue(stop.name)
-            PickerItem(stop.stopPointRef, if (total > 1) resources.getString(R.string.trip_picker_same_name, stop.name, rank, total) else stop.name)
+            val hint = next[stop.stopPointRef]?.let(names::get)
+            PickerItem(stop.stopPointRef, if (hint != null) resources.getString(R.string.trip_picker_same_name, stop.name, hint) else stop.name)
         }
     }
 }

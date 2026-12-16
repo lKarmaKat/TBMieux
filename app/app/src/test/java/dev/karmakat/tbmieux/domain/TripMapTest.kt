@@ -164,4 +164,16 @@ class TripMapTest {
         assertEquals(44.85, wide.first.latitude, 1e-9)
         assertNotNull(wide.first)
     }
+
+    @Test
+    fun `orderedStopRefs - ordre du parcours, variantes fusionnees sans doublon`() {
+        assertEquals(listOf("A", "B", "C", "D"), orderedStopRefs(listOf(listOf("A", "B", "C"), listOf("A", "C", "D"))))
+        assertEquals(emptyList<String>(), orderedStopRefs(emptyList()))
+    }
+
+    @Test
+    fun `nextStopRefs - arret suivant dans le sens, rien pour un terminus ou un arret absent`() {
+        val sequences = listOf(listOf("A", "B", "C"))
+        assertEquals(mapOf("A" to "B", "B" to "C"), nextStopRefs(sequences, setOf("A", "B", "C", "Z")))
+    }
 }

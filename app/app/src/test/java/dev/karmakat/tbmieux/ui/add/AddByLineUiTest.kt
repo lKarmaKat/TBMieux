@@ -96,13 +96,14 @@ class AddByLineUiTest {
     }
 
     @Test
-    fun `arrets - note sur l'ordre, numerotation des homonymes, appui qui appelle le rappel`() {
+    fun `arrets - note sur l'ordre, jamais de numerotation, appui qui appelle le rappel`() {
         val calls = Calls()
-        val step = AddStep.LineStops(l1, east, stops)
+        val step = AddStep.LineStops(l1, east, stops, ordered = true, hints = mapOf("S1" to "Quinconces", "S2" to "Mériadeck"))
         show(AddFavoriteUiState(referentielEmpty = false, mode = AddMode.ByLine, stack = listOf(AddStep.Search, AddStep.LineDirections(l1, listOf(east)), step)), calls)
-        compose.onNodeWithText("par ordre alphabétique", substring = true).assertIsDisplayed()
-        compose.onNodeWithText("Arrêt 1 sur 2 portant ce nom").assertIsDisplayed()
-        compose.onNodeWithText("Arrêt 2 sur 2 portant ce nom").assertIsDisplayed()
+        compose.onNodeWithText("dans l'ordre du parcours", substring = true).assertIsDisplayed()
+        compose.onNodeWithText("sur 2", substring = true).assertDoesNotExist()
+        compose.onNodeWithText("Vers Quinconces").assertIsDisplayed()
+        compose.onNodeWithText("Vers Mériadeck").assertIsDisplayed()
         compose.onNodeWithText("Quinconces").performClick()
         assertEquals(listOf(stops[2]), calls.stops)
     }
@@ -119,12 +120,12 @@ class AddByLineUiTest {
     }
 
     @Test
-    fun `arrets - la description TalkBack des homonymes porte la numerotation`() {
+    fun `arrets - la description TalkBack des homonymes dit vers quel arret ils vont`() {
         val calls = Calls()
-        val step = AddStep.LineStops(l1, east, stops)
+        val step = AddStep.LineStops(l1, east, stops, ordered = true, hints = mapOf("S1" to "Quinconces", "S2" to "Mériadeck"))
         show(AddFavoriteUiState(referentielEmpty = false, mode = AddMode.ByLine, stack = listOf(AddStep.Search, step)), calls)
-        compose.onNodeWithContentDescription("Manège, ligne 1, arrêt 1 sur 2 portant ce nom").assertIsDisplayed()
-        compose.onNodeWithContentDescription("Manège, ligne 1, arrêt 2 sur 2 portant ce nom").assertIsDisplayed()
+        compose.onNodeWithContentDescription("Manège, ligne 1, vers Quinconces").assertIsDisplayed()
+        compose.onNodeWithContentDescription("Manège, ligne 1, vers Mériadeck").assertIsDisplayed()
         compose.onNodeWithContentDescription("Quinconces, ligne 1").assertIsDisplayed()
     }
 }

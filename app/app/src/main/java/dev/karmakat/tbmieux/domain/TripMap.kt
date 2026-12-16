@@ -14,6 +14,27 @@ import kotlin.math.max
 /** Tous les arrêts desservis par au moins une séquence du couple ligne + sens (montée possible). */
 fun stopsOfSequences(sequences: List<List<String>>): Set<String> = sequences.flatten().toSet()
 
+/** Arrêts dans l'ordre du parcours : première apparition dans les séquences (les variantes sont fusionnées). */
+fun orderedStopRefs(sequences: List<List<String>>): List<String> = LinkedHashSet<String>().also { set -> sequences.forEach(set::addAll) }.toList()
+
+/**
+ * Pour chaque arrêt de [refs], la référence de l'arrêt qui le suit dans le sens (première séquence qui le contient, hors terminus).
+ * Sert à distinguer deux quais de même nom sans numéro : « vers <arrêt suivant> ».
+ */
+fun nextStopRefs(sequences: List<List<String>>, refs: Set<String>): Map<String, String> {
+    val result = LinkedHashMap<String, String>()
+    for (ref in refs) {
+        for (sequence in sequences) {
+            val next = sequence.getOrNull(sequence.indexOf(ref) + 1)
+            if (sequence.contains(ref) && next != null && next != ref) {
+                result[ref] = next
+                break
+            }
+        }
+    }
+    return result
+}
+
 /**
  * Arrêts situés APRÈS [boardStopRef] dans le sens du couple : pour chaque séquence qui contient la montée, les arrêts qui la suivent
  * (première occurrence de la montée, une boucle pouvant repasser par le même arrêt). Vide si aucune séquence ne contient la montée.

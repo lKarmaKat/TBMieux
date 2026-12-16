@@ -42,6 +42,7 @@ class AddFavoriteViewModelTest {
     private val quinconces = StopGroup("Quinconces", "quinconces", listOf("Q1"), listOf(l1))
 
     private val catalog = FakeStopCatalog(
+
         groups = listOf(manege, quinconces),
         stopPoints = mapOf(
             listOf("A1", "A2") to listOf(sp1, sp2),
@@ -49,6 +50,9 @@ class AddFavoriteViewModelTest {
         ),
         directions = mapOf("L1" to listOf(LineDirection("L1", "0", "MERIGNAC"), LineDirection("L1", "1", "ARTIGUES"))),
     )
+    init {
+        catalog.mapStopList = listOf(dev.karmakat.tbmieux.domain.MapStop("QS1", null, "Quinconces", 44.8, -0.57, listOf(l1)))
+    }
     private val favorites = FakeFavoriteRepository()
     private var departures: suspend () -> List<Departure> = {
         listOf(departure("1", "ARTIGUES BLANCHERIE"), departure("0", "MERIGNAC BEAUDESERT"))
@@ -60,7 +64,9 @@ class AddFavoriteViewModelTest {
 
     private fun viewModel(
         source: DepartureSource = DepartureSource { stop, _ -> DepartureBatch(stop, null, departures()) },
+        schedule: dev.karmakat.tbmieux.domain.ScheduleSource = dev.karmakat.tbmieux.domain.NoSchedule,
     ) = AddFavoriteViewModel(
+        schedule = schedule,
         catalog = catalog,
         directionResolver = DirectionResolver(
             departureSource = source,
@@ -109,12 +115,15 @@ class AddFavoriteViewModelTest {
         search(vm, "manege")
         vm.selectGroup(manege)
         advanceUntilIdle()
-        assertEquals(AddStep.StopPoints("Manège", listOf(sp1, sp2)), vm.uiState.value.step)
-
+        // Plusieurs quais portent le nom : on choisit la ligne (jamais un « arrêt 1 sur 2 »), le sens désigne ensuite le quai.
+        assertEquals(AddStep.AreaLines("Manège", listOf(sp1, sp2), listOf(l1, l10)), vm.uiState.value.step)
+        vm.selectLine(l1); advanceUntilIdle()
+        val directionStep = vm.uiState.value.step as AddStep.LineDirections
+        assertEquals(listOf(sp1, sp2), directionStep.quays)
+        vm.selectLineDirection(directionStep.options.first { it.directionRef == "1" }); advanceUntilIdle()
+        // Sans horaires GTFS, les deux quais restent possibles : ils sont proposés sans numéro, puis le choix mène à la validation.
+        assertEquals(listOf(sp1, sp2), (vm.uiState.value.step as AddStep.StopPoints).choices)
         vm.selectStopPoint(sp1)
-        assertEquals(AddStep.Lines(sp1), vm.uiState.value.step)
-
-        vm.selectLine(l1)
         assertEquals(DirectionsState.Loading, (vm.uiState.value.step as AddStep.Directions).directions)
         advanceUntilIdle()
         val step = vm.uiState.value.step as AddStep.Directions
@@ -126,10 +135,8 @@ class AddFavoriteViewModelTest {
         )
 
         vm.events.test {
-            vm.confirm() // sans direction choisie : sans effet
-            advanceUntilIdle()
-            expectNoEvents()
-            vm.selectDirection("1")
+            // Le sens choisi à l'étape précédente est présélectionné : rien à re-choisir.
+            assertEquals("1", step.selectedDirectionRef)
             vm.confirm()
             assertEquals(AddFavoriteEvent.Added, awaitItem())
         }
@@ -160,9 +167,7 @@ class AddFavoriteViewModelTest {
     fun `doublon - message et un seul favori`() = runTest(main.dispatcher) {
         val vm = viewModel()
         suspend fun addOnce() {
-            vm.selectGroup(manege); advanceUntilIdle()
-            vm.selectStopPoint(sp1)
-            vm.selectLine(l1); advanceUntilIdle()
+            pickL1At(vm, sp1)
             vm.selectDirection("1")
             vm.confirm()
         }
@@ -171,9 +176,7 @@ class AddFavoriteViewModelTest {
             assertEquals(AddFavoriteEvent.Added, awaitItem())
             // Même parcours depuis un nouvel écran.
             val vm2 = viewModel()
-            vm2.selectGroup(manege); advanceUntilIdle()
-            vm2.selectStopPoint(sp1)
-            vm2.selectLine(l1); advanceUntilIdle()
+            pickL1At(vm2, sp1)
             vm2.selectDirection("1")
             vm2.events.test {
                 vm2.confirm()
@@ -190,9 +193,7 @@ class AddFavoriteViewModelTest {
     fun `erreur d'ecriture - evenement d'echec sans plantage`() = runTest(main.dispatcher) {
         favorites.addError = IllegalStateException("disque plein")
         val vm = viewModel()
-        vm.selectGroup(manege); advanceUntilIdle()
-        vm.selectStopPoint(sp2)
-        vm.selectLine(l1); advanceUntilIdle()
+        pickL1At(vm, sp2)
         vm.selectDirection("0")
         vm.events.test {
             vm.confirm()
@@ -200,10 +201,27 @@ class AddFavoriteViewModelTest {
         }
     }
 
-    private suspend fun TestScope.openDirections(vm: AddFavoriteViewModel, line: LineSummary = l1) {
+    /**
+     * Ligne 1 depuis « Manège » : le nom couvre deux quais ; la ligne puis le sens désignent le quai (sans horaires GTFS, repli :
+     * les quais sont proposés avec leurs lignes, puis [quay] est choisi).
+     */
+    private suspend fun TestScope.pickL1At(vm: AddFavoriteViewModel, quay: StopPointChoice = sp1, direction: String = "0", settle: Boolean = true) {
         vm.selectGroup(manege); advanceUntilIdle()
-        vm.selectStopPoint(sp1)
-        vm.selectLine(line); advanceUntilIdle()
+        vm.selectLine(l1); advanceUntilIdle()
+        val option = (vm.uiState.value.step as AddStep.LineDirections).options.first { it.directionRef == direction }
+        vm.selectLineDirection(option); advanceUntilIdle()
+        vm.selectStopPoint(quay)
+        // Source bloquée (tests de concurrence) : advanceUntilIdle ferait écouler le délai de 8 s du résolveur.
+        if (settle) advanceUntilIdle() else runCurrent()
+    }
+
+    private suspend fun TestScope.openDirections(vm: AddFavoriteViewModel, line: LineSummary = l1) {
+        if (line == l1) {
+            pickL1At(vm)
+        } else {
+            vm.selectGroup(manege); advanceUntilIdle()
+            vm.selectLine(line); advanceUntilIdle()
+        }
     }
 
     private fun AddFavoriteViewModel.directionsStep() = uiState.value.step as AddStep.Directions
@@ -263,18 +281,17 @@ class AddFavoriteViewModelTest {
         val vm = viewModel(
             DepartureSource { _, _ -> CompletableDeferred<DepartureBatch>().also { gates += it }.await() },
         )
-        vm.selectGroup(manege); advanceUntilIdle()
-        vm.selectStopPoint(sp1)
-        vm.selectLine(l1); runCurrent()
+        pickL1At(vm, sp1, settle = false)
+        val base = gates.size
         // Un appel est en cours : « Réessayer » n'est pas proposé pendant le chargement (ignoré).
         vm.retryDirections()
         runCurrent()
-        assertEquals(1, gates.size)
-        gates[0].complete(DepartureBatch("S1", null, emptyList()))
+        assertEquals(base, gates.size)
+        gates.last().complete(DepartureBatch("S1", null, emptyList()))
         advanceUntilIdle()
         vm.retryDirections(); runCurrent()
-        assertEquals(2, gates.size)
-        gates[1].complete(DepartureBatch("S1", null, listOf(departure("1", "ARTIGUES"))))
+        assertEquals(base + 1, gates.size)
+        gates.last().complete(DepartureBatch("S1", null, listOf(departure("1", "ARTIGUES"))))
         advanceUntilIdle()
         assertTrue(((vm.directionsStep().directions) as DirectionsState.Loaded).proposal.confirmed)
     }
@@ -298,12 +315,12 @@ class AddFavoriteViewModelTest {
                 }
             },
         )
-        vm.selectGroup(manege); advanceUntilIdle()
-        vm.selectStopPoint(sp1)
-        vm.selectLine(l1); runCurrent() // A : appel bloqué
+        pickL1At(vm, sp1, settle = false) // A : appel bloqué
         assertTrue(vm.back())
         runCurrent()
         assertTrue("la coroutine de A doit être annulée par le retour", cancelledA)
+        assertTrue(vm.back()) // retour au sens
+        assertTrue(vm.back()) // retour au choix de la ligne
 
         vm.selectLine(l10); runCurrent() // B : appel bloqué
         // Réponse de A débloquée après coup : sans effet sur l'étape de B.
@@ -330,20 +347,68 @@ class AddFavoriteViewModelTest {
         vm.selectGroup(quinconces)
         advanceUntilIdle()
         assertEquals(2, vm.uiState.value.stack.size)
-        // Double appui sur un arrêt physique.
-        vm.selectStopPoint(sp1)
-        vm.selectStopPoint(sp2)
+        // Double appui sur une ligne.
+        vm.selectLine(l1)
+        vm.selectLine(l1)
+        advanceUntilIdle()
         assertEquals(3, vm.uiState.value.stack.size)
-        assertEquals(AddStep.Lines(sp1), vm.uiState.value.step)
-        // Un arrêt qui n'appartient pas à l'étape est refusé.
+        // Une ligne qui ne dessert pas le nom est refusée.
         vm.back()
+        vm.selectLine(LineSummary("LX", "99"))
+        advanceUntilIdle()
+        assertTrue(vm.uiState.value.step is AddStep.AreaLines)
+        // Un arrêt hors de l'étape est refusé.
+        vm.selectLine(l1); advanceUntilIdle()
+        vm.selectLineDirection((vm.uiState.value.step as AddStep.LineDirections).options.first()); advanceUntilIdle()
         vm.selectStopPoint(StopPointChoice("X", "Inconnu", listOf(l1)))
         assertTrue(vm.uiState.value.step is AddStep.StopPoints)
-        // Double appui sur une ligne.
+        // Double appui sur un quai.
         vm.selectStopPoint(sp2)
-        vm.selectLine(l1)
-        vm.selectLine(l1)
-        assertEquals(4, vm.uiState.value.stack.size)
+        vm.selectStopPoint(sp2)
+        assertEquals(5, vm.uiState.value.stack.size)
+    }
+
+    private val sequenceSchedule = object : dev.karmakat.tbmieux.domain.ScheduleSource {
+        override suspend fun isAvailable() = true
+        override suspend fun passagesOn(stopRef: String, lineRef: String, directionRef: String, date: java.time.LocalDate) =
+            emptyList<dev.karmakat.tbmieux.domain.ScheduledPassage>()
+        override suspend fun course(tripId: Long, boardingStopIndex: Int?): dev.karmakat.tbmieux.domain.CourseDetail? = null
+        override suspend fun stopSequences(lineRef: String, directionRef: String): List<List<String>> =
+            if (lineRef == "L1" && directionRef == "0") listOf(listOf("S1", "QS1")) else if (lineRef == "L1") listOf(listOf("S2", "QS1")) else emptyList()
+    }
+
+    @Test
+    fun `plusieurs quais - le sens choisi designe le quai grace au GTFS, sans numerotation`() = runTest(main.dispatcher) {
+        val vm = viewModel(schedule = sequenceSchedule)
+        vm.selectGroup(manege); advanceUntilIdle()
+        vm.selectLine(l1); advanceUntilIdle()
+        val options = (vm.uiState.value.step as AddStep.LineDirections).options
+        vm.selectLineDirection(options.first { it.directionRef == "1" }); advanceUntilIdle()
+        val step = vm.directionsStep()
+        assertEquals("S2", step.stopPoint.stopPointRef)
+        assertEquals("1", step.intendedDirectionRef)
+    }
+
+    @Test
+    fun `deux quais dans le meme sens - ils sont distingues par l'arret suivant`() = runTest(main.dispatcher) {
+        val both = object : dev.karmakat.tbmieux.domain.ScheduleSource by sequenceSchedule {
+            override suspend fun stopSequences(lineRef: String, directionRef: String) = listOf(listOf("S1", "QS1"), listOf("S2", "S3"))
+        }
+        val vm = viewModel(schedule = both)
+        vm.selectGroup(manege); advanceUntilIdle()
+        vm.selectLine(l1); advanceUntilIdle()
+        vm.selectLineDirection((vm.uiState.value.step as AddStep.LineDirections).options.first()); advanceUntilIdle()
+        val step = vm.uiState.value.step as AddStep.StopPoints
+        assertEquals(listOf(sp1, sp2), step.choices)
+        assertEquals("Quinconces", step.hints["S1"])
+    }
+
+    @Test
+    fun `un nom, un seul quai pour la ligne - aucun choix, validation directe`() = runTest(main.dispatcher) {
+        val vm = viewModel(schedule = sequenceSchedule)
+        vm.selectGroup(manege); advanceUntilIdle()
+        vm.selectLine(l10); advanceUntilIdle()
+        assertEquals("S1", vm.directionsStep().stopPoint.stopPointRef)
     }
 
     @Test
@@ -427,6 +492,29 @@ class AddFavoriteViewModelTest {
         assertEquals("Manège", saved.stopName)
         // Libellé observé sur les passages de l'arrêt (prioritaire sur lines-discovery).
         assertEquals("ARTIGUES BLANCHERIE", saved.directionLabel)
+    }
+
+    @Test
+    fun `par ligne - avec le GTFS, seuls les arrets du sens sont listes, dans l'ordre du parcours, homonymes distingues par l'arret suivant`() = runTest(main.dispatcher) {
+        catalog.lineSummaries = listOf(l1, l10)
+        catalog.lineStops = mapOf(
+            "L1" to listOf(
+                dev.karmakat.tbmieux.domain.LineStop("S1", "Manège"),
+                dev.karmakat.tbmieux.domain.LineStop("S2", "Manège"),
+                dev.karmakat.tbmieux.domain.LineStop("QS1", "Quinconces"),
+                dev.karmakat.tbmieux.domain.LineStop("Z9", "Zénith"),
+            ),
+        )
+        val vm = viewModel(schedule = sequenceSchedule).also { it.setMode(AddMode.ByLine) }
+        advanceUntilIdle()
+        vm.selectLineInList(l1); advanceUntilIdle()
+        val east = (vm.uiState.value.step as AddStep.LineDirections).options.first { it.directionRef == "0" }
+        vm.selectLineDirection(east); advanceUntilIdle()
+        val step = vm.uiState.value.step as AddStep.LineStops
+        assertTrue(step.ordered)
+        // S2 (autre sens) et Z9 (hors parcours) sont absents ; ordre du parcours.
+        assertEquals(listOf("S1", "QS1"), step.stops.map { it.stopPointRef })
+        assertTrue(step.hints.isEmpty()) // plus d'homonyme dans ce sens : aucune mention
     }
 
     @Test

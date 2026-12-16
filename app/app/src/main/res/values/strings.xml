@@ -133,8 +133,8 @@
     <string name="add_result_description">%1$s, lignes %2$s</string>
     <string name="add_result_lines">Lignes : %1$s</string>
     <string name="add_stops_title">Choisissez l\'arrêt</string>
-    <string name="add_stops_subtitle">%1$s : plusieurs arrêts physiques portent ce nom.</string>
-    <string name="add_stop_point">Arrêt %1$d</string>
+    <string name="add_stops_subtitle">%1$s : le sens ne suffit pas à reconnaître l\'arrêt. Choisissez celui que vous prenez.</string>
+    <string name="add_stop_point_towards">%1$s, vers %2$s</string>
     <string name="add_stop_point_lines">Lignes : %1$s</string>
     <string name="add_lines_title">Choisissez la ligne</string>
     <string name="add_lines_subtitle">%1$s</string>
@@ -328,12 +328,10 @@
     <string name="add_line_stops_filter">Filtrer les arrêts</string>
     <string name="add_line_stops_none">Aucun arrêt ne correspond.</string>
     <string name="add_line_stops_failed">Impossible de lire les arrêts de cette ligne. Appuyez de nouveau sur la direction pour réessayer.</string>
-    <plurals name="add_line_stop_same_name">
-        <item quantity="one">Arrêt %1$d sur %2$d portant ce nom</item>
-        <item quantity="other">Arrêt %1$d sur %2$d portant ce nom</item>
-    </plurals>
+    <string name="add_line_stop_towards">Vers %1$s</string>
     <string name="add_line_stop_description">%1$s, ligne %2$s</string>
-    <string name="add_line_stop_description_numbered">%1$s, ligne %2$s, arrêt %3$d sur %4$d portant ce nom</string>
+    <string name="add_line_stop_description_towards">%1$s, ligne %2$s, vers %3$s</string>
+    <string name="add_line_stops_note_ordered">Arrêts desservis dans cette direction, dans l\'ordre du parcours. L\'étape suivante vérifie les passages annoncés à l\'arrêt choisi.</string>
     <string name="add_intended_missing">Aucun passage n\'est annoncé à cet arrêt dans la direction « %1$s » : il dessert peut-être l\'autre sens. Choisissez une direction proposée ci-dessous ou revenez en arrière.</string>
 
     <!-- Trajets (S9a) -->
@@ -410,7 +408,7 @@
     <string name="trip_picker_board">Choisir l\'arrêt de montée</string>
     <string name="trip_picker_alight">Choisir l\'arrêt de descente</string>
     <string name="trip_picker_direction">Choisir le sens</string>
-    <string name="trip_picker_same_name">%1$s (passage %2$d sur %3$d de la ligne)</string>
+    <string name="trip_picker_same_name">%1$s, vers %2$s</string>
     <string name="trip_picker_margin">Choisir la marge de marche</string>
 
     <string name="trip_range_title">Quand ce trajet est prioritaire</string>

@@ -144,7 +144,7 @@ fun AddFavoriteScreen(
         is AddStep.LineDirections -> R.string.add_line_directions_title
         is AddStep.LineStops -> R.string.add_line_stops_title
         is AddStep.StopPoints -> R.string.add_stops_title
-        is AddStep.Lines -> R.string.add_lines_title
+        is AddStep.Lines, is AddStep.AreaLines -> R.string.add_lines_title
         is AddStep.Directions -> R.string.add_directions_title
     }
     Scaffold(
@@ -177,7 +177,8 @@ fun AddFavoriteScreen(
             is AddStep.LineDirections -> LineDirectionsStep(step, state.lineStopsFailed, onSelectLineDirection, modifier)
             is AddStep.LineStops -> LineStopsStep(step, onLineStopFilter, onSelectLineStop, modifier)
             is AddStep.StopPoints -> StopPointsStep(step, onSelectStopPoint, modifier)
-            is AddStep.Lines -> LinesStep(step, onSelectLine, modifier)
+            is AddStep.Lines -> LinesStep(step.stopPoint.name, step.stopPoint.lines, onSelectLine, modifier)
+            is AddStep.AreaLines -> LinesStep(step.name, step.lines, onSelectLine, modifier)
             is AddStep.Directions -> DirectionsStep(step, onSelectDirection, onConfirm, onRetryDirections, onAcknowledgeChange, modifier)
         }
     }
@@ -288,17 +289,10 @@ private fun LineDirectionsStep(step: AddStep.LineDirections, failed: Boolean, on
     }
 }
 
-/** Voie « par ligne », étape 3 : arrêts de la ligne par ordre alphabétique (ordre du parcours et sens non disponibles). */
+/** Voie « par ligne », étape 3 : arrêts du sens choisi dans l'ordre du parcours (GTFS) ; à défaut, tous les arrêts de la ligne par nom. */
 @Composable
 private fun LineStopsStep(step: AddStep.LineStops, onFilter: (String) -> Unit, onSelect: (LineStop) -> Unit, modifier: Modifier = Modifier) {
-    // Plusieurs arrêts physiques portent le même nom (un par sens, souvent) : on les numérote pour les distinguer.
-    val numbered = remember(step.stops) {
-        val counts = step.stops.groupingBy { it.name }.eachCount()
-        val seen = mutableMapOf<String, Int>()
-        step.stops.map { stop -> Triple(stop, seen.merge(stop.name, 1, Int::plus)!!, counts.getValue(stop.name)) }
-    }
-    val visibleRefs = step.visibleStops.map { it.stopPointRef }.toSet()
-    val visible = numbered.filter { (stop, _, _) -> stop.stopPointRef in visibleRefs }
+    val visible = step.visibleStops
     Column(modifier = modifier.imePadding()) {
         Row(
             modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp),
@@ -313,7 +307,7 @@ private fun LineStopsStep(step: AddStep.LineStops, onFilter: (String) -> Unit, o
             )
         }
         Text(
-            text = stringResource(R.string.add_line_stops_note),
+            text = stringResource(if (step.ordered) R.string.add_line_stops_note_ordered else R.string.add_line_stops_note),
             modifier = Modifier.padding(horizontal = 16.dp),
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -327,20 +321,17 @@ private fun LineStopsStep(step: AddStep.LineStops, onFilter: (String) -> Unit, o
         )
         if (visible.isEmpty()) Message(stringResource(R.string.add_line_stops_none))
         LazyColumn(contentPadding = PaddingValues(bottom = 16.dp)) {
-            items(visible, key = { it.first.stopPointRef }) { (stop, index, count) ->
-                // Le contentDescription remplace le texte fusionné : la numérotation des homonymes doit y figurer pour TalkBack.
-                val description = if (count > 1) {
-                    stringResource(R.string.add_line_stop_description_numbered, stop.name, step.line.code, index, count)
+            items(visible, key = { it.stopPointRef }) { stop ->
+                val next = step.hints[stop.stopPointRef]
+                val hint = next?.let { stringResource(R.string.add_line_stop_towards, it) }
+                val description = if (next != null) {
+                    stringResource(R.string.add_line_stop_description_towards, stop.name, step.line.code, next)
                 } else {
                     stringResource(R.string.add_line_stop_description, stop.name, step.line.code)
                 }
                 ListItem(
                     headlineContent = { Text(stop.name, maxLines = 2, overflow = TextOverflow.Ellipsis) },
-                    supportingContent = if (count > 1) {
-                        { Text(pluralStringResource(R.plurals.add_line_stop_same_name, count, index, count)) }
-                    } else {
-                        null
-                    },
+                    supportingContent = hint?.let { { Text(it) } },
                     modifier = Modifier
                         .clickable(role = Role.Button) { onSelect(stop) }
                         .semantics(mergeDescendants = true) { contentDescription = description },
@@ -466,13 +457,17 @@ private fun StopPointsStep(step: AddStep.StopPoints, onSelect: (StopPointChoice)
     Column(modifier = modifier) {
         Message(stringResource(R.string.add_stops_subtitle, step.name))
         LazyColumn {
-            items(step.choices.size) { index ->
-                val choice = step.choices[index]
+            items(step.choices, key = { it.stopPointRef }) { choice ->
                 val codes = choice.lines.joinToString(", ") { it.code }
+                val hint = step.hints[choice.stopPointRef]
+                val headline = if (hint != null) stringResource(R.string.add_stop_point_towards, choice.name, hint) else choice.name
+                val supporting = stringResource(R.string.add_stop_point_lines, codes)
                 ListItem(
-                    headlineContent = { Text(stringResource(R.string.add_stop_point, index + 1)) },
-                    supportingContent = { Text(stringResource(R.string.add_stop_point_lines, codes)) },
-                    modifier = Modifier.clickable(role = Role.Button) { onSelect(choice) },
+                    headlineContent = { Text(headline) },
+                    supportingContent = { Text(supporting) },
+                    modifier = Modifier
+                        .clickable(role = Role.Button) { onSelect(choice) }
+                        .semantics(mergeDescendants = true) { contentDescription = "$headline. $supporting" },
                 )
                 HorizontalDivider()
             }
@@ -481,11 +476,11 @@ private fun StopPointsStep(step: AddStep.StopPoints, onSelect: (StopPointChoice)
 }
 
 @Composable
-private fun LinesStep(step: AddStep.Lines, onSelect: (LineSummary) -> Unit, modifier: Modifier = Modifier) {
+private fun LinesStep(stopName: String, lines: List<LineSummary>, onSelect: (LineSummary) -> Unit, modifier: Modifier = Modifier) {
     Column(modifier = modifier) {
-        Message(stringResource(R.string.add_lines_subtitle, step.stopPoint.name))
+        Message(stringResource(R.string.add_lines_subtitle, stopName))
         LazyColumn {
-            items(step.stopPoint.lines, key = { it.lineRef }) { line ->
+            items(lines, key = { it.lineRef }) { line ->
                 val description = stringResource(R.string.add_line_description, line.code)
                 ListItem(
                     leadingContent = { LineBadge(line.code) },
