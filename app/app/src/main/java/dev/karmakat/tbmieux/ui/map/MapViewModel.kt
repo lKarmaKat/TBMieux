@@ -299,8 +299,11 @@ class MapViewModel(
         }
     }
 
-    /** Déplace la caméra ; sauf [follow], tout déplacement voulu ailleurs met fin au suivi de « Ma position ». */
-    private fun moveCamera(target: GeoPoint, zoom: Double, padding: CameraPadding = CameraPadding.None, follow: Boolean = false) {
+    /**
+     * Déplace la caméra ; sauf [follow], tout déplacement voulu ailleurs met fin au suivi de « Ma position ». Par défaut, la cible est
+     * centrée dans la zone visible (marge [MapUiState.cover] du volet et de la recherche).
+     */
+    private fun moveCamera(target: GeoPoint, zoom: Double, padding: CameraPadding = _state.value.cover, follow: Boolean = false) {
         _state.update { it.copy(camera = CameraRequest(++cameraId, target, zoom, padding), following = follow) }
     }
 
@@ -321,14 +324,15 @@ class MapViewModel(
 
     /**
      * L'écran rapporte la zone masquée de la carte (hauteur du volet en bas, recherche en haut). Si « Ma position » est actif, la
-     * position est recentrée dans la zone visible avec la nouvelle marge (le zoom courant est conservé).
+     * position est recentrée dans la zone visible avec la nouvelle marge, au zoom de la caméra demandée (celui de « Ma position » pendant le
+     * suivi), et non le dernier zoom rapporté par la carte, qui peut être périmé si l'animation n'est pas finie.
      */
     fun onCoverChanged(cover: CameraPadding) {
         val before = _state.value
         if (before.cover == cover) return
         _state.update { it.copy(cover = cover) }
         val fix = before.userFix
-        if (before.following && fix != null) moveCamera(fix.point, before.zoom, cover, follow = true)
+        if (before.following && fix != null) moveCamera(fix.point, before.camera.zoom, cover, follow = true)
     }
 
     /** Geste de l'utilisateur sur la carte : le suivi de « Ma position » s'arrête. */

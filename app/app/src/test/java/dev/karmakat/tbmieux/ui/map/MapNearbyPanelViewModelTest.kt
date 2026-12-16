@@ -5,6 +5,7 @@ import dev.karmakat.tbmieux.domain.DepartureSource
 import dev.karmakat.tbmieux.domain.DirectionResolver
 import dev.karmakat.tbmieux.domain.GeoPoint
 import dev.karmakat.tbmieux.domain.LocationResult
+import dev.karmakat.tbmieux.domain.MapSearch
 import dev.karmakat.tbmieux.domain.SheetDetent
 import dev.karmakat.tbmieux.domain.UserFix
 import dev.karmakat.tbmieux.testutil.FakeFavoriteRepository
@@ -17,6 +18,7 @@ import dev.karmakat.tbmieux.testutil.MapScenario.manege
 import dev.karmakat.tbmieux.testutil.TestClock
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.test.TestScope
+import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
@@ -109,20 +111,21 @@ class MapNearbyPanelViewModelTest {
     }
 
     @Test
-    fun `suivi - un changement de cran recentre la position avec la nouvelle marge et le zoom courant`() = runTest(main.dispatcher) {
+    fun `suivi - un changement de cran recentre la position avec la nouvelle marge et le zoom de la camera demandee`() = runTest(main.dispatcher) {
         provider.result = LocationResult.Found(here)
         val vm = started()
         vm.onCoverChanged(cover88)
         vm.locate()
         runCurrent()
-        vm.onCameraIdle(here.point.latitude, here.point.longitude, 15.0)
+        // Zoom rapporté par la carte périmé (animation pas finie) : le recentrage garde celui de la caméra demandée.
+        vm.onCameraIdle(here.point.latitude, here.point.longitude, 12.0)
         val before = vm.uiState.value.camera.id
         vm.onCoverChanged(coverHalf)
         val camera = vm.uiState.value.camera
         assertTrue(camera.id > before)
         assertEquals(here.point, camera.target)
         assertEquals(coverHalf, camera.padding)
-        assertEquals(15.0, camera.zoom, 0.0)
+        assertEquals(MapViewModel.USER_ZOOM, camera.zoom, 0.0)
         // Même marge : rien à refaire.
         vm.onCoverChanged(coverHalf)
         assertEquals(camera.id, vm.uiState.value.camera.id)
@@ -163,5 +166,17 @@ class MapNearbyPanelViewModelTest {
         assertTrue(vm.uiState.value.following)
         vm.clearLocation()
         assertFalse(vm.uiState.value.following)
+    }
+
+    @Test
+    fun `une camera demandee ailleurs (recherche, arret choisi) est centree dans la zone visible`() = runTest(main.dispatcher) {
+        val vm = started()
+        vm.onCoverChanged(coverHalf)
+        vm.onQueryChange("quin")
+        advanceTimeBy(MapViewModel.SEARCH_DEBOUNCE_MILLIS + 1)
+        runCurrent()
+        vm.selectGroup((vm.uiState.value.search as MapSearch.Results).groups.single())
+        runCurrent()
+        assertEquals(coverHalf, vm.uiState.value.camera.padding)
     }
 }
