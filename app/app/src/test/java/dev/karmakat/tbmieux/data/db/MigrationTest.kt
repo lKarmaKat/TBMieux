@@ -313,7 +313,7 @@ class MigrationTest {
         val room = openCurrent()
         try {
             val db = room.openHelper.writableDatabase // migration puis validation du schéma par Room
-            assertEquals(6, db.version)
+            assertEquals(TbmDatabase.VERSION, db.version)
             runBlocking {
                 // Rien n'est perdu.
                 assertEquals(listOf(7L), room.favoriteDao().getAll().map { it.id })
@@ -355,6 +355,53 @@ class MigrationTest {
         assertEquals(schemaDdl(5).sorted(), schemaDdl(6).filterNot { "trip" in it }.sorted())
     }
 
+    @Test
+    fun `migration 6 vers 7 est additive - favoris, trajets et referentiels conserves, tables GTFS creees et utilisables`() {
+        createVersion(6) { db ->
+            db.execSQL("INSERT INTO line (lineRef, code, name) VALUES ('L1', '1', 'Lianes 1')")
+            db.execSQL(
+                "INSERT INTO favorite (id, stopPointRef, lineRef, directionRef, stopName, lineCode, directionLabel, position, createdAt, obsolete) " +
+                    "VALUES (7, 'S1', 'L1', '0', 'Manège', '1', 'MERIGNAC', 0, 1234, 0)",
+            )
+            db.execSQL("INSERT INTO trip (id, name, position) VALUES (3, 'Aller', 0)")
+            db.execSQL("INSERT INTO trip_itinerary (id, tripId, position) VALUES (4, 3, 0)")
+        }
+        val room = openCurrent()
+        try {
+            val db = room.openHelper.writableDatabase // migration puis validation du schéma par Room
+            assertEquals(7, db.version)
+            runBlocking {
+                assertEquals(listOf(7L), room.favoriteDao().getAll().map { it.id })
+                assertEquals(1, room.referentielDao().countLines())
+                assertEquals(1, room.tripDao().count())
+                // Les trois tables démarrent vides puis fonctionnent.
+                assertEquals(0, room.gtfsDao().countRoutes())
+                room.gtfsDao().replaceAll(
+                    listOf(GtfsRouteEntity("bordeaux:Line:01:LOC", "01", "1", "00B1EB", "FFFFFF", 3)),
+                    listOf(GtfsStopEntity("bordeaux:StopPoint:BP:1:LOC", "bordeaux:StopPoint:BP:Z:LOC", "Un", 44.8, -0.6, 0, 0)),
+                    listOf(GtfsLineShapeEntity("bordeaux:Line:01:LOC", "0", "T", 2, byteArrayOf(1, 2, 3))),
+                )
+                assertEquals(1, room.gtfsDao().countQuays())
+                assertEquals(1, room.gtfsDao().countTracedShapes())
+                assertEquals(3, room.gtfsDao().shape("bordeaux:Line:01:LOC", "0")!!.polyline.size)
+            }
+            db.query("SELECT name FROM sqlite_master WHERE type = 'index' AND name = 'index_gtfs_stop_parentRef'").use { assertEquals(1, it.count) }
+        } finally {
+            room.close()
+        }
+    }
+
+    @Test
+    fun `le schema 7 exporte ajoute les trois tables GTFS sans toucher aux autres`() {
+        val ddl = schemaDdl(7)
+        assertEquals(true, ddl.any { "gtfs_route" in it })
+        assertEquals(true, ddl.any { "gtfs_stop" in it && "index_gtfs_stop_parentRef" !in it })
+        assertEquals(true, ddl.any { "`polyline` BLOB NOT NULL" in it })
+        assertEquals(false, ddl.any { "FOREIGN KEY" in it && "gtfs" in it })
+        assertEquals(false, schemaDdl(6).any { "gtfs" in it })
+        assertEquals(schemaDdl(6).sorted(), schemaDdl(7).filterNot { "gtfs" in it }.sorted())
+    }
+
     private fun step(stop: String) = TripStepEntity(
         itineraryId = 0, position = 0, lineRef = "L1", lineCode = "1", boardStopRef = stop, boardStopName = stop,
         directionRef = "0", directionLabel = "Aller", alightStopRef = "Z$stop", alightStopName = "Z$stop", walkMarginMinutes = 2,
@@ -364,7 +411,7 @@ class MigrationTest {
     fun `aucune migration destructive en production`() {
         val source = java.io.File(System.getProperty("user.dir"), "src/main/java/dev/karmakat/tbmieux/data/db/TbmDatabase.kt").readText()
         assertEquals(false, "fallbackToDestructiveMigration" in source.lines().filterNot { it.trimStart().startsWith("*") || it.trimStart().startsWith("//") }.joinToString("\n"))
-        assertEquals(listOf(1 to 2, 2 to 3, 3 to 4, 4 to 5, 5 to 6), TbmDatabase.MIGRATIONS.map { it.startVersion to it.endVersion })
+        assertEquals(listOf(1 to 2, 2 to 3, 3 to 4, 4 to 5, 5 to 6, 6 to 7), TbmDatabase.MIGRATIONS.map { it.startVersion to it.endVersion })
     }
 
     @Test
