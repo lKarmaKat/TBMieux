@@ -7,11 +7,14 @@ import android.location.Location
 import android.location.LocationManager
 import androidx.test.core.app.ApplicationProvider
 import dev.karmakat.tbmieux.domain.LocationResult
-import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
-import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.test.StandardTestDispatcher
+import kotlinx.coroutines.test.TestScope
+import kotlinx.coroutines.test.advanceTimeBy
+import kotlinx.coroutines.test.runCurrent
+import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
@@ -88,23 +91,82 @@ class AndroidLocationProviderTest {
         assertEquals(LocationResult.Unavailable, provider().currentLocation())
     }
 
+    private fun TestScope.testProvider(timeoutMillis: Long) =
+        AndroidLocationProvider(context, timeoutMillis, StandardTestDispatcher(testScheduler))
+
+    private fun requests(provider: String) = shadow.getLocationRequests(provider).size
+
     @Test
-    fun `fournisseur actif mais muet - le delai borne l'attente, Unavailable`() = runBlocking {
+    fun `fournisseur muet - l'attente dure exactement le delai (temps virtuel), puis Unavailable`() = runTest {
         shadowOf(application).grantPermissions(Manifest.permission.ACCESS_COARSE_LOCATION)
         shadow.setProviderEnabled(LocationManager.NETWORK_PROVIDER, true)
-        val started = System.nanoTime()
-        val result = provider(timeoutMillis = 200).currentLocation()
-        assertEquals(LocationResult.Unavailable, result)
-        assertTrue("l'attente est bornée", (System.nanoTime() - started) / 1_000_000 < 5_000)
+        val job = async { testProvider(20_000).currentLocation() }
+        runCurrent()
+        assertEquals("la demande est posée", 1, requests(LocationManager.NETWORK_PROVIDER))
+        advanceTimeBy(19_999)
+        runCurrent()
+        assertTrue("toujours en attente à 19,999 s", job.isActive)
+        advanceTimeBy(1)
+        runCurrent()
+        assertEquals(LocationResult.Unavailable, job.await())
+        assertEquals(20_000L, testScheduler.currentTime)
+        assertEquals("la demande expirée est annulée", 0, requests(LocationManager.NETWORK_PROVIDER))
     }
 
     @Test
-    fun `annulation propagee - la demande en cours est annulee, jamais avalee`() = runBlocking {
+    fun `annulation propagee - le CancellationSignal de la demande en cours est annule, rien n'est avale`() = runTest {
         shadowOf(application).grantPermissions(Manifest.permission.ACCESS_COARSE_LOCATION)
         shadow.setProviderEnabled(LocationManager.NETWORK_PROVIDER, true)
-        val job = async(Dispatchers.Default, start = CoroutineStart.DEFAULT) { provider(timeoutMillis = 60_000).currentLocation() }
-        kotlinx.coroutines.delay(100)
-        job.cancelAndJoin()
+        val job = async { testProvider(60_000).currentLocation() }
+        runCurrent()
+        assertEquals("demande en cours", 1, requests(LocationManager.NETWORK_PROVIDER))
+        job.cancel()
+        runCurrent()
         assertTrue(job.isCancelled)
+        assertEquals("le signal a retiré la demande du système", 0, requests(LocationManager.NETWORK_PROVIDER))
+    }
+
+    @Test
+    fun `repli fusionne puis reseau puis GPS, chacun avec sa part du delai, la premiere reponse gagne`() = runTest {
+        shadowOf(application).grantPermissions(Manifest.permission.ACCESS_COARSE_LOCATION, Manifest.permission.ACCESS_FINE_LOCATION)
+        val fused = LocationManager.FUSED_PROVIDER
+        val network = LocationManager.NETWORK_PROVIDER
+        val gps = LocationManager.GPS_PROVIDER
+        listOf(fused, network, gps).forEach { shadow.setProviderEnabled(it, true) }
+        val job = async { testProvider(3_000).currentLocation() }
+        runCurrent()
+        assertEquals(listOf(1, 0, 0), listOf(fused, network, gps).map(::requests))
+        advanceTimeBy(1_001)
+        runCurrent()
+        assertEquals("fusionné abandonné, réseau essayé", listOf(0, 1, 0), listOf(fused, network, gps).map(::requests))
+        advanceTimeBy(1_000)
+        runCurrent()
+        assertEquals("réseau abandonné, GPS essayé", listOf(0, 0, 1), listOf(fused, network, gps).map(::requests))
+        shadow.simulateLocation(gps, location(gps, 44.83, -0.57, 8f))
+        runCurrent()
+        val result = job.await()
+        assertTrue("obtenu : $result", result is LocationResult.Found)
+        assertEquals(44.83, (result as LocationResult.Found).fix.point.latitude, 1e-6)
+        assertEquals(8f, result.fix.accuracyMeters)
+        assertEquals(0, requests(gps))
+    }
+
+    @Test
+    fun `permission approximative seule - le GPS est exclu des fournisseurs essayes`() = runTest {
+        shadowOf(application).grantPermissions(Manifest.permission.ACCESS_COARSE_LOCATION)
+        shadowOf(application).denyPermissions(Manifest.permission.ACCESS_FINE_LOCATION)
+        val network = LocationManager.NETWORK_PROVIDER
+        val gps = LocationManager.GPS_PROVIDER
+        shadow.setProviderEnabled(network, true)
+        shadow.setProviderEnabled(gps, true)
+        val job = async { testProvider(2_000).currentLocation() }
+        runCurrent()
+        assertEquals(1, requests(network))
+        assertEquals(0, requests(gps))
+        advanceTimeBy(2_000)
+        runCurrent()
+        assertEquals("seul le réseau a été essayé : tout le délai lui revient", LocationResult.Unavailable, job.await())
+        assertEquals(0, requests(gps))
+        assertEquals(2_000L, testScheduler.currentTime)
     }
 }
