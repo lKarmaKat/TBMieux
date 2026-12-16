@@ -7,6 +7,7 @@ import dev.karmakat.tbmieux.domain.RefreshResult
 import dev.karmakat.tbmieux.domain.isActive
 import dev.karmakat.tbmieux.domain.nextRangeBoundary
 import dev.karmakat.tbmieux.widget.WidgetDependencies
+import dev.karmakat.tbmieux.widget.WidgetRunInfo
 import dev.karmakat.tbmieux.widget.WidgetStateLoader
 import java.time.Duration
 import java.time.Instant
@@ -111,7 +112,9 @@ class WidgetRefresher(
             }
             // Widget des trajets (S9b) : seulement s'il existe un trajet actif ; une seule demande mutualisée, jamais en boucle.
             val tripsFailed = if (tripLive.isNotEmpty()) refreshTrips(effectiveForce) else false
-            return WidgetRefreshOutcome(departures, alerts, departuresCrashed = crashed, tripsFailed = tripsFailed)
+            val outcome = WidgetRefreshOutcome(departures, alerts, departuresCrashed = crashed, tripsFailed = tripsFailed)
+            quietly { deps.widgetRefreshState.recordRun(WidgetRunInfo(deps.clock.instant(), force, !outcome.shouldRetry)) }
+            return outcome
         } finally {
             withContext(NonCancellable) { finish() }
         }

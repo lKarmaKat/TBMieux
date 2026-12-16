@@ -38,7 +38,9 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.karmakat.tbmieux.R
 import dev.karmakat.tbmieux.domain.ParisZone
 import dev.karmakat.tbmieux.domain.ReferentielDownloadState
+import dev.karmakat.tbmieux.domain.formatClock
 import dev.karmakat.tbmieux.widget.BatteryOptimizationHelper
+import dev.karmakat.tbmieux.widget.WidgetRunInfo
 import java.time.format.DateTimeFormatter
 import java.time.format.FormatStyle
 import java.util.Locale
@@ -104,7 +106,7 @@ fun SettingsScreen(
         ) {
             ReferentielSection(state, onUpdateNow)
             HorizontalDivider()
-            WidgetsSection()
+            WidgetsSection(state.widgetRun)
             HorizontalDivider()
             BatterySection(state, onOpenBatterySettings, onRestoreBanner)
             HorizontalDivider()
@@ -155,9 +157,19 @@ private fun ReferentielSection(state: SettingsUiState, onUpdateNow: () -> Unit) 
 }
 
 @Composable
-private fun WidgetsSection() {
+private fun WidgetsSection(run: WidgetRunInfo?) {
     SectionHeading(stringResource(R.string.settings_section_widgets))
     Body(stringResource(R.string.settings_widgets_info))
+    Body(
+        if (run == null) {
+            stringResource(R.string.settings_widgets_run_never)
+        } else {
+            val time = run.at.atZone(ParisZone).toLocalTime().withSecond(0).withNano(0).formatClock()
+            val origin = stringResource(if (run.forced) R.string.settings_widgets_run_manual else R.string.settings_widgets_run_auto)
+            val result = stringResource(if (run.succeeded) R.string.settings_widgets_run_ok else R.string.settings_widgets_run_failed)
+            stringResource(R.string.settings_widgets_run, time, origin, result)
+        },
+    )
 }
 
 @Composable

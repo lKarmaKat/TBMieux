@@ -15,6 +15,7 @@ import dev.karmakat.tbmieux.widget.PendingWidgetPin
 import dev.karmakat.tbmieux.widget.WidgetDependencies
 import dev.karmakat.tbmieux.widget.WidgetDependenciesProvider
 import dev.karmakat.tbmieux.widget.WidgetRefreshState
+import dev.karmakat.tbmieux.widget.WidgetRunInfo
 import dev.karmakat.tbmieux.widget.WidgetUpdater
 import dev.karmakat.tbmieux.work.WidgetRefresher
 import dev.karmakat.tbmieux.work.WidgetWorkScheduler
@@ -82,6 +83,13 @@ class FakeWidgetRefreshState : WidgetRefreshState {
     override suspend fun clear() {
         started = null
     }
+
+    var run: WidgetRunInfo? = null
+    override suspend fun recordRun(run: WidgetRunInfo) {
+        this.run = run
+    }
+
+    override suspend fun lastRun(): WidgetRunInfo? = run
 
     var failed = false
     override suspend fun lastRefreshFailed(): Boolean = failed

@@ -41,8 +41,32 @@ class TbmieuxWidget : GlanceAppWidget() {
         suspend fun loadModels(context: Context, appWidgetId: Int): WidgetModels {
             val deps = context.widgetDependencies()
             val states = WidgetStateLoader(deps).loadList(appWidgetId)
+            requestRefreshIfStale(deps, states)
             val refreshing = isRefreshIndicatorShown(deps.widgetRefreshState.startedAt(), deps.clock.instant())
             return WidgetUiModelFactory(context.resources).createModels(appWidgetId, states, refreshing)
+        }
+
+        /**
+         * Quand le widget est dessiné avec des données de plus de 5 min (ou jamais chargées), demande une actualisation sans
+         * `force` (plafond de 15 s par arrêt, travail unique `KEEP` : jamais de boucle). C'est ce qui rattrape un système (HyperOS)
+         * qui a différé la tâche périodique ou tué le récepteur de déverrouillage : dès que le lanceur redessine le widget, les
+         * données se remettent à jour.
+         */
+        suspend fun requestRefreshIfStale(deps: WidgetDependencies, states: List<WidgetState>) {
+            if (states.none { it.needsRefresh() }) return
+            try {
+                deps.widgetScheduler.refreshSoon()
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
+            }
+        }
+
+        private fun WidgetState.needsRefresh(): Boolean = when (this) {
+            is WidgetState.Data -> mode != dev.karmakat.tbmieux.domain.WidgetTimeMode.Minutes
+            is WidgetState.NoDeparture -> false
+            is WidgetState.OutOfDate, is WidgetState.NotLoaded, is WidgetState.Unavailable -> true
+            is WidgetState.Obsolete, WidgetState.Empty -> false
         }
 
         /** Redessine tous les widgets posés depuis le cache. */

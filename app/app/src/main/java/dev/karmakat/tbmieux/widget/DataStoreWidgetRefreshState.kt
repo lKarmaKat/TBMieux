@@ -26,7 +26,24 @@ class DataStoreWidgetRefreshState(private val dataStore: DataStore<Preferences>)
         dataStore.edit { it[FAILED_KEY] = failed }
     }
 
+    override suspend fun recordRun(run: WidgetRunInfo) {
+        dataStore.edit {
+            it[RUN_AT_KEY] = run.at.toEpochMilli()
+            it[RUN_FORCED_KEY] = run.forced
+            it[RUN_OK_KEY] = run.succeeded
+        }
+    }
+
+    override suspend fun lastRun(): WidgetRunInfo? {
+        val prefs = dataStore.data.first()
+        val at = prefs[RUN_AT_KEY] ?: return null
+        return WidgetRunInfo(Instant.ofEpochMilli(at), prefs[RUN_FORCED_KEY] ?: false, prefs[RUN_OK_KEY] ?: false)
+    }
+
     private companion object {
+        val RUN_AT_KEY = longPreferencesKey("widget_last_run_at")
+        val RUN_FORCED_KEY = booleanPreferencesKey("widget_last_run_forced")
+        val RUN_OK_KEY = booleanPreferencesKey("widget_last_run_ok")
         val KEY = longPreferencesKey("widget_refresh_started_at")
         val FAILED_KEY = booleanPreferencesKey("widget_refresh_failed")
     }

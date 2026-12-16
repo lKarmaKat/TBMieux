@@ -297,6 +297,12 @@
     <string name="settings_update_waiting">En attente d\'une connexion Internet…</string>
     <string name="settings_update_failed">La dernière tentative a échoué ; une nouvelle tentative est prévue.</string>
     <string name="settings_section_widgets">Actualisation des widgets</string>
+    <string name="settings_widgets_run_never">Dernière actualisation des widgets : aucune depuis l\'installation.</string>
+    <string name="settings_widgets_run">Dernière actualisation des widgets : %1$s (%2$s), %3$s.</string>
+    <string name="settings_widgets_run_manual">bouton</string>
+    <string name="settings_widgets_run_auto">automatique</string>
+    <string name="settings_widgets_run_ok">réussie</string>
+    <string name="settings_widgets_run_failed">échec (réseau ou serveur)</string>
     <string name="settings_widgets_info">Les widgets s\'actualisent au mieux toutes les 15 minutes environ : c\'est le minimum imposé par Android, et le système peut différer l\'actualisation (économie d\'énergie). Le bouton d\'actualisation du widget et l\'ouverture de l\'application restent les moyens fiables d\'obtenir des passages à jour.</string>
     <string name="settings_section_battery">Économie de batterie (Xiaomi, HyperOS)</string>
     <string name="settings_battery_exempt">Exemption de batterie : accordée.</string>

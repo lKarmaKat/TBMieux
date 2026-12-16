@@ -75,6 +75,18 @@ class SettingsTest {
     }
 
     @Test
+    fun `diagnostic des widgets - derniere actualisation relue au retour sur l'ecran`() = runTest {
+        val run = dev.karmakat.tbmieux.widget.WidgetRunInfo(Instant.parse("2026-12-15T11:00:00Z"), forced = false, succeeded = true)
+        val vm = SettingsViewModel(referentiel, battery, prefs, requestUpdate = {}, downloadState = download, lastWidgetRun = { run })
+        vm.uiState.test {
+            assertEquals(null, expectMostRecentItem().widgetRun)
+            vm.refreshBatteryStatus()
+            assertEquals(run, expectMostRecentItem().widgetRun)
+            cancelAndIgnoreRemainingEvents()
+        }
+    }
+
+    @Test
     fun `mettre a jour maintenant demande une mise a jour, ignore pendant une mise a jour ou l'attente du reseau`() = runTest {
         val vm = viewModel()
         vm.uiState.test {

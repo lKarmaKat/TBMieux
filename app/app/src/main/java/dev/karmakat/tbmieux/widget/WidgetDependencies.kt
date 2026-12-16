@@ -45,7 +45,15 @@ interface WidgetRefreshState {
      */
     suspend fun lastRefreshFailed(): Boolean
     suspend fun markRefreshFailed(failed: Boolean)
+
+    /** Diagnostic : dernière exécution de l'actualisation des widgets (début, origine, résultat) ; sans effet par défaut. */
+    suspend fun recordRun(run: WidgetRunInfo) {}
+
+    suspend fun lastRun(): WidgetRunInfo? = null
 }
+
+/** Dernière actualisation des widgets, pour l'écran Réglages : quand, sur demande (bouton) ou automatique, et si elle a abouti. */
+data class WidgetRunInfo(val at: Instant, val forced: Boolean, val succeeded: Boolean)
 
 val REFRESH_INDICATOR_TIMEOUT: Duration = Duration.ofSeconds(60)
 

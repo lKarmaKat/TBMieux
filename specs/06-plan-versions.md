@@ -228,3 +228,8 @@ Retours de KarmaKat : fond de carte indisponible, horaires des itinéraires abse
 - Ajout par ligne : arrêts du sens seulement, dans l'ordre du parcours (GTFS).
 - Reste ambigu (GTFS absent, ou deux quais dans le même sens) : quais proposés avec « vers <arrêt suivant> », à défaut les sens annoncés en temps réel à chaque quai.
 - Limites connues : fusion des variantes de parcours par première apparition (l'ordre peut s'écarter sur les variantes) ; terminus sans indice.
+
+## Correctif « màj » des widgets (16/12/2026) — v0.15.2
+- Constat : « màj HH:mm » = heure du dernier **fetch réussi** de l'arrêt (`StopDepartures.fetchedAt`), pas l'heure de rendu ; elle est donc juste, mais ne bougeait plus quand aucune actualisation n'avait lieu. Causes : la tâche périodique WorkManager (15 min) est différée par HyperOS, et le récepteur de déverrouillage (enregistré dynamiquement) disparaît quand le processus est tué.
+- Correctif : (1) tout dessin d'un widget avec des données de plus de 5 min, périmées, non chargées ou indisponibles demande une actualisation non forcée (`TbmieuxWidget.requestRefreshIfStale`, unique `KEEP`, plafond 15 s par arrêt) ; (2) `updatePeriodMillis` = 30 min sur le widget des favoris (réveil système sans WorkManager) ; (3) diagnostic dans Réglages : dernière actualisation des widgets (heure, bouton ou automatique, réussie ou échec).
+- Limite connue : si HyperOS gèle l'appli et que le lanceur ne redessine pas le widget, seul le bouton d'actualisation ou l'ouverture de l'appli rattrapent.

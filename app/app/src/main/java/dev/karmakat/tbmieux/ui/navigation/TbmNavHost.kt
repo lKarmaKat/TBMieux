@@ -333,6 +333,7 @@ fun TbmNavHost(
                             bannerPreferences = container.batteryBannerPreferences,
                             requestUpdate = container::requestReferentielDownload,
                             downloadState = container.referentielDownloadState,
+                            lastWidgetRun = container.widgetRefreshState::lastRun,
                         )
                     }
                 },

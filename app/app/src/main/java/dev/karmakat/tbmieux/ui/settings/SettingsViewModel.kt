@@ -6,6 +6,7 @@ import dev.karmakat.tbmieux.domain.ReferentielDownloadState
 import dev.karmakat.tbmieux.domain.ReferentielInfoSource
 import dev.karmakat.tbmieux.widget.BatteryBannerPreferences
 import dev.karmakat.tbmieux.widget.BatteryOptimizationStatus
+import dev.karmakat.tbmieux.widget.WidgetRunInfo
 import java.time.Instant
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.Flow
@@ -27,6 +28,8 @@ data class SettingsUiState(
     val batteryExempt: Boolean = true,
     /** L'utilisateur a masqué le bandeau d'aide de E1 (révocable ici). */
     val bannerDismissed: Boolean = false,
+    /** Dernière actualisation des widgets (diagnostic) ; `null` : aucune depuis l'installation. */
+    val widgetRun: WidgetRunInfo? = null,
 ) {
     /** Une mise à jour est déjà demandée ou en cours : le bouton est désactivé (pas de doublon). */
     val updating: Boolean
@@ -45,7 +48,10 @@ class SettingsViewModel(
     private val bannerPreferences: BatteryBannerPreferences,
     private val requestUpdate: () -> Unit,
     downloadState: Flow<ReferentielDownloadState> = flowOf(ReferentielDownloadState.Unknown),
+    private val lastWidgetRun: suspend () -> WidgetRunInfo? = { null },
 ) : ViewModel() {
+
+    private val widgetRun = MutableStateFlow<WidgetRunInfo?>(null)
 
     private val exempt = MutableStateFlow(batteryStatus.isIgnoringBatteryOptimizations())
 
@@ -53,7 +59,7 @@ class SettingsViewModel(
         Triple(lines, stops, updated)
     }
 
-    val uiState: StateFlow<SettingsUiState> = combine(referentielInfo, downloadState, exempt, bannerPreferences.dismissed) { (lines, stops, updated), download, exempt, dismissed ->
+    val uiState: StateFlow<SettingsUiState> = combine(referentielInfo, downloadState, exempt, bannerPreferences.dismissed, widgetRun) { (lines, stops, updated), download, exempt, dismissed, run ->
         SettingsUiState(
             lineCount = lines,
             stopPointCount = stops,
@@ -61,6 +67,7 @@ class SettingsViewModel(
             download = download,
             batteryExempt = exempt,
             bannerDismissed = dismissed,
+            widgetRun = run,
         )
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), SettingsUiState())
 
@@ -70,9 +77,17 @@ class SettingsViewModel(
         requestUpdate()
     }
 
-    /** Relit l'exemption de batterie (retour des réglages système). */
+    /** Relit l'exemption de batterie (retour des réglages système) et le diagnostic des widgets. */
     fun refreshBatteryStatus() {
         exempt.value = batteryStatus.isIgnoringBatteryOptimizations()
+        viewModelScope.launch {
+            try {
+                widgetRun.value = lastWidgetRun()
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
+            }
+        }
     }
 
     /** Révoque le masquage du bandeau d'aide de E1. */
