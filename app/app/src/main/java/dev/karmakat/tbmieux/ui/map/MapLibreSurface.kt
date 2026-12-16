@@ -1,5 +1,7 @@
 package dev.karmakat.tbmieux.ui.map
 
+import android.content.ComponentCallbacks2
+import android.content.res.Configuration
 import android.graphics.PointF
 import android.graphics.RectF
 import androidx.compose.runtime.Composable
@@ -13,6 +15,7 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalSavedStateRegistryOwner
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.lifecycle.Lifecycle
@@ -38,15 +41,23 @@ import org.maplibre.geojson.FeatureCollection
 import org.maplibre.geojson.LineString
 import org.maplibre.geojson.Point
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.runInterruptible
 import kotlinx.coroutines.withContext
+import java.util.concurrent.TimeUnit
 import okhttp3.OkHttpClient
+import okhttp3.Request
 
 /** Styles OpenFreeMap (vérifiés le 16/12/2026 : `liberty` clair, `dark` sombre) et repli sans réseau. */
 object MapStyles {
     const val LIGHT = "https://tiles.openfreemap.org/styles/liberty"
     const val DARK = "https://tiles.openfreemap.org/styles/dark"
 
-    /** Fond uni (sans source ni police) : la carte reste utilisable (arrêts, tracé) quand le style est inaccessible. */
+    /**
+     * Fond uni (sans source ni police : aucun texte n'est dessiné en repli, voir `installLayers`) : la carte reste utilisable
+     * (arrêts, tracé) quand le style est inaccessible.
+     */
     fun fallbackJson(dark: Boolean): String {
         val color = if (dark) "#12161C" else "#E9E7E1"
         return """{"version":8,"name":"TBMieux repli","sources":{},"layers":[{"id":"fond","type":"background","paint":{"background-color":"$color"}}]}"""
@@ -83,8 +94,26 @@ class MapLibreSurface : MapSurface {
         var styleVersion by remember { mutableLongStateOf(0L) }
         var appliedCamera by remember { mutableLongStateOf(-1L) }
 
+        val stateRegistry = LocalSavedStateRegistryOwner.current.savedStateRegistry
         DisposableEffect(mapView, lifecycle) {
-            mapView.onCreate(null)
+            // État de la vue native (rotation, processus tué) : relayé par le registre d'état de l'écran.
+            val restored = runCatching { stateRegistry.consumeRestoredStateForKey(SAVED_STATE_KEY) }.getOrNull()
+            mapView.onCreate(restored)
+            runCatching { stateRegistry.unregisterSavedStateProvider(SAVED_STATE_KEY) }
+            runCatching {
+                stateRegistry.registerSavedStateProvider(SAVED_STATE_KEY) { android.os.Bundle().also { mapView.onSaveInstanceState(it) } }
+            }
+            val memoryCallbacks = object : ComponentCallbacks2 {
+                override fun onConfigurationChanged(newConfig: Configuration) = Unit
+
+                @Deprecated("Remplacé par onTrimMemory")
+                override fun onLowMemory() = mapView.onLowMemory()
+
+                override fun onTrimMemory(level: Int) {
+                    if (level >= ComponentCallbacks2.TRIM_MEMORY_RUNNING_CRITICAL) mapView.onLowMemory()
+                }
+            }
+            context.registerComponentCallbacks(memoryCallbacks)
             val observer = LifecycleEventObserver { _, event ->
                 when (event) {
                     Lifecycle.Event.ON_START -> mapView.onStart()
@@ -101,12 +130,9 @@ class MapLibreSurface : MapSurface {
                 m.uiSettings.isRotateGesturesEnabled = false
                 m.uiSettings.isTiltGesturesEnabled = false
                 m.uiSettings.isCompassEnabled = false
-                m.moveCamera(
-                    CameraUpdateFactory.newLatLngZoom(
-                        LatLng(current.camera.target.latitude, current.camera.target.longitude),
-                        current.camera.zoom,
-                    ),
-                )
+                // Caméra initiale : centre et zoom courants du modèle de vue (après une rotation : là où l'utilisateur était), pas la
+                // dernière demande de déplacement.
+                m.moveCamera(CameraUpdateFactory.newLatLngZoom(LatLng(current.center.latitude, current.center.longitude), current.zoom))
                 appliedCamera = current.camera.id
                 m.addOnCameraIdleListener {
                     val position = m.cameraPosition
@@ -119,6 +145,8 @@ class MapLibreSurface : MapSurface {
                 map = m
             }
             onDispose {
+                context.unregisterComponentCallbacks(memoryCallbacks)
+                runCatching { stateRegistry.unregisterSavedStateProvider(SAVED_STATE_KEY) }
                 lifecycle.removeObserver(observer)
                 if (lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)) mapView.onPause()
                 if (lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)) mapView.onStop()
@@ -127,28 +155,48 @@ class MapLibreSurface : MapSurface {
             }
         }
 
-        // Style : clair ou sombre selon le thème ; repli sur un fond uni si le style est inaccessible (aucun plantage).
+        // Style : clair ou sombre selon le thème. Le repli sur un fond uni n'intervient que si le style lui-même n'a pas pu se charger
+        // après deux essais (une erreur ponctuelle de ressource, tuile ou police, ne change rien), et la carte revient au vrai style
+        // dès qu'il redevient joignable (sondage périodique, sans toucher au fond uni tant qu'il ne l'est pas).
         LaunchedEffect(map, model.dark) {
             val m = map ?: return@LaunchedEffect
-            var fallbackApplied = false
             val dark = model.dark
             val palette = StopPalette.of(dark)
-            val installed = Style.OnStyleLoaded { style ->
-                installLayers(style, palette)
+            val styleUri = if (dark) MapStyles.DARK else MapStyles.LIGHT
+            val outcomes = Channel<Boolean>(Channel.UNLIMITED)
+            var waiting = false
+            val loadedReal = Style.OnStyleLoaded { style ->
+                installLayers(style, palette, withText = true)
+                styleVersion++
+                outcomes.trySend(true)
+            }
+            val loadedFallback = Style.OnStyleLoaded { style ->
+                installLayers(style, palette, withText = false)
                 styleVersion++
             }
-            val failListener = MapView.OnDidFailLoadingMapListener { _ ->
-                if (!fallbackApplied) {
-                    fallbackApplied = true
-                    currentCallbacks.onBaseMapAvailable(false)
-                    m.setStyle(Style.Builder().fromJson(MapStyles.fallbackJson(dark)), installed)
-                }
-            }
+            val failListener = MapView.OnDidFailLoadingMapListener { _ -> if (waiting) outcomes.trySend(false) }
             mapView.addOnDidFailLoadingMapListener(failListener)
-            currentCallbacks.onBaseMapAvailable(true)
-            m.setStyle(Style.Builder().fromUri(if (dark) MapStyles.DARK else MapStyles.LIGHT), installed)
             try {
-                kotlinx.coroutines.awaitCancellation()
+                while (true) {
+                    currentCallbacks.onBaseMapAvailable(true)
+                    var loaded = false
+                    var tries = 0
+                    while (!loaded && tries < STYLE_MAX_TRIES) {
+                        if (tries > 0) delay(STYLE_RETRY_DELAY_MS)
+                        while (outcomes.tryReceive().isSuccess) Unit
+                        waiting = true
+                        m.setStyle(Style.Builder().fromUri(styleUri), loadedReal)
+                        loaded = outcomes.receive()
+                        waiting = false
+                        tries++
+                    }
+                    if (loaded) kotlinx.coroutines.awaitCancellation()
+                    currentCallbacks.onBaseMapAvailable(false)
+                    m.setStyle(Style.Builder().fromJson(MapStyles.fallbackJson(dark)), loadedFallback)
+                    do {
+                        delay(STYLE_PROBE_DELAY_MS)
+                    } while (!styleReachable(styleUri))
+                }
             } finally {
                 mapView.removeOnDidFailLoadingMapListener(failListener)
             }
@@ -204,7 +252,8 @@ class MapLibreSurface : MapSurface {
         AndroidView(factory = { mapView }, modifier = modifier)
     }
 
-    private fun installLayers(style: Style, palette: StopPalette) {
+    /** [withText] faux (style de repli sans police) : aucune couche de texte, les amas s'affichent sans leur nombre. */
+    private fun installLayers(style: Style, palette: StopPalette, withText: Boolean) {
         style.addSource(GeoJsonSource(ROUTE_SOURCE, FeatureCollection.fromFeatures(emptyList<Feature>())))
         style.addLayer(
             LineLayer(ROUTE_LAYER, ROUTE_SOURCE).withProperties(
@@ -230,15 +279,17 @@ class MapLibreSurface : MapSurface {
                 ),
             ).also { it.minZoom = MapDefaults.MIN_STOP_ZOOM.toFloat() },
         )
-        style.addLayer(
-            SymbolLayer(CLUSTER_COUNT_LAYER, STOPS_SOURCE).withFilter(hasCount).withProperties(
-                PropertyFactory.textField(Expression.get("point_count_abbreviated")),
-                PropertyFactory.textFont(arrayOf("Noto Sans Bold")),
-                PropertyFactory.textSize(13f),
-                PropertyFactory.textColor(palette.clusterText),
-                PropertyFactory.textAllowOverlap(true),
-            ).also { it.minZoom = MapDefaults.MIN_STOP_ZOOM.toFloat() },
-        )
+        if (withText) {
+            style.addLayer(
+                SymbolLayer(CLUSTER_COUNT_LAYER, STOPS_SOURCE).withFilter(hasCount).withProperties(
+                    PropertyFactory.textField(Expression.get("point_count_abbreviated")),
+                    PropertyFactory.textFont(arrayOf("Noto Sans Bold")),
+                    PropertyFactory.textSize(13f),
+                    PropertyFactory.textColor(palette.clusterText),
+                    PropertyFactory.textAllowOverlap(true),
+                ).also { it.minZoom = MapDefaults.MIN_STOP_ZOOM.toFloat() },
+            )
+        }
         style.addLayer(
             CircleLayer(STOP_LAYER, STOPS_SOURCE).withFilter(Expression.not(hasCount)).withProperties(
                 PropertyFactory.circleColor(palette.fill),
@@ -284,6 +335,27 @@ class MapLibreSurface : MapSurface {
         const val STOP_LAYER = "stops-circle"
         const val SELECTED_LAYER = "stops-selected"
         const val CAMERA_ANIMATION_MS = 500
+        const val SAVED_STATE_KEY = "tbmieux_maplibre_view"
+        const val STYLE_MAX_TRIES = 2
+        const val STYLE_RETRY_DELAY_MS = 3_000L
+        const val STYLE_PROBE_DELAY_MS = 60_000L
+
+        private val probeClient: OkHttpClient by lazy {
+            OkHttpClient.Builder().callTimeout(8, TimeUnit.SECONDS)
+                .addInterceptor { chain ->
+                    chain.proceed(chain.request().newBuilder().header("User-Agent", "TBMieux/${dev.karmakat.tbmieux.BuildConfig.VERSION_NAME} (Android)").build())
+                }
+                .build()
+        }
+
+        /** Le style distant répond-il ? Requête hors du thread principal, interrompue avec la coroutine ; toute erreur = non. */
+        suspend fun styleReachable(uri: String): Boolean = try {
+            runInterruptible(Dispatchers.IO) { probeClient.newCall(Request.Builder().url(uri).head().build()).execute().use { it.isSuccessful } }
+        } catch (e: kotlinx.coroutines.CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            false
+        }
 
         @Volatile
         private var httpConfigured = false

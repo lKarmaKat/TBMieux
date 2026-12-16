@@ -132,6 +132,7 @@ class MapViewModel(
             _state.update { state ->
                 val camera = if (!state.ready && last != null) CameraRequest(++cameraId, last.position, MapDefaults.STOP_ZOOM) else state.camera
                 val center = if (!state.ready) camera.target else state.center
+                val zoom = if (!state.ready) camera.zoom else state.zoom
                 state.copy(
                     ready = true,
                     loadFailed = failed,
@@ -139,6 +140,7 @@ class MapViewModel(
                     colors = colors,
                     camera = camera,
                     center = center,
+                    zoom = zoom,
                     nearby = nearestStops(stops, center),
                 )
             }

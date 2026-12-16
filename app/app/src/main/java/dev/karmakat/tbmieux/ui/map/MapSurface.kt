@@ -3,6 +3,7 @@ package dev.karmakat.tbmieux.ui.map
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import dev.karmakat.tbmieux.domain.CameraRequest
+import dev.karmakat.tbmieux.domain.GeoPoint
 import dev.karmakat.tbmieux.domain.MapStop
 import dev.karmakat.tbmieux.domain.RouteOverlay
 
@@ -12,6 +13,9 @@ data class MapSurfaceModel(
     val selectedStopRef: String?,
     val route: RouteOverlay?,
     val camera: CameraRequest,
+    /** Centre et zoom courants (état du modèle de vue) : caméra initiale quand la vue native est (re)créée. */
+    val center: GeoPoint,
+    val zoom: Double,
     val dark: Boolean,
 )
 
