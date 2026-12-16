@@ -315,11 +315,19 @@ private fun ItineraryCard(index: Int, steps: List<Step>, state: TripEditUiState,
 
 @Composable
 private fun StepRow(itineraryIndex: Int, stepIndex: Int, step: Step, actions: TripEditActions) {
-    val summary = stringResource(R.string.trip_step_summary, step.directionLabel, step.alightStopName)
+    val summary = if (step.hasAlight) {
+        stringResource(R.string.trip_step_summary, step.directionLabel, step.alightStopName)
+    } else {
+        stringResource(R.string.trip_step_summary_no_alight, step.directionLabel)
+    }
     val margin = if (stepIndex > 0) stringResource(R.string.trip_step_margin, step.walkMarginMinutes) else null
-    var description = stringResource(
-        R.string.trip_step_description, stepIndex + 1, step.lineCode, step.boardStopName, step.directionLabel, step.alightStopName,
-    )
+    var description = if (step.hasAlight) {
+        stringResource(
+            R.string.trip_step_description, stepIndex + 1, step.lineCode, step.boardStopName, step.directionLabel, step.alightStopName,
+        )
+    } else {
+        stringResource(R.string.trip_step_description_no_alight, stepIndex + 1, step.lineCode, step.boardStopName, step.directionLabel)
+    }
     if (stepIndex > 0) description = stringResource(R.string.trip_step_description_margin, description, step.walkMarginMinutes)
     val removeDescription = stringResource(R.string.trip_step_remove_description, stepIndex + 1, itineraryIndex + 1)
     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {

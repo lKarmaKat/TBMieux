@@ -98,6 +98,7 @@ class TripsFlowUiTest {
                         TripsRoute(
                             vm, onBack = {}, onCreate = { nav.navigate(Routes.TRIP_NEW) },
                             onOpenTrip = { nav.navigate(Routes.tripEdit(it)) },
+                            onOpenDetail = { nav.navigate(Routes.tripDetail(it)) },
                         )
                     }
                     composable(Routes.TRIP_NEW) { Edit(null) }

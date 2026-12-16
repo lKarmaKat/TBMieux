@@ -16,6 +16,8 @@ object WidgetIntents {
     const val ACTION_OPEN_FAVORITE = "dev.karmakat.tbmieux.action.OPEN_FAVORITE"
     const val ACTION_ADD_FAVORITE = "dev.karmakat.tbmieux.action.ADD_FAVORITE"
     const val ACTION_OPEN_APP = "dev.karmakat.tbmieux.action.OPEN_APP"
+    const val ACTION_OPEN_TRIP = "dev.karmakat.tbmieux.action.OPEN_TRIP"
+    const val EXTRA_TRIP_ID = "dev.karmakat.tbmieux.extra.TRIP_ID"
     const val EXTRA_FAVORITE_ID = "dev.karmakat.tbmieux.extra.FAVORITE_ID"
 
     /**
@@ -28,6 +30,20 @@ object WidgetIntents {
             .setData(Uri.parse("tbmieux://favorite/$favoriteId"))
             .putExtra(EXTRA_FAVORITE_ID, favoriteId)
             .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP)
+
+    /** Ouvre le détail d'un trajet (widget des trajets) ; l'URI de données rend l'intent distinct par trajet (voir [openFavorite]). */
+    fun openTrip(context: Context, tripId: Long): Intent =
+        Intent(context, MainActivity::class.java)
+            .setAction(ACTION_OPEN_TRIP)
+            .setData(Uri.parse("tbmieux://trip/$tripId"))
+            .putExtra(EXTRA_TRIP_ID, tripId)
+            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP)
+
+    /** Trajet demandé par [intent], `null` si l'intent n'en demande aucun ou si l'identifiant est invalide. */
+    fun tripIdOf(intent: Intent?): Long? {
+        if (intent?.action != ACTION_OPEN_TRIP) return null
+        return intent.getLongExtra(EXTRA_TRIP_ID, NO_ID).takeIf { it != NO_ID && it > 0 }
+    }
 
     /** Ouvre l'application sur E1 (zone « mise à jour » des formats moyen et grand). */
     fun openApp(context: Context): Intent =

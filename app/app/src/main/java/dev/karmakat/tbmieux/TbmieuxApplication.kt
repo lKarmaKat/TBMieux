@@ -60,6 +60,14 @@ open class TbmieuxApplication : Application(), ReferentielWorkerDependenciesProv
                 Log.e(TAG, "Recoupement des favoris obsolètes impossible", e)
             }
             try {
+                // Favoris existants -> trajets (une seule fois, idempotent, sans toucher aux favoris).
+                container.convertFavoritesToTrips()
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                Log.e(TAG, "Conversion des favoris en trajets impossible", e)
+            }
+            try {
                 // Après une mise à jour de l'application ou une restauration : la périodique doit exister tant qu'un widget est posé.
                 if (container.liveWidgetIds.get().isNotEmpty()) container.widgetScheduler.ensurePeriodic()
             } catch (e: Exception) {

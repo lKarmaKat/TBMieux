@@ -18,6 +18,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material.icons.filled.KeyboardArrowUp
+import androidx.compose.material.icons.automirrored.filled.ArrowForward
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CircularProgressIndicator
@@ -54,15 +55,18 @@ import dev.karmakat.tbmieux.ui.common.LineBadge
 
 fun tripCardTag(id: Long) = "trip_card_$id"
 
+fun tripDetailButtonTag(id: Long) = "trip_detail_$id"
+
 @Composable
 fun TripsRoute(
     viewModel: TripsViewModel,
     onBack: () -> Unit,
     onCreate: () -> Unit,
     onOpenTrip: (Long) -> Unit,
+    onOpenDetail: (Long) -> Unit,
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
-    TripsScreen(state, onBack, onCreate, onOpenTrip, onMove = viewModel::move)
+    TripsScreen(state, onBack, onCreate, onOpenTrip, onOpenDetail, onMove = viewModel::move)
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -72,6 +76,7 @@ fun TripsScreen(
     onBack: () -> Unit,
     onCreate: () -> Unit,
     onOpenTrip: (Long) -> Unit,
+    onOpenDetail: (Long) -> Unit,
     onMove: (Long, Int) -> Unit,
 ) {
     val texts = rememberTripTexts()
@@ -129,7 +134,7 @@ fun TripsScreen(
                     }
                 }
                 items(state.trips, key = { it.id }) { trip ->
-                    TripCard(trip, texts, isFirst = trip.id == state.trips.first().id, isLast = trip.id == state.trips.last().id, onOpenTrip, onMove)
+                    TripCard(trip, texts, isFirst = trip.id == state.trips.first().id, isLast = trip.id == state.trips.last().id, onOpenTrip, onOpenDetail, onMove)
                 }
                 item {
                     Button(onClick = onCreate, modifier = Modifier.fillMaxWidth().padding(top = 4.dp).defaultMinSize(minHeight = 48.dp)) {
@@ -149,6 +154,7 @@ private fun TripCard(
     isFirst: Boolean,
     isLast: Boolean,
     onOpen: (Long) -> Unit,
+    onOpenDetail: (Long) -> Unit,
     onMove: (Long, Int) -> Unit,
 ) {
     val itineraryCount = pluralStringResource(R.plurals.trips_itinerary_count, trip.itineraries.size, trip.itineraries.size)
@@ -189,6 +195,12 @@ private fun TripCard(
                 }
             }
             Column {
+                IconButton(
+                    onClick = { onOpenDetail(trip.id) },
+                    modifier = Modifier.size(48.dp).testTag(tripDetailButtonTag(trip.id)),
+                ) {
+                    Icon(Icons.AutoMirrored.Filled.ArrowForward, contentDescription = stringResource(R.string.trip_detail_open, trip.name))
+                }
                 MoveButton(isUp = true, enabled = !isFirst, tripName = trip.name) { onMove(trip.id, -1) }
                 MoveButton(isUp = false, enabled = !isLast, tripName = trip.name) { onMove(trip.id, 1) }
             }

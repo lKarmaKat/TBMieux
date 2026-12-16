@@ -83,17 +83,19 @@ object TripScenario {
 
     fun departuresAtA(vararg times: String) = mapOf("A" to times.mapIndexed { i, t -> boarding("L1", "0", "j${i + 1}", at(t)) })
 
+    private fun rt(stop: String, time: String) = jc(stop, at(time), at(time))
+
     val tt1 = timetable(
         "L1", "0",
-        journey("j1", "L1", "0", jc("A", at("08:10")), jc("B", at("08:14")), jc("C", at("08:25"))),
-        journey("j2", "L1", "0", jc("A", at("08:30")), jc("B", at("08:34")), jc("C", at("08:45"))),
-        journey("j3", "L1", "0", jc("A", at("09:10")), jc("B", at("09:14")), jc("C", at("09:25"))),
+        journey("j1", "L1", "0", rt("A", "08:10"), rt("B", "08:14"), rt("C", "08:25")),
+        journey("j2", "L1", "0", rt("A", "08:30"), rt("B", "08:34"), rt("C", "08:45")),
+        journey("j3", "L1", "0", rt("A", "09:10"), rt("B", "09:14"), rt("C", "09:25")),
     )
     val tt2 = timetable(
         "L2", "0",
-        journey("k1", "L2", "0", jc("C", at("08:30")), jc("D", at("08:36")), jc("E", at("08:45"))),
-        journey("k2", "L2", "0", jc("C", at("08:50")), jc("D", at("08:56")), jc("E", at("09:05"))),
-        journey("k3", "L2", "0", jc("C", at("09:30")), jc("D", at("09:36")), jc("E", at("09:45"))),
+        journey("k1", "L2", "0", rt("C", "08:30"), rt("D", "08:36"), rt("E", "08:45")),
+        journey("k2", "L2", "0", rt("C", "08:50"), rt("D", "08:56"), rt("E", "09:05")),
+        journey("k3", "L2", "0", rt("C", "09:30"), rt("D", "09:36"), rt("E", "09:45")),
     )
 
     /** Passages j1 (08:10), j2 (08:30), j3 (09:10) à l'arrêt A et les deux horaires. */

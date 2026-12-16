@@ -12,6 +12,11 @@ import dev.karmakat.tbmieux.data.repository.AlertRepository
 import dev.karmakat.tbmieux.data.repository.DepartureRepository
 import dev.karmakat.tbmieux.data.repository.EstimatedTimetableRepository
 import dev.karmakat.tbmieux.domain.ComputeTripResults
+import dev.karmakat.tbmieux.domain.TimetableSource
+import dev.karmakat.tbmieux.domain.SwitchableClock
+import dev.karmakat.tbmieux.ui.trips.TripResultsProvider
+import dev.karmakat.tbmieux.domain.ConvertFavoritesToTrips
+import dev.karmakat.tbmieux.data.repository.DataStoreFavoriteConversionState
 import dev.karmakat.tbmieux.data.repository.ReferentielRepository
 import dev.karmakat.tbmieux.data.repository.RoomAlertCache
 import dev.karmakat.tbmieux.data.repository.RoomDepartureCache
@@ -92,7 +97,7 @@ class AppContainer(
     val departureRepository: DepartureRepository by lazy { DepartureRepository(tbmApi) }
 
     /** Horloge unique de l'application (tous les calculs de temps passent par elle ; remplaçable en test). */
-    override val clock: Clock = Clock.systemUTC()
+    override val clock: Clock = SwitchableClock()
 
     override val departureCache: DepartureCache by lazy { RoomDepartureCache(database.departureCacheDao()) }
 
@@ -104,10 +109,30 @@ class AppContainer(
     /** Horaires de course (S9b) : cache mémoire de 60 s, requête mutualisée, chargé à la demande seulement. */
     val estimatedTimetableRepository: EstimatedTimetableRepository by lazy { EstimatedTimetableRepository(tbmApi, clock) }
 
+    /**
+     * Sources des trajets remplaçables (tests de câblage seulement) : `null` en production, qui passe alors par le réseau.
+     * Lues à chaque appel, donc substituables après la construction du cas d'usage.
+     */
+    @Volatile
+    var tripDepartureSourceOverride: DepartureSource? = null
+
+    @Volatile
+    var tripTimetableSourceOverride: TimetableSource? = null
+
     /** Calcul des résultats de trajets (S9b), à la demande ; une seule instance pour partager le plafond de 3 requêtes. */
     val computeTripResults: ComputeTripResults by lazy {
-        ComputeTripResults(departureRepository.asRefreshSource(), estimatedTimetableRepository, clock)
+        val departures = departureRepository.asRefreshSource()
+        ComputeTripResults(
+            departures = DepartureSource { stop, line -> (tripDepartureSourceOverride ?: departures).fetch(stop, line) },
+            timetables = TimetableSource { line, direction ->
+                (tripTimetableSourceOverride ?: estimatedTimetableRepository).timetable(line, direction)
+            },
+            clock = clock,
+        )
     }
+
+    /** Résultats de trajets pour le détail (S9b). */
+    val tripResultsProvider: TripResultsProvider by lazy { TripResultsProvider { computeTripResults(it) } }
 
     /** Compteur en mémoire du « sens à vérifier », partagé par la liste (E1) et le détail (E3). */
     val suspectDirectionTracker = SuspectDirectionTracker()
@@ -125,6 +150,19 @@ class AppContainer(
 
     /** Trajets (S9a) : table distincte des favoris, qui restent la source de E1 et des widgets. */
     val tripRepository: TripRepository by lazy { RoomTripRepository(database.tripDao()) }
+
+    /**
+     * Conversion des favoris en trajets (S9b, specs/08 §7) : une fois, au démarrage (voir `TbmieuxApplication`). Ne modifie jamais
+     * les favoris.
+     */
+    val convertFavoritesToTrips: ConvertFavoritesToTrips by lazy {
+        ConvertFavoritesToTrips(
+            favorites = favoriteRepository,
+            trips = tripRepository,
+            state = DataStoreFavoriteConversionState(dataStore),
+            nameOf = { appContext.getString(R.string.trip_converted_name, it.lineCode, it.stopName) },
+        )
+    }
 
     val stopCatalog: StopCatalog by lazy { StopCatalogRepository(database.referentielDao()) }
 

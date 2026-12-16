@@ -35,6 +35,7 @@ class TripsScreensUiTest {
         var back = 0
         var create = 0
         val opened = mutableListOf<Long>()
+        val details = mutableListOf<Long>()
         val moves = mutableListOf<Pair<Long, Int>>()
     }
 
@@ -43,7 +44,7 @@ class TripsScreensUiTest {
             TBMieuxTheme {
                 TripsScreen(
                     state, onBack = { calls.back++ }, onCreate = { calls.create++ },
-                    onOpenTrip = { calls.opened += it }, onMove = { id, d -> calls.moves += id to d },
+                    onOpenTrip = { calls.opened += it }, onOpenDetail = { calls.details += it }, onMove = { id, d -> calls.moves += id to d },
                 )
             }
         }

@@ -29,6 +29,8 @@ import dev.karmakat.tbmieux.ui.favorites.BatteryBannerViewModel
 import dev.karmakat.tbmieux.ui.favorites.FavoritesViewModel
 import dev.karmakat.tbmieux.ui.settings.SettingsRoute
 import dev.karmakat.tbmieux.ui.settings.SettingsViewModel
+import dev.karmakat.tbmieux.ui.trips.TripDetailRoute
+import dev.karmakat.tbmieux.ui.trips.TripDetailViewModel
 import dev.karmakat.tbmieux.ui.trips.TripEditRoute
 import dev.karmakat.tbmieux.ui.trips.TripEditViewModel
 import dev.karmakat.tbmieux.ui.trips.TripsRoute
@@ -46,6 +48,9 @@ object Routes {
     const val TRIP_EDIT = "trip/{$TRIP_ID_ARG}"
 
     fun tripEdit(id: Long) = "trip/$id"
+    const val TRIP_DETAIL = "trip-detail/{$TRIP_ID_ARG}"
+
+    fun tripDetail(id: Long) = "trip-detail/$id"
     const val FAVORITE_ID_ARG = "favoriteId"
     const val FAVORITE_DETAIL = "favorite/{$FAVORITE_ID_ARG}"
 
@@ -57,6 +62,9 @@ sealed interface AppTarget {
     /** Détail (E3) d'un favori. */
     data class OpenFavorite(val favoriteId: Long) : AppTarget
 
+    /** Détail (S9b) d'un trajet, depuis le widget des trajets. */
+    data class OpenTrip(val tripId: Long) : AppTarget
+
     /** Ajout d'un favori (E2). */
     data object AddFavorite : AppTarget
 
@@ -67,6 +75,7 @@ sealed interface AppTarget {
         /** Cible demandée par [intent], `null` pour un lancement normal. */
         fun from(intent: Intent?): AppTarget? =
             WidgetIntents.favoriteIdOf(intent)?.let(::OpenFavorite)
+                ?: WidgetIntents.tripIdOf(intent)?.let(::OpenTrip)
                 ?: AddFavorite.takeIf { intent?.action == WidgetIntents.ACTION_ADD_FAVORITE }
                 ?: Home.takeIf { intent?.action == WidgetIntents.ACTION_OPEN_APP }
     }
@@ -78,6 +87,14 @@ sealed interface AppTarget {
  */
 fun NavController.openFavorite(favoriteId: Long) {
     navigate(Routes.favoriteDetail(favoriteId)) {
+        popUpTo(Routes.FAVORITES)
+        launchSingleTop = true
+    }
+}
+
+/** Ouvre le détail d'un trajet au-dessus de E1 (le retour ramène à E1, jamais deux détails superposés). */
+fun NavController.openTrip(tripId: Long) {
+    navigate(Routes.tripDetail(tripId)) {
         popUpTo(Routes.FAVORITES)
         launchSingleTop = true
     }
@@ -106,6 +123,7 @@ fun TbmNavHost(
     LaunchedEffect(target) {
         when (target) {
             is AppTarget.OpenFavorite -> navController.openFavorite(target.favoriteId)
+            is AppTarget.OpenTrip -> navController.openTrip(target.tripId)
             AppTarget.AddFavorite -> {
                 addOpenedByCaller = returnToCallerAfterAdd
                 navController.openAddFavorite()
@@ -219,7 +237,27 @@ fun TbmNavHost(
                 onBack = { navController.popBackStack() },
                 onCreate = { navController.navigate(Routes.TRIP_NEW) { launchSingleTop = true } },
                 onOpenTrip = { id -> navController.navigate(Routes.tripEdit(id)) { launchSingleTop = true } },
+                onOpenDetail = { id -> navController.navigate(Routes.tripDetail(id)) { launchSingleTop = true } },
             )
+        }
+        composable(
+            route = Routes.TRIP_DETAIL,
+            arguments = listOf(navArgument(Routes.TRIP_ID_ARG) { type = NavType.LongType }),
+        ) { entry ->
+            val tripId = checkNotNull(entry.arguments?.getLong(Routes.TRIP_ID_ARG))
+            val viewModel: TripDetailViewModel = viewModel(
+                factory = viewModelFactory {
+                    initializer {
+                        TripDetailViewModel(
+                            tripId = tripId,
+                            trips = container.tripRepository,
+                            provider = container.tripResultsProvider,
+                            clock = container.clock,
+                        )
+                    }
+                },
+            )
+            TripDetailRoute(viewModel = viewModel, onBack = { navController.popBackStack() })
         }
         composable(Routes.TRIP_NEW) {
             TripEditDestination(container, tripId = null, onClose = { navController.popBackStack() })
