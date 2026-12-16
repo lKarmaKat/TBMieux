@@ -11,7 +11,7 @@ import okhttp3.OkHttpClient
  * mais un client HTTP qui échoue localement, avant toute résolution DNS ou connexion. Les tests n'appellent jamais l'API TBM.
  */
 class HermeticApplication : TbmieuxApplication() {
-    override fun createContainer(): AppContainer = AppContainer(this, okHttpClientFactory = { offlineOkHttpClient() })
+    override fun createContainer(): AppContainer = AppContainer(this, okHttpClientFactory = { offlineOkHttpClient() }, gtfsHttpClientFactory = { offlineOkHttpClient() })
 
     companion object {
         /** Nombre de requêtes bloquées (diagnostic : un test qui en provoque une l'a fait par un chemin réseau réel). */

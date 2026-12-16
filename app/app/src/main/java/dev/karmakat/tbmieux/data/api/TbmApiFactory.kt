@@ -74,6 +74,18 @@ object TbmApiFactory {
         .addInterceptor(SingleRetryInterceptor(retryDelayMillis, sleeper))
         .build()
 
+    /**
+     * Client du GTFS statique (~23 Mo) : User-Agent propre, sans l'en-tête `Accept: application/json` ni le paramètre
+     * `AccountKey` de l'API SIRI Lite (la clé du GTFS est déjà dans son URL), délais adaptés au téléchargement.
+     */
+    fun createGtfsOkHttpClient(userAgent: String): OkHttpClient = OkHttpClient.Builder()
+        .connectTimeout(15, TimeUnit.SECONDS)
+        .readTimeout(60, TimeUnit.SECONDS)
+        .writeTimeout(15, TimeUnit.SECONDS)
+        .callTimeout(10, TimeUnit.MINUTES)
+        .addInterceptor { chain -> chain.proceed(chain.request().newBuilder().header("User-Agent", userAgent).build()) }
+        .build()
+
     fun createApi(
         client: OkHttpClient,
         baseUrl: HttpUrl = TBM_BASE_URL.toHttpUrl(),

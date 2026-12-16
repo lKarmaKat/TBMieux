@@ -6,6 +6,14 @@ plugins {
     alias(libs.plugins.ksp)
 }
 
+// Extrait de GTFS (specs/exemples/gtfs) embarqué en assets (repli sans réseau) : copié à la compilation, aucune copie à maintenir.
+val gtfsSampleAssets = layout.buildDirectory.dir("generated/gtfsAssets")
+val copyGtfsSample by tasks.registering(Copy::class) {
+    from(rootProject.file("../specs/exemples/gtfs")) { include("*.txt") }
+    into(gtfsSampleAssets.map { it.dir("gtfs") })
+}
+tasks.named("preBuild") { dependsOn(copyGtfsSample) }
+
 android {
     namespace = "dev.karmakat.tbmieux"
     compileSdk = 35
@@ -14,8 +22,8 @@ android {
         applicationId = "dev.karmakat.tbmieux"
         minSdk = 31
         targetSdk = 35
-        versionCode = 9
-        versionName = "0.10.0"
+        versionCode = 10
+        versionName = "0.11.0"
     }
 
     signingConfigs {
@@ -44,6 +52,9 @@ android {
     }
     kotlinOptions {
         jvmTarget = "17"
+    }
+    sourceSets {
+        getByName("main").assets.srcDir(gtfsSampleAssets)
     }
     buildFeatures {
         compose = true
@@ -90,6 +101,7 @@ dependencies {
     implementation(libs.androidx.datastore.preferences)
     implementation(libs.androidx.glance.appwidget)
     implementation(libs.androidx.glance.material3)
+    implementation(libs.maplibre.android)
 
     testImplementation(libs.junit)
     testImplementation(libs.kotlinx.coroutines.test)

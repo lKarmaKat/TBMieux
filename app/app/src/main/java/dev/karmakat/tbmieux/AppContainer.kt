@@ -18,6 +18,12 @@ import dev.karmakat.tbmieux.ui.trips.TripResultsProvider
 import dev.karmakat.tbmieux.domain.ConvertFavoritesToTrips
 import dev.karmakat.tbmieux.data.repository.DataStoreFavoriteConversionState
 import dev.karmakat.tbmieux.data.repository.ReferentielRepository
+import dev.karmakat.tbmieux.data.repository.GtfsRepository
+import dev.karmakat.tbmieux.data.gtfs.GtfsFiles
+import dev.karmakat.tbmieux.work.GtfsRefresher
+import dev.karmakat.tbmieux.work.GtfsWorkerDependencies
+import java.io.IOException
+import kotlinx.coroutines.CancellationException
 import dev.karmakat.tbmieux.data.repository.RoomAlertCache
 import dev.karmakat.tbmieux.data.repository.RoomDepartureCache
 import dev.karmakat.tbmieux.data.repository.RoomLineDirectory
@@ -78,10 +84,16 @@ class AppContainer(
     okHttpClientFactory: () -> OkHttpClient = {
         TbmApiFactory.createOkHttpClient(userAgent = "TBMieux/${BuildConfig.VERSION_NAME}")
     },
-) : ReferentielWorkerDependencies, WidgetDependencies {
+    /** Client du GTFS statique (téléchargement de ~23 Mo) ; les tests y injectent lui aussi un client hors ligne. */
+    gtfsHttpClientFactory: () -> OkHttpClient = {
+        TbmApiFactory.createGtfsOkHttpClient(userAgent = "TBMieux/${BuildConfig.VERSION_NAME}")
+    },
+) : ReferentielWorkerDependencies, GtfsWorkerDependencies, WidgetDependencies {
     private val appContext = context.applicationContext
 
     val okHttpClient: OkHttpClient by lazy(okHttpClientFactory)
+
+    val gtfsHttpClient: OkHttpClient by lazy(gtfsHttpClientFactory)
 
     val tbmApi: TbmApi by lazy { TbmApiFactory.createApi(okHttpClient) }
 
@@ -99,6 +111,46 @@ class AppContainer(
     }
 
     override val referentielRefresher: ReferentielRefresher = ReferentielRefresher { referentielRepository.refresh() }
+
+    // --- GTFS statique et carte (C1) --------------------------------------------------------------------------
+
+    /** Extrait de GTFS embarqué (assets `gtfs/`) : repli si le téléchargement est impossible. */
+    private fun embeddedGtfs(): GtfsFiles = GtfsFiles { name ->
+        try {
+            appContext.assets.open("gtfs/$name")
+        } catch (e: IOException) {
+            null
+        }
+    }
+
+    val gtfsRepository: GtfsRepository by lazy {
+        GtfsRepository(
+            client = gtfsHttpClient,
+            dao = database.gtfsDao(),
+            dataStore = dataStore,
+            clock = clock,
+            cacheDir = appContext.cacheDir,
+            embedded = ::embeddedGtfs,
+        )
+    }
+
+    /** Mise à jour du GTFS ; en cas d'échec avec une base vide, l'extrait embarqué prend le relais (l'erreur est quand même levée : nouvel essai). */
+    override val gtfsRefresher: GtfsRefresher = GtfsRefresher {
+        try {
+            gtfsRepository.refresh()
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            try {
+                gtfsRepository.loadEmbeddedIfEmpty()
+            } catch (inner: CancellationException) {
+                throw inner
+            } catch (inner: Exception) {
+                e.addSuppressed(inner)
+            }
+            throw e
+        }
+    }
 
     val departureRepository: DepartureRepository by lazy { DepartureRepository(tbmApi) }
 

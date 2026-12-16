@@ -104,8 +104,31 @@ val MIGRATION_5_6: Migration = object : Migration(5, 6) {
 }
 
 /**
+ * 6 -> 7 : ajoute le GTFS statique (C1) : `gtfs_route`, `gtfs_stop` (+ index sur `parentRef`) et `gtfs_line_shape`. Migration purement
+ * additive : favoris, trajets, widgets, référentiels et caches ne sont pas touchés. Doit rester identique à `schemas/7.json`.
+ */
+val MIGRATION_6_7: Migration = object : Migration(6, 7) {
+    override fun migrate(db: SupportSQLiteDatabase) {
+        db.execSQL(
+            "CREATE TABLE IF NOT EXISTS `gtfs_route` (`lineRef` TEXT NOT NULL, `routeId` TEXT NOT NULL, `shortName` TEXT NOT NULL, " +
+                "`color` TEXT, `textColor` TEXT, `routeType` INTEGER NOT NULL, PRIMARY KEY(`lineRef`))",
+        )
+        db.execSQL(
+            "CREATE TABLE IF NOT EXISTS `gtfs_stop` (`stopRef` TEXT NOT NULL, `parentRef` TEXT, `name` TEXT NOT NULL, " +
+                "`latitude` REAL NOT NULL, `longitude` REAL NOT NULL, `locationType` INTEGER NOT NULL, `wheelchair` INTEGER NOT NULL, " +
+                "PRIMARY KEY(`stopRef`))",
+        )
+        db.execSQL("CREATE INDEX IF NOT EXISTS `index_gtfs_stop_parentRef` ON `gtfs_stop` (`parentRef`)")
+        db.execSQL(
+            "CREATE TABLE IF NOT EXISTS `gtfs_line_shape` (`lineRef` TEXT NOT NULL, `directionRef` TEXT NOT NULL, `headsign` TEXT, " +
+                "`pointCount` INTEGER NOT NULL, `polyline` BLOB NOT NULL, PRIMARY KEY(`lineRef`, `directionRef`))",
+        )
+    }
+}
+
+/**
  * Base locale. Version 1 = référentiels (lignes, arrêts) ; version 2 = table des favoris (S2) ;
- * version 3 = cache des passages (S3) ; version 4 = cache des perturbations (S4) ; version 5 = configuration des widgets (S5) ; version 6 = trajets (S9a).
+ * version 3 = cache des passages (S3) ; version 4 = cache des perturbations (S4) ; version 5 = configuration des widgets (S5) ; version 6 = trajets (S9a) ; version 7 = GTFS statique (C1).
  * Jamais de `fallbackToDestructiveMigration` (les favoris de l'utilisateur ne doivent pas être perdus).
  * Les schémas exportés sont versionnés dans `app/app/schemas`.
  */
@@ -125,6 +148,9 @@ val MIGRATION_5_6: Migration = object : Migration(5, 6) {
         TripEntity::class,
         TripItineraryEntity::class,
         TripStepEntity::class,
+        GtfsRouteEntity::class,
+        GtfsStopEntity::class,
+        GtfsLineShapeEntity::class,
     ],
     version = TbmDatabase.VERSION,
     exportSchema = true,
@@ -142,14 +168,16 @@ abstract class TbmDatabase : RoomDatabase() {
 
     abstract fun tripDao(): TripDao
 
+    abstract fun gtfsDao(): GtfsDao
+
     companion object {
         const val NAME = "tbmieux.db"
 
         /** Doit être égale à `version` de [Database]. */
-        const val VERSION = 6
+        const val VERSION = 7
 
         /** Migrations successives, à compléter à chaque changement de version du schéma. */
-        val MIGRATIONS: Array<Migration> = arrayOf(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6)
+        val MIGRATIONS: Array<Migration> = arrayOf(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7)
 
         fun create(context: Context): TbmDatabase =
             Room.databaseBuilder(context.applicationContext, TbmDatabase::class.java, NAME)

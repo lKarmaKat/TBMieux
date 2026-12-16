@@ -2,6 +2,9 @@ package dev.karmakat.tbmieux
 
 import android.app.Application
 import android.util.Log
+import dev.karmakat.tbmieux.work.GtfsScheduler
+import dev.karmakat.tbmieux.work.GtfsWorkerDependencies
+import dev.karmakat.tbmieux.work.GtfsWorkerDependenciesProvider
 import dev.karmakat.tbmieux.work.ReferentielScheduler
 import dev.karmakat.tbmieux.work.ReferentielWorkerDependencies
 import dev.karmakat.tbmieux.work.ReferentielWorkerDependenciesProvider
@@ -16,12 +19,14 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.launch
 
-open class TbmieuxApplication : Application(), ReferentielWorkerDependenciesProvider, WidgetDependenciesProvider {
+open class TbmieuxApplication : Application(), ReferentielWorkerDependenciesProvider, GtfsWorkerDependenciesProvider, WidgetDependenciesProvider {
 
     lateinit var container: AppContainer
         private set
 
     override val referentielWorkerDependencies: ReferentielWorkerDependencies get() = container
+
+    override val gtfsWorkerDependencies: GtfsWorkerDependencies get() = container
 
     override val widgetDependencies: WidgetDependencies get() = container
 
@@ -52,6 +57,14 @@ open class TbmieuxApplication : Application(), ReferentielWorkerDependenciesProv
                 ReferentielScheduler(this@TbmieuxApplication).schedule(container.referentielRepository.needsRefresh())
             } catch (e: Exception) {
                 Log.e(TAG, "Planification de la mise à jour des référentiels impossible", e)
+            }
+            try {
+                // GTFS statique (carte) : une vérification par jour, immédiate si rien n'est stocké.
+                GtfsScheduler(this@TbmieuxApplication).schedule(container.gtfsRepository.needsRefresh())
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                Log.e(TAG, "Planification de la mise à jour du GTFS impossible", e)
             }
             try {
                 // Favoris dont l'arrêt ou la ligne n'existe plus dans le référentiel déjà en place (jamais supprimés, seulement marqués).
