@@ -103,8 +103,13 @@ class TripDetailViewModel(
                 .collect { trip ->
                     val changed = tripState.value.trip != null && tripState.value.trip != trip
                     tripState.value = TripState(loaded = true, trip = trip)
-                    // Trajet modifié pendant que l'écran est ouvert : les anciens résultats ne le décrivent plus.
-                    if (changed) local.update { it.copy(result = null, selectedDepartures = emptyMap()) }
+                    // Trajet modifié pendant que l'écran est ouvert : les anciens résultats ne le décrivent plus, et une
+                    // actualisation en cours (calculée pour l'ancien trajet) est annulée puis relancée.
+                    if (changed) {
+                        refreshJob?.cancel()
+                        refreshJob = null
+                        local.update { it.copy(result = null, selectedDepartures = emptyMap(), refreshing = false, failure = null) }
+                    }
                     if (trip != null && started && (changed || lastAttemptAt == null)) startRefresh()
                 }
         }
@@ -145,6 +150,8 @@ class TripDetailViewModel(
         refreshJob = viewModelScope.launch {
             try {
                 val fresh = provider.compute(trip)
+                // Garde-fou : jamais d'étapes de l'ancien trajet si celui-ci a changé pendant le calcul.
+                if (tripState.value.trip != trip) return@launch
                 val merged = mergeKeepingGood(local.value.result, fresh)
                 val failure = when {
                     fresh.allUnavailable -> fresh.itineraries.firstNotNullOfOrNull { (it.status as? ItineraryStatus.Unavailable)?.failure } ?: RefreshFailure.Server
@@ -153,9 +160,11 @@ class TripDetailViewModel(
                 }
                 local.update { it.copy(result = merged.result, refreshing = false, failure = failure) }
             } catch (e: CancellationException) {
-                local.update { it.copy(refreshing = false) }
+                // Annulation : l'appelant (changement de trajet) remet lui-même l'indicateur à jour ; ne rien écrire ici, une
+                // nouvelle actualisation a pu démarrer entre-temps.
                 throw e
             } catch (e: Exception) {
+                if (tripState.value.trip != trip) return@launch
                 local.update { it.copy(refreshing = false, failure = RefreshFailure.Server) }
             }
         }

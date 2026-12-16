@@ -106,6 +106,22 @@ class ComputeTripResultsTest {
     }
 
     @Test
+    fun `le calcul pur passe par le dispatcher injecte`() = runTest {
+        val dispatches = AtomicInteger()
+        val counting = object : kotlinx.coroutines.CoroutineDispatcher() {
+            override fun dispatch(context: kotlin.coroutines.CoroutineContext, block: Runnable) {
+                dispatches.incrementAndGet()
+                block.run()
+            }
+        }
+        val d = FakeDepartures(deps)
+        val t = FakeTimetables(listOf(tt1, tt2))
+        val result = ComputeTripResults(d, t, clock, computeDispatcher = counting)(trip(1, Itinerary(listOf(stepA, stepC))))
+        assertEquals(1, result.itineraries.size)
+        assertTrue("le calcul doit etre redirige vers le dispatcher", dispatches.get() > 0)
+    }
+
+    @Test
     fun `mutualisation - un appel par arret et par couple ligne et sens entre trajets et itineraires`() = runTest {
         val d = FakeDepartures(deps)
         val t = FakeTimetables(listOf(tt1, tt2))

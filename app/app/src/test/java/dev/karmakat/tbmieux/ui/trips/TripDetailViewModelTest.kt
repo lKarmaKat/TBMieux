@@ -37,7 +37,7 @@ class TripDetailViewModelTest {
     private val provider = TripResultsProvider { trip ->
         computeCalls++
         gate?.await()
-        ComputeTripResults(sources, sources, clock)(trip)
+        ComputeTripResults(sources, sources, clock, computeDispatcher = main.dispatcher)(trip)
     }
 
     private fun vm(id: Long = 7, p: TripResultsProvider = provider) = TripDetailViewModel(id, repo, p, clock)
@@ -164,7 +164,7 @@ class TripDetailViewModelTest {
     fun `une exception du fournisseur ne plante pas et garde le dernier resultat`() = runTest {
         var fail = false
         val v = vm(p = TripResultsProvider { trip ->
-            if (fail) error("panne") else ComputeTripResults(sources, sources, clock)(trip)
+            if (fail) error("panne") else ComputeTripResults(sources, sources, clock, computeDispatcher = main.dispatcher)(trip)
         })
         inVm(v) {
         v.onScreenStarted()
@@ -245,6 +245,55 @@ class TripDetailViewModelTest {
         idle()
         assertEquals(2, v.uiState.value.result!!.itineraries[1].completeChains.size)
         assertEquals(1, computeCalls)
+        }
+    }
+
+    @Test
+    fun `trajet modifie pendant une actualisation - l'ancien calcul est annule et relance, jamais d'anciennes etapes`() = runTest {
+        gate = CompletableDeferred()
+        val computedFor = mutableListOf<dev.karmakat.tbmieux.domain.Trip>()
+        val recording = TripResultsProvider { trip ->
+            computedFor += trip
+            gate?.await()
+            ComputeTripResults(sources, sources, clock, computeDispatcher = main.dispatcher)(trip)
+        }
+        val v = vm(p = recording)
+        inVm(v) {
+        v.onScreenStarted()
+        idle()
+        assertTrue(v.uiState.value.refreshing)
+        assertEquals(1, computedFor.size)
+        // Modification : un seul itineraire (le 2e).
+        val edited = TripScenario.trip(id = 7).copy(itineraries = listOf(TripScenario.itinerary2))
+        kotlinx.coroutines.runBlocking { repo.save(edited) }
+        idle()
+        // Un nouveau calcul demarre pour le trajet modifie ; l'ancien est annule.
+        assertEquals(2, computedFor.size)
+        assertEquals(1, computedFor[1].itineraries.size)
+        gate!!.complete(Unit)
+        idle()
+        val state = v.uiState.value
+        assertFalse(state.refreshing)
+        assertEquals(1, state.trip!!.itineraries.size)
+        assertEquals(1, state.result!!.itineraries.size)
+        assertEquals(state.trip, state.result!!.trip)
+        }
+    }
+
+    @Test
+    fun `trajet modifie pendant l'actualisation puis supprime - rien n'est affiche et plus de chargement`() = runTest {
+        gate = CompletableDeferred()
+        val v = vm()
+        inVm(v) {
+        v.onScreenStarted()
+        idle()
+        kotlinx.coroutines.runBlocking { repo.delete(7) }
+        idle()
+        gate!!.complete(Unit)
+        idle()
+        assertTrue(v.uiState.value.missing)
+        assertFalse(v.uiState.value.refreshing)
+        assertNull(v.uiState.value.result)
         }
     }
 }

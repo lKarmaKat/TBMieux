@@ -4,11 +4,14 @@ import java.io.IOException
 import java.time.Clock
 import java.time.Instant
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withPermit
+import kotlinx.coroutines.withContext
 
 /** Résultat d'un trajet : un résultat par itinéraire (même ordre que le trajet) et l'itinéraire le plus rapide. */
 data class TripResult(
@@ -35,6 +38,8 @@ class ComputeTripResults(
     private val clock: Clock,
     maxParallel: Int = DEFAULT_PARALLELISM,
     private val maxDepartures: Int = DEFAULT_MAX_DEPARTURES,
+    /** Dispatcher du calcul pur (hors du thread principal quand l'appelant est dessus) ; injectable pour les tests. */
+    private val computeDispatcher: CoroutineDispatcher = Dispatchers.Default,
 ) {
     private val permits = Semaphore(maxParallel)
 
@@ -77,7 +82,17 @@ class ComputeTripResults(
             }
             .awaitAll().toMap()
 
-        // 3. Calcul pur.
+        // 3. Calcul pur, hors du thread principal (le ViewModel collecte sur Main).
+        withContext(computeDispatcher) { computeAll(trips, boardings, loaded, now, ::usable) }
+    }
+
+    private fun computeAll(
+        trips: List<Trip>,
+        boardings: Map<String, Result<List<Departure>>>,
+        loaded: Map<Pair<String, String>, EstimatedTimetable?>,
+        now: Instant,
+        usable: (Step) -> List<Departure>,
+    ): List<TripResult> =
         trips.map { trip ->
             val results = trip.itineraries.map { itinerary ->
                 val first = itinerary.steps.firstOrNull()
@@ -92,7 +107,6 @@ class ComputeTripResults(
             }
             TripResult(trip, results, fastestItineraryIndex(results), now)
         }
-    }
 
     /** Exécute une requête sous le plafond de parallélisme ; tout échec (sauf annulation) devient un [Result] en échec. */
     private suspend fun <T> guarded(block: suspend () -> T): Result<T> = permits.withPermit {
