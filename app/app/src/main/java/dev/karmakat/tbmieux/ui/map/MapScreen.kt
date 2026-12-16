@@ -155,19 +155,31 @@ fun MapRoute(
     val settingsFailed = stringResource(R.string.map_locate_settings_failed)
     // Ma position : la permission n'est demandée qu'au toucher du bouton, jamais à l'ouverture de la carte.
     val activity = context.findActivity()
+    // Demande de permission en cours : le bouton « Ma position » est désactivé (un second toucher relancerait la demande).
+    var requestingPermission by remember { mutableStateOf(false) }
     val permissionLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { result ->
-        if (result.values.any { it }) {
-            viewModel.locate()
-        } else {
-            // Sans explication possible du système, le refus est définitif : seuls les réglages de l'application le lèvent.
-            val canAskAgain = activity != null && LOCATION_PERMISSIONS.any { ActivityCompat.shouldShowRequestPermissionRationale(activity, it) }
-            viewModel.onPermissionDenied(permanent = !canAskAgain)
+        requestingPermission = false
+        when (permissionOutcome(result)) {
+            PermissionOutcome.Granted -> viewModel.locate()
+            // Demande interrompue (résultat vide) : ce n'est pas un refus, aucun message.
+            PermissionOutcome.Interrupted -> Unit
+            PermissionOutcome.Denied -> {
+                // Sans explication possible du système, le refus est définitif : seuls les réglages de l'application le lèvent.
+                val canAskAgain = activity != null && LOCATION_PERMISSIONS.any { ActivityCompat.shouldShowRequestPermissionRationale(activity, it) }
+                viewModel.onPermissionDenied(permanent = !canAskAgain)
+            }
         }
     }
     val locateActions = LocateActions(
         onLocate = {
-            if (hasLocationPermission(context)) viewModel.locate() else permissionLauncher.launch(LOCATION_PERMISSIONS)
+            if (hasLocationPermission(context)) {
+                viewModel.locate()
+            } else if (!requestingPermission) {
+                requestingPermission = true
+                permissionLauncher.launch(LOCATION_PERMISSIONS)
+            }
         },
+        busy = requestingPermission,
         onOpenAppSettings = {
             context.startActivitySafely(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.fromParts("package", context.packageName, null))) {
                 scope.launch { snackbar.showSnackbar(settingsFailed) }
@@ -739,7 +751,22 @@ class LocateActions(
     val onOpenAppSettings: () -> Unit = {},
     val onOpenLocationSettings: () -> Unit = {},
     val onDismiss: () -> Unit = {},
+    /** Demande de permission en cours : le bouton est désactivé. */
+    val busy: Boolean = false,
 )
+
+/** Issue d'une demande de permission de position. */
+internal enum class PermissionOutcome { Granted, Denied, Interrupted }
+
+/**
+ * Un résultat vide (demande interrompue : second toucher, activité recréée) n'est PAS un refus ; un refus est une réponse du
+ * système où aucune permission n'est accordée.
+ */
+internal fun permissionOutcome(result: Map<String, Boolean>): PermissionOutcome = when {
+    result.isEmpty() -> PermissionOutcome.Interrupted
+    result.values.any { it } -> PermissionOutcome.Granted
+    else -> PermissionOutcome.Denied
+}
 
 const val MAP_LOCATE_TAG = "map_locate"
 const val MAP_LOCATE_MESSAGE_TAG = "map_locate_message"
@@ -759,8 +786,8 @@ private fun LocateControls(state: MapUiState, actions: LocateActions) {
         Surface(shape = androidx.compose.foundation.shape.CircleShape, tonalElevation = 6.dp, shadowElevation = 4.dp) {
             IconButton(
                 onClick = actions.onLocate,
-                // Désactivé pendant la recherche (pas de seconde demande), mais toujours décrit.
-                enabled = !locating,
+                // Désactivé pendant la recherche ou la demande de permission (pas de seconde demande), mais toujours décrit.
+                enabled = !locating && !actions.busy,
                 modifier = Modifier.size(48.dp).testTag(MAP_LOCATE_TAG).semantics { contentDescription = description },
             ) {
                 if (locating) CircularProgressIndicator(Modifier.size(22.dp), strokeWidth = 2.dp) else LocateIcon(MaterialTheme.colorScheme.primary)

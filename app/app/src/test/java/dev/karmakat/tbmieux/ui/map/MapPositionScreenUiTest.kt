@@ -41,7 +41,9 @@ class MapPositionScreenUiTest {
     private val calls = mutableListOf<String>()
     private val tapped = mutableListOf<String>()
 
-    private val actions = LocateActions(
+    private var busy = false
+    private val actions get() = LocateActions(
+        busy = busy,
         onLocate = { calls += "locate" },
         onOpenAppSettings = { calls += "app-settings" },
         onOpenLocationSettings = { calls += "location-settings" },
@@ -103,6 +105,22 @@ class MapPositionScreenUiTest {
         compose.onNode(hasTestTag(MAP_LOCATE_TAG)).assertIsNotEnabled()
         val description = compose.onNode(hasTestTag(MAP_LOCATE_TAG)).fetchSemanticsNode().config.getOrNull(SemanticsProperties.ContentDescription)!!.first()
         assertEquals("Recherche de votre position en cours", description)
+    }
+
+    @Test
+    fun `demande de permission en cours - bouton desactive, aucun second toucher`() {
+        busy = true
+        show(base)
+        compose.onNode(hasTestTag(MAP_LOCATE_TAG)).assertIsNotEnabled()
+        compose.onNode(hasTestTag(MAP_LOCATE_TAG)).performClick()
+        assertTrue(calls.isEmpty())
+    }
+
+    @Test
+    fun `resultat de permission - vide = interrompu (pas un refus), aucune accordee = refus, une accordee = acceptee`() {
+        assertEquals(PermissionOutcome.Interrupted, permissionOutcome(emptyMap()))
+        assertEquals(PermissionOutcome.Denied, permissionOutcome(mapOf("fine" to false, "coarse" to false)))
+        assertEquals(PermissionOutcome.Granted, permissionOutcome(mapOf("fine" to false, "coarse" to true)))
     }
 
     @Test
