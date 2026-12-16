@@ -134,6 +134,7 @@
     <string name="add_result_lines">Lignes : %1$s</string>
     <string name="add_stops_title">Choisissez l\'arrêt</string>
     <string name="add_stops_subtitle">%1$s : le sens ne suffit pas à reconnaître l\'arrêt. Choisissez celui que vous prenez.</string>
+    <string name="add_stop_point_description">%1$s. %2$s</string>
     <string name="add_stop_point_towards">%1$s, vers %2$s</string>
     <string name="add_stop_point_lines">Lignes : %1$s</string>
     <string name="add_lines_title">Choisissez la ligne</string>

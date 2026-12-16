@@ -462,12 +462,13 @@ private fun StopPointsStep(step: AddStep.StopPoints, onSelect: (StopPointChoice)
                 val hint = step.hints[choice.stopPointRef]
                 val headline = if (hint != null) stringResource(R.string.add_stop_point_towards, choice.name, hint) else choice.name
                 val supporting = stringResource(R.string.add_stop_point_lines, codes)
+                val description = stringResource(R.string.add_stop_point_description, headline, supporting)
                 ListItem(
                     headlineContent = { Text(headline) },
                     supportingContent = { Text(supporting) },
                     modifier = Modifier
                         .clickable(role = Role.Button) { onSelect(choice) }
-                        .semantics(mergeDescendants = true) { contentDescription = "$headline. $supporting" },
+                        .semantics(mergeDescendants = true) { contentDescription = description },
                 )
                 HorizontalDivider()
             }

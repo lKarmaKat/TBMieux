@@ -451,7 +451,15 @@ class AddFavoriteViewModel(
             }
             nextName?.let { ref to it }
         }.toMap()
-        push(AddStep.StopPoints(name, candidates, line, option, hints))
+        // Sans horaires GTFS exploitables : on départage les quais par les sens réellement annoncés à chacun (temps réel).
+        val shown = hints.toMutableMap()
+        if (candidates.size > 1) {
+            for (quay in candidates.filter { it.stopPointRef !in hints }) {
+                val labels = directionResolver.propose(quay.stopPointRef, line.lineRef).options.joinToString(" / ") { it.label }
+                if (labels.isNotEmpty()) shown[quay.stopPointRef] = labels
+            }
+        }
+        push(AddStep.StopPoints(name, candidates, line, option, shown))
     }
 
     fun onLineStopFilterChange(text: String) {

@@ -220,4 +220,11 @@ Retours de KarmaKat : fond de carte indisponible, horaires des itinéraires abse
 - Cause : le référentiel liste un quai par sens sous le même nom, d'où « Manège (1 sur 2) » dans l'édition d'itinéraire.
 - Choix : une fois ligne et sens choisis, les arrêts proposés sont ceux des séquences GTFS du sens (`stopSequences`) ; la descente ne propose que les arrêts après la montée. Changer de sens remplace le quai de montée/descente par celui de même nom desservi. Sans GTFS ou lecture vide : repli sur tous les arrêts de la ligne. Avant le choix du sens : un seul arrêt par nom.
 - Seul cas restant de numérotation : un arrêt desservi plusieurs fois dans le même sens (boucle), libellé « Manège (passage 1 sur 2 de la ligne) ».
-- Non traité : l'écran « Ajouter un favori » par ligne garde « Arrêt 1 sur 2 portant ce nom » (sens non connu à ce stade).
+- Boucle : le libellé devient « Manège, vers <arrêt suivant> » (v0.15.0).
+
+## Correctif v0.15.0 (16/12) — plus aucun « 1 sur 2 »
+- Inventaire : ajout par arrêt (« Arrêt 1/2/3 »), ajout par ligne (« Arrêt 1 sur 2 portant ce nom »), sélecteur d'arrêt de l'édition d'itinéraire. Carte, fiche, widgets, favoris : pas de numérotation (la carte fait choisir un quai en le touchant, c'est voulu).
+- Ajout par arrêt : nom à plusieurs quais → on choisit d'abord la ligne (union des lignes), puis le sens ; le GTFS désigne le quai (validation avec sens présélectionné). Un seul quai pour la ligne : choix sauté.
+- Ajout par ligne : arrêts du sens seulement, dans l'ordre du parcours (GTFS).
+- Reste ambigu (GTFS absent, ou deux quais dans le même sens) : quais proposés avec « vers <arrêt suivant> », à défaut les sens annoncés en temps réel à chaque quai.
+- Limites connues : fusion des variantes de parcours par première apparition (l'ordre peut s'écarter sur les variantes) ; terminus sans indice.
