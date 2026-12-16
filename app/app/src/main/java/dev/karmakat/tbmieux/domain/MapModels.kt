@@ -92,6 +92,8 @@ data class StopSheet(
     val timetable: DayTimetable? = null,
     /** Course ouverte (détail) ; la fiche et son cran sont conservés dessous. */
     val course: CourseView? = null,
+    /** Faux tant que les couples ne sont pas construits : « aucun couple » n'est pas encore une réponse. */
+    val couplesReady: Boolean = false,
 ) {
     val selectedCouple: Couple? get() = couples.firstOrNull { it.key == selected }
 

@@ -39,6 +39,10 @@ data class DayTimetable(
     val failed: Boolean = false,
     val passages: List<ScheduledPassage> = emptyList(),
     val hour: Int? = null,
+    /** Seul l'extrait embarqué est stocké : une absence de passage n'est pas un vrai « aucun passage » (téléchargement en attente). */
+    val partial: Boolean = false,
+    /** Import des horaires complets relancé par l'utilisateur (« Réessayer ») en cours. */
+    val importing: Boolean = false,
 ) {
     /** Heures (0 à 23) qui ont au moins un passage, dans l'ordre. */
     val hours: List<Int> get() = passages.map { it.hour }.distinct()
@@ -46,7 +50,14 @@ data class DayTimetable(
     /** Passages de l'heure choisie. */
     val hourPassages: List<ScheduledPassage> get() = passages.filter { it.hour == hour }
 
-    val empty: Boolean get() = !loading && available && !failed && passages.isEmpty()
+    /** Vrai « aucun passage ce jour-là » : horaires complets connus, mais rien ce jour-là pour ce sens. */
+    val empty: Boolean get() = !loading && available && !failed && !partial && passages.isEmpty()
+
+    /** Extrait embarqué seulement et rien ce jour-là : on ne peut pas dire qu'il n'y a pas de passage. */
+    val emptyPartial: Boolean get() = !loading && available && !failed && partial && passages.isEmpty()
+
+    /** Une action « Réessayer » (relancer l'import) a un sens : horaires absents ou extrait seulement. */
+    val canRetryImport: Boolean get() = !loading && !importing && (!available || partial)
 }
 
 /** Détail d'une course ouvert depuis la liste des horaires (specs/09 §3.4). */

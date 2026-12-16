@@ -59,6 +59,11 @@ class FakeSchedule(
 
     override suspend fun isAvailable() = available
 
+    /** Seul l'extrait embarqué est stocké. */
+    var partial: Boolean = false
+
+    override suspend fun isPartial() = partial
+
     override suspend fun passagesOn(stopRef: String, lineRef: String, directionRef: String, date: LocalDate): List<ScheduledPassage> {
         requests += listOf(stopRef, lineRef, directionRef, date)
         gate?.await()

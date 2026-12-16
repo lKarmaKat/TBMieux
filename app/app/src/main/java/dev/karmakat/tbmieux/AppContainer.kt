@@ -19,6 +19,7 @@ import dev.karmakat.tbmieux.ui.trips.TripResultsProvider
 import dev.karmakat.tbmieux.domain.ConvertFavoritesToTrips
 import dev.karmakat.tbmieux.data.repository.DataStoreFavoriteConversionState
 import dev.karmakat.tbmieux.data.repository.ReferentielRepository
+import dev.karmakat.tbmieux.data.repository.GtfsRefreshOutcome
 import dev.karmakat.tbmieux.data.repository.GtfsRepository
 import dev.karmakat.tbmieux.data.repository.GtfsTimetableRepository
 import dev.karmakat.tbmieux.domain.ScheduleSource
@@ -173,6 +174,17 @@ class AppContainer(
         return gtfsRepository.needsRefresh()
     }
 
+    /**
+     * « Réessayer » de l'écran des horaires : télécharge et importe le GTFS maintenant (action explicite, hors plafond quotidien).
+     * Remplaçable en test ; l'échec est levé (le cache est intact) et traité par l'appelant.
+     */
+    @Volatile
+    var retryGtfsImportOverride: (suspend () -> Boolean)? = null
+
+    val retryGtfsImport: suspend () -> Boolean = {
+        retryGtfsImportOverride?.invoke() ?: (gtfsRepository.refresh(force = true) == GtfsRefreshOutcome.Updated)
+    }
+
     /** Dernier arrêt dont la fiche a été ouverte : centre de la carte (aucune localisation en C1). */
     val lastStopStore: LastStopStore by lazy { DataStoreLastStopStore(dataStore) }
 
@@ -206,6 +218,7 @@ class AppContainer(
         object : ScheduleSource {
             private val current: ScheduleSource get() = mapScheduleOverride ?: gtfsTimetable
             override suspend fun isAvailable() = current.isAvailable()
+            override suspend fun isPartial() = current.isPartial()
             override suspend fun passagesOn(stopRef: String, lineRef: String, directionRef: String, date: java.time.LocalDate) =
                 current.passagesOn(stopRef, lineRef, directionRef, date)
             override suspend fun course(tripId: Long, boardingStopIndex: Int?) = current.course(tripId, boardingStopIndex)

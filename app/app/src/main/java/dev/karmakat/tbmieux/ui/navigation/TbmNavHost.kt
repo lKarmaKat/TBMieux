@@ -357,6 +357,7 @@ private fun MapDestination(container: AppContainer, pickMode: Boolean, onBack: (
                     schedule = container.mapSchedule,
                     alertCache = container.alertCache,
                     refreshAlerts = container.refreshAlerts,
+                    retryImport = container.retryGtfsImport,
                 )
             }
         },

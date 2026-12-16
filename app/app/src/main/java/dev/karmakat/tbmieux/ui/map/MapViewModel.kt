@@ -88,6 +88,8 @@ class MapViewModel(
     private val schedule: ScheduleSource = NoSchedule,
     /** Messages du réseau (cache S4) pour l'info trafic de la ligne ; `null` : pas d'info trafic. */
     private val alertCache: AlertCache? = null,
+    /** Relance l'import des horaires complets (action « Réessayer ») ; renvoie vrai si de nouvelles données ont été stockées. `null` : rien à relancer. */
+    private val retryImport: (suspend () -> Boolean)? = null,
     /** Actualisation des messages à l'ouverture du plein écran (mêmes plafonds que les autres écrans) ; `null` : aucune. */
     refreshAlerts: RefreshAlerts? = null,
 ) : ViewModel() {
@@ -103,6 +105,7 @@ class MapViewModel(
     private var searchGroupJob: Job? = null
     private var timetableJob: Job? = null
     private var courseJob: Job? = null
+    private var importJob: Job? = null
     private var cameraId = 0L
     private val alertRefresh = refreshAlerts?.let(::AlertRefreshLauncher)
 
@@ -289,7 +292,7 @@ class MapViewModel(
             } catch (e: Exception) {
                 dev.karmakat.tbmieux.domain.Wheelchair.Unknown
             }
-            updateSheet(stopPointRef) { it.copy(couples = couples, selected = couples.firstOrNull()?.key, wheelchair = wheelchair) }
+            updateSheet(stopPointRef) { it.copy(couples = couples, selected = couples.firstOrNull()?.key, wheelchair = wheelchair, couplesReady = true) }
             // Plein écran demandé avant l'arrivée des couples : les horaires attendaient le couple sélectionné.
             _state.value.sheet?.timetable?.let { loadTimetable(it.date) }
             updateRoute()
@@ -357,7 +360,11 @@ class MapViewModel(
             }
             // Le couple sélectionné peut changer avec les passages observés : les horaires affichés suivent.
             val selectedAfter = _state.value.sheet?.selected
-            if (selectedBefore != selectedAfter) _state.value.sheet?.timetable?.let { loadTimetable(it.date) }
+            if (selectedBefore != selectedAfter) {
+                // Le couple a changé sous la fiche : le détail de course ouvert n'est plus celui du couple affiché.
+                courseJob?.cancel()
+                _state.value.sheet?.timetable?.let { loadTimetable(it.date) }
+            }
             if (result is SheetPassages.Loaded) updateRoute()
             _state.update { it.copy(now = clock.instant()) }
         }
@@ -381,7 +388,8 @@ class MapViewModel(
             // Le premier couple qui a un passage, sinon le premier.
             ?: couples.firstOrNull { c -> observed.any { it.lineRef == c.key.lineRef && it.directionRef == c.key.directionRef } }?.key
             ?: couples.firstOrNull()?.key
-        return sheet.copy(couples = couples, selected = selected)
+        // Un autre couple sélectionné ferme le détail de course ouvert (même règle que `selectCouple`).
+        return sheet.copy(couples = couples, selected = selected, course = if (selected == sheet.selected) sheet.course else null)
     }
 
     fun selectCouple(key: CoupleKey) {
@@ -451,8 +459,19 @@ class MapViewModel(
             while (true) {
                 delay(tickMillis)
                 _state.update { it.copy(now = clock.instant()) }
+                followClock()
             }
         }
+    }
+
+    /**
+     * La fiche reste ouverte après minuit : le jour affiché ne peut pas rester dans le passé (« aujourd'hui » suit l'horloge, donc
+     * `canGoPrevious` aussi, voir `MapUiState.today`) ; les horaires passent à aujourd'hui.
+     */
+    private fun followClock() {
+        val table = _state.value.sheet?.timetable ?: return
+        val today = today()
+        if (table.date < today) loadTimetable(today)
     }
 
     // --- Crans de la fiche (C2) ----------------------------------------------------------------------------------
@@ -518,18 +537,24 @@ class MapViewModel(
         timetableJob?.cancel()
         val stopRef = sheet.stop.stopPointRef
         if (couple == null) {
-            // Les couples ne sont pas encore connus : on réessaie à leur arrivée (voir `selectStop`).
-            updateSheet(stopRef) { it.copy(timetable = DayTimetable(date, loading = true)) }
+            // Couples pas encore connus : chargement, repris à leur arrivée (voir `selectStop`). Connus mais aucun : pas de chargement
+            // infini, l'écran dit qu'il n'y a pas de sens à choisir.
+            updateSheet(stopRef) { it.copy(timetable = DayTimetable(date, loading = !it.couplesReady)) }
             return
         }
-        updateSheet(stopRef) { it.copy(timetable = DayTimetable(date, loading = true)) }
+        val keepImporting = sheet.timetable?.importing == true
+        updateSheet(stopRef) { it.copy(timetable = DayTimetable(date, loading = true, importing = keepImporting)) }
         timetableJob = viewModelScope.launch {
             var available = true
             var failed = false
+            var partial = false
             var passages = emptyList<ScheduledPassage>()
             try {
                 available = schedule.isAvailable()
-                if (available) passages = schedule.passagesOn(stopRef, couple.key.lineRef, couple.key.directionRef, date)
+                if (available) {
+                    partial = schedule.isPartial()
+                    passages = schedule.passagesOn(stopRef, couple.key.lineRef, couple.key.directionRef, date)
+                }
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
@@ -542,9 +567,33 @@ class MapViewModel(
                 if (current == null || current.stop.stopPointRef != stopRef || current.selected != couple.key || current.timetable?.date != date) {
                     state
                 } else {
-                    state.copy(sheet = current.copy(timetable = DayTimetable(date, loading = false, available = available, failed = failed, passages = passages, hour = hour)))
+                    state.copy(sheet = current.copy(timetable = DayTimetable(date, loading = false, available = available, failed = failed, passages = passages, hour = hour, partial = partial, importing = current.timetable?.importing == true)))
                 }
             }
+        }
+    }
+
+    /**
+     * « Réessayer » : relance l'import des horaires complets (hors plafonds, action explicite), puis relit les horaires du jour affiché.
+     * Ignoré tant qu'un import lancé d'ici est en cours.
+     */
+    fun retryTimetables() {
+        val sheet = _state.value.sheet ?: return
+        val table = sheet.timetable ?: return
+        if (importJob?.isActive == true || !table.canRetryImport) return
+        val stopRef = sheet.stop.stopPointRef
+        updateSheet(stopRef) { it.copy(timetable = table.copy(importing = true)) }
+        importJob = viewModelScope.launch {
+            try {
+                retryImport?.invoke()
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                // Échec réseau ou archive invalide : le cache est intact, la relecture dit où l'on en est.
+            }
+            val date = _state.value.sheet?.timetable?.date
+            updateSheet(stopRef) { s -> s.copy(timetable = s.timetable?.copy(importing = false)) }
+            if (date != null) loadTimetable(date)
         }
     }
 

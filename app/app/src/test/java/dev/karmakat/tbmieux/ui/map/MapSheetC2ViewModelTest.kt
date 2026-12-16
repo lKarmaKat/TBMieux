@@ -7,6 +7,7 @@ import dev.karmakat.tbmieux.domain.DepartureBatch
 import dev.karmakat.tbmieux.domain.DepartureSource
 import dev.karmakat.tbmieux.domain.DeparturePresenter
 import dev.karmakat.tbmieux.domain.DirectionResolver
+import dev.karmakat.tbmieux.domain.MapStop
 import dev.karmakat.tbmieux.domain.SheetDetent
 import dev.karmakat.tbmieux.domain.TimetableDates
 import dev.karmakat.tbmieux.domain.hourRealtime
@@ -29,6 +30,7 @@ import java.time.LocalDate
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.test.TestScope
+import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
@@ -52,7 +54,9 @@ class MapSheetC2ViewModelTest {
     private val clock = TestClock(MapScenario.now)
     private var batch: (String) -> DepartureBatch = { MapScenario.batch(it) }
 
-    private fun viewModel() = MapViewModel(
+    private var retryImport: (suspend () -> Boolean)? = null
+
+    private fun viewModel(tickMillis: Long = 0) = MapViewModel(
         pickMode = false,
         catalog = catalog,
         directions = DirectionResolver(
@@ -65,9 +69,10 @@ class MapSheetC2ViewModelTest {
         favorites = FakeFavoriteRepository(),
         lastStop = FakeLastStopStore(),
         clock = clock,
-        tickMillis = 0,
+        tickMillis = tickMillis,
         schedule = schedule,
         alertCache = alerts,
+        retryImport = retryImport,
     )
 
     private fun TestScope.open(vm: MapViewModel): MapViewModel {
@@ -355,6 +360,171 @@ class MapSheetC2ViewModelTest {
         vm.selectCouple(CoupleKey(l1.lineRef, "1"))
         runCurrent()
         assertNull(vm.sheet().course)
+    }
+
+    @Test
+    fun `un arret sans aucun couple - les horaires ne chargent pas indefiniment, message sans sens`() = runTest(main.dispatcher) {
+        val sansLigne = MapStop("bordeaux:StopPoint:BP:400:LOC", null, "Sans ligne", 44.8402, -0.6403, emptyList())
+        catalog.mapStopList = MapScenario.stops + sansLigne
+        val vm = viewModel()
+        runCurrent()
+        vm.selectStop(sansLigne.stopPointRef)
+        runCurrent()
+        vm.setDetent(SheetDetent.Full)
+        runCurrent()
+        val sheet = vm.sheet()
+        assertTrue(sheet.couplesReady)
+        assertNull(sheet.selectedCouple)
+        val table = sheet.timetable!!
+        assertFalse("pas de chargement infini", table.loading)
+        assertTrue(table.available)
+        assertFalse(table.failed)
+        assertEquals(emptyList<Any>(), schedule.requests)
+    }
+
+    @Test
+    fun `plein ecran ouvert avant l'arrivee des couples - chargement puis horaires, sans rester bloque`() = runTest(main.dispatcher) {
+        val vm = viewModel()
+        runCurrent()
+        vm.selectStop(manege.stopPointRef)
+        vm.setDetent(SheetDetent.Full) // avant que `selectStop` ait construit les couples
+        assertTrue(vm.sheet().timetable!!.loading)
+        runCurrent()
+        assertFalse(vm.sheet().timetable!!.loading)
+        assertTrue(vm.sheet().timetable!!.passages.isNotEmpty())
+    }
+
+    @Test
+    fun `extrait embarque - aucun passage n'est pas un vrai aucun passage, et une liste partielle est signalee`() = runTest(main.dispatcher) {
+        schedule.partial = true
+        val vm = open(viewModel())
+        vm.setDetent(SheetDetent.Full)
+        runCurrent()
+        assertTrue(vm.sheet().timetable!!.partial)
+        assertFalse(vm.sheet().timetable!!.empty)
+        assertTrue(vm.sheet().timetable!!.canRetryImport)
+        // Un jour sans passage (dimanche 20) : « extrait seulement », pas « aucun passage ».
+        vm.selectDate(day.plusDays(5))
+        runCurrent()
+        val table = vm.sheet().timetable!!
+        assertTrue(table.emptyPartial)
+        assertFalse(table.empty)
+        // Horaires complets : le même jour est un vrai « aucun passage ».
+        schedule.partial = false
+        vm.selectDate(day.plusDays(6))
+        runCurrent()
+        assertTrue(vm.sheet().timetable!!.empty)
+        assertFalse(vm.sheet().timetable!!.canRetryImport)
+    }
+
+    @Test
+    fun `Reessayer - relance l'import puis relit les horaires, un seul import a la fois, un echec ne plante pas`() = runTest(main.dispatcher) {
+        schedule.available = false
+        var calls = 0
+        val gate = CompletableDeferred<Unit>()
+        retryImport = {
+            calls++
+            gate.await()
+            schedule.available = true
+            true
+        }
+        val vm = open(viewModel())
+        vm.setDetent(SheetDetent.Full)
+        runCurrent()
+        assertFalse(vm.sheet().timetable!!.available)
+        assertTrue(vm.sheet().timetable!!.canRetryImport)
+        vm.retryTimetables()
+        runCurrent()
+        assertTrue(vm.sheet().timetable!!.importing)
+        vm.retryTimetables() // import en cours : ignoré
+        runCurrent()
+        assertEquals(1, calls)
+        gate.complete(Unit)
+        runCurrent()
+        val table = vm.sheet().timetable!!
+        assertFalse(table.importing)
+        assertTrue(table.available)
+        assertTrue(table.passages.isNotEmpty())
+    }
+
+    @Test
+    fun `Reessayer - une exception de l'import est avalee proprement et l'etat est relu`() = runTest(main.dispatcher) {
+        schedule.available = false
+        retryImport = { throw IOException("hors ligne") }
+        val vm = open(viewModel())
+        vm.setDetent(SheetDetent.Full)
+        runCurrent()
+        vm.retryTimetables()
+        runCurrent()
+        val table = vm.sheet().timetable!!
+        assertFalse(table.importing)
+        assertFalse(table.available)
+        assertTrue("on peut réessayer", table.canRetryImport)
+    }
+
+    @Test
+    fun `fiche ouverte apres minuit - le jour affiche et aujourd'hui suivent l'horloge, precedent reste coherent`() = runTest(main.dispatcher) {
+        val vm = viewModel(tickMillis = MapViewModel.TICK_MILLIS)
+        try {
+            open(vm)
+            vm.setDetent(SheetDetent.Full)
+            runCurrent()
+            assertEquals(day, vm.sheet().timetable!!.date)
+            // 23:59 le 15 à Paris, puis 00:01 le 16 : le ticker recalcule « aujourd'hui ».
+            clock.now = java.time.Instant.parse("2026-12-15T22:59:00Z")
+            advanceTimeBy(MapViewModel.TICK_MILLIS + 1)
+            runCurrent()
+            assertEquals(day, vm.uiState.value.today)
+            assertEquals(day, vm.sheet().timetable!!.date)
+            clock.now = java.time.Instant.parse("2026-12-15T23:01:00Z")
+            advanceTimeBy(MapViewModel.TICK_MILLIS)
+            runCurrent()
+            val state = vm.uiState.value
+            assertEquals(day.plusDays(1), state.today)
+            assertEquals("le jour affiché n'est pas resté dans le passé", day.plusDays(1), state.sheet!!.timetable!!.date)
+            assertFalse(TimetableDates.canGoPrevious(state.sheet!!.timetable!!.date, state.today))
+            assertTrue(TimetableDates.canGoNext(state.sheet!!.timetable!!.date, state.today))
+            // Les bornes suivent aussi : hier n'est plus choisissable, le 16 l'est.
+            vm.selectDate(day)
+            runCurrent()
+            assertEquals(day.plusDays(1), vm.sheet().timetable!!.date)
+        } finally {
+            vm.closeSheet()
+        }
+    }
+
+    @Test
+    fun `un jour futur choisi n'est pas ramene a aujourd'hui par le ticker`() = runTest(main.dispatcher) {
+        val vm = viewModel(tickMillis = MapViewModel.TICK_MILLIS)
+        try {
+            open(vm)
+            vm.setDetent(SheetDetent.Full)
+            runCurrent()
+            vm.nextDay()
+            runCurrent()
+            advanceTimeBy(MapViewModel.TICK_MILLIS + 1)
+            runCurrent()
+            assertEquals(day.plusDays(1), vm.sheet().timetable!!.date)
+        } finally {
+            vm.closeSheet()
+        }
+    }
+
+    @Test
+    fun `l'actualisation des passages qui change le couple ferme le detail de la course`() = runTest(main.dispatcher) {
+        val vm = open(viewModel())
+        vm.setDetent(SheetDetent.Full)
+        runCurrent()
+        vm.openCourse(vm.sheet().timetable!!.passages.first { it.tripId == 3L })
+        runCurrent()
+        assertNotNull(vm.sheet().course)
+        // Plus aucun passage observé dans le sens 0 de la ligne 1 : le couple sélectionné bascule sur le sens 1.
+        batch = { stop -> MapScenario.batch(stop).let { b -> b.copy(departures = b.departures.filterNot { it.lineRef == l1.lineRef && it.directionRef == "0" }) } }
+        clock.advance(Duration.ofSeconds(20))
+        vm.refresh()
+        runCurrent()
+        assertEquals(CoupleKey(l1.lineRef, "1"), vm.sheet().selected)
+        assertNull("le détail ne concerne plus le couple affiché", vm.sheet().course)
     }
 
     // --- Info trafic ---------------------------------------------------------------------------------------------
