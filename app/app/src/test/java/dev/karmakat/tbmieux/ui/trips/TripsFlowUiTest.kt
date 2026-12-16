@@ -175,7 +175,9 @@ class TripsFlowUiTest {
         compose.onNode(hasTestTag("trip_name")).performTextReplacement("Aller travail")
         click("+ Ajouter une étape")
         waitFor("Nouvelle étape")
-        click("Ligne"); waitFor("Choisir la ligne"); click("1")
+        click("Ligne"); waitFor("Choisir la ligne")
+        compose.onNode(hasTestTag(lineGridCellTag("L1"))).performSemanticsAction(SemanticsActions.OnClick)
+        waitFor("Choisir la ligne 1"); click("Choisir la ligne 1")
         compose.waitUntil(20_000) { compose.waitForIdle(); compose.onAllNodesWithTextCount("Chargement…") == 0 }
         click("Monter à"); waitFor("Choisir l'arrêt de montée"); click("Manège")
         click("Descendre à"); waitFor("Choisir l'arrêt de descente"); click("Quinconces")

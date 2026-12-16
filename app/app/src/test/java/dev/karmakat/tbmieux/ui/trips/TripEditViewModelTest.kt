@@ -22,6 +22,7 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Rule
@@ -643,6 +644,95 @@ class TripEditViewModelTest {
         vm.selectDirection(vm.state.value.form!!.directions.first())
         testScheduler.advanceUntilIdle()
         assertEquals(4, vm.state.value.form!!.boardChoices.size)
+    }
+
+    // --- Grille de lignes (specs/10) : couleurs officielles et lignes de l'arrêt ---
+
+    private class FakeGtfs(var colors: Map<String, dev.karmakat.tbmieux.domain.RouteColors> = emptyMap(), var error: Exception? = null) :
+        dev.karmakat.tbmieux.domain.GtfsLookup by dev.karmakat.tbmieux.domain.NoGtfs {
+        var calls = 0
+        override suspend fun routeColors(): Map<String, dev.karmakat.tbmieux.domain.RouteColors> {
+            calls++
+            error?.let { throw it }
+            return colors
+        }
+    }
+
+    @Test
+    fun `les couleurs officielles du GTFS sont lues avec les lignes et mises en cache`() = runTest {
+        val colors = mapOf("L1" to dev.karmakat.tbmieux.domain.RouteColors("00B1EB", "FFFFFF"))
+        val gtfs = FakeGtfs(colors)
+        val vm = TripEditViewModel(null, repo, catalog, resolver, gtfs = gtfs)
+        vm.openStepForm(0)
+        testScheduler.advanceUntilIdle()
+        assertEquals(colors, vm.state.value.form!!.routeColors)
+        vm.cancelStepForm()
+        vm.openStepForm(0)
+        assertEquals(colors, vm.state.value.form!!.routeColors)
+        assertEquals(1, gtfs.calls)
+    }
+
+    @Test
+    fun `des couleurs illisibles ne bloquent pas les lignes`() = runTest {
+        val vm = TripEditViewModel(null, repo, catalog, resolver, gtfs = FakeGtfs(error = IllegalStateException("base illisible")))
+        vm.openStepForm(0)
+        testScheduler.advanceUntilIdle()
+        assertEquals(listOf(l1, l2), vm.state.value.form!!.lines)
+        assertTrue(vm.state.value.form!!.routeColors.isEmpty())
+        assertFalse(vm.state.value.form!!.linesFailed)
+    }
+
+    @Test
+    fun `refreshServedLines lit les lignes de l'arret de montee deja choisi`() = runTest {
+        catalog.servingLines = mapOf("S2" to setOf("L1"))
+        val vm = vm()
+        fill(vm, 0, l1, manege, quinconces)
+        // 2e étape : la montée est la descente précédente (Quinconces).
+        vm.openStepForm(0)
+        testScheduler.advanceUntilIdle()
+        vm.refreshServedLines()
+        testScheduler.advanceUntilIdle()
+        assertEquals(dev.karmakat.tbmieux.domain.ServedLines(quinconces, setOf("L1")), vm.state.value.form!!.served)
+    }
+
+    @Test
+    fun `sans arret de montee, pas de lignes de l'arret`() = runTest {
+        val vm = vm()
+        vm.openStepForm(0)
+        testScheduler.advanceUntilIdle()
+        vm.refreshServedLines()
+        testScheduler.advanceUntilIdle()
+        assertNull(vm.state.value.form!!.served)
+    }
+
+    @Test
+    fun `lecture des lignes de l'arret en echec ou vide - pas de filtre`() = runTest {
+        val vm = vm()
+        fill(vm, 0, l1, manege, quinconces)
+        vm.openStepForm(0)
+        testScheduler.advanceUntilIdle()
+        catalog.servingError = IllegalStateException("base illisible")
+        vm.refreshServedLines()
+        testScheduler.advanceUntilIdle()
+        assertNull(vm.state.value.form!!.served)
+        catalog.servingError = null
+        vm.refreshServedLines()
+        testScheduler.advanceUntilIdle()
+        assertNull(vm.state.value.form!!.served)
+    }
+
+    @Test
+    fun `une annulation pendant la lecture n'est pas avalee`() = runTest {
+        catalog.servingError = kotlinx.coroutines.CancellationException("annulé")
+        val vm = vm()
+        fill(vm, 0, l1, manege, quinconces)
+        vm.openStepForm(0)
+        testScheduler.advanceUntilIdle()
+        vm.refreshServedLines()
+        testScheduler.advanceUntilIdle()
+        // La coroutine annulée ne pose rien (elle n'a pas été transformée en « aucune ligne desservie »).
+        assertNull(vm.state.value.form!!.served)
+        assertNotNull(vm.state.value.form)
     }
 }
 

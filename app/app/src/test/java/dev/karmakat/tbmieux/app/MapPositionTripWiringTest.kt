@@ -13,6 +13,8 @@ import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasTestTag
+import androidx.compose.ui.test.assert
+import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.junit4.createEmptyComposeRule
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performSemanticsAction
@@ -58,6 +60,12 @@ import dev.karmakat.tbmieux.ui.map.MAP_SHEET_TAG
 import dev.karmakat.tbmieux.ui.map.MAP_USER_NEARBY_TAG
 import dev.karmakat.tbmieux.ui.map.SHEET_ALL_TIMETABLES_TAG
 import dev.karmakat.tbmieux.ui.map.coupleTag
+import dev.karmakat.tbmieux.ui.trips.LINE_GRID_CONFIRM_TAG
+import dev.karmakat.tbmieux.ui.trips.LINE_GRID_FILTER_ALL_TAG
+import dev.karmakat.tbmieux.ui.trips.LINE_GRID_FILTER_SERVED_TAG
+import dev.karmakat.tbmieux.ui.trips.LINE_GRID_TAG
+import dev.karmakat.tbmieux.ui.trips.LINE_GRID_WARNING_TAG
+import dev.karmakat.tbmieux.ui.trips.lineGridCellTag
 import dev.karmakat.tbmieux.ui.map.mapUserNearbyTag
 import dev.karmakat.tbmieux.ui.map.timetableRowTag
 import dev.karmakat.tbmieux.widget.WidgetIntents
@@ -414,10 +422,36 @@ class MapPositionTripWiringTest {
         click("map_add_trip")
         waitForTag("step_form")
         waitForText("Créer un trajet")
-        assertFormValue("Ligne", "1")
+        assertFormValue("Ligne", "Ligne 1 · Bus")
         assertFormValue("Monter à", "Manège")
         assertFormValue("Sens", "Aller")
         assertFormValue("Descendre à", "Choisir")
+    }
+
+    @Test
+    fun `Changer de ligne avec la montee deja choisie - grille filtree sur les lignes de l'arret, avertissement si on en choisit une autre`() {
+        openSheet()
+        click("map_add_trip")
+        waitForTag("step_form")
+        assertFormValue("Monter à", "Manège")
+        waitForText("Changer")
+        compose.onNodeWithText("Changer").performSemanticsAction(SemanticsActions.OnClick)
+        // Lignes de l'arrêt (1 et 34) d'office ; la ligne A (Quinconces) n'y est pas.
+        waitForTag(lineGridCellTag(l1.lineRef))
+        waitFor("filtre « Lignes de l'arrêt » choisi d'office") {
+            compose.onNode(hasTestTag(LINE_GRID_FILTER_SERVED_TAG)).assert(SemanticsMatcher.expectValue(SemanticsProperties.Selected, true))
+        }
+        compose.onNode(hasTestTag(lineGridCellTag(l34.lineRef))).assertExists()
+        compose.onNode(hasTestTag(lineGridCellTag(MapScenario.l59.lineRef))).assertDoesNotExist()
+        // Toutes les lignes : A revient, estompée ; la choisir avertit mais reste permis.
+        click(LINE_GRID_FILTER_ALL_TAG)
+        waitForTag(lineGridCellTag(MapScenario.l59.lineRef))
+        click(lineGridCellTag(MapScenario.l59.lineRef))
+        waitForTag(LINE_GRID_WARNING_TAG)
+        assertEquals("La ligne A ne dessert pas l'arrêt « Manège ».", textOf(LINE_GRID_WARNING_TAG))
+        click(LINE_GRID_CONFIRM_TAG)
+        gone(LINE_GRID_TAG)
+        assertFormValue("Ligne", "Ligne A · Tram")
     }
 
     @Test
@@ -427,7 +461,7 @@ class MapPositionTripWiringTest {
         waitFor("couple 34 sélectionné") { assertTrue(textOf("fake_map_route").startsWith("route=${l34.lineRef}/1/")) }
         click(MAP_ADD_TRIP_TAG)
         waitForTag("step_form")
-        assertFormValue("Ligne", "34")
+        assertFormValue("Ligne", "Ligne 34 · Bus")
         assertFormValue("Sens", "Retour")
         assertFormValue("Monter à", "Manège")
         // Retour : la carte retrouve sa fiche, au même couple.
@@ -450,7 +484,7 @@ class MapPositionTripWiringTest {
         assertTrue(description, description.startsWith("Ajouter à un trajet"))
         click(COURSE_ADD_TRIP_TAG)
         waitForTag("step_form")
-        assertFormValue("Ligne", "1")
+        assertFormValue("Ligne", "Ligne 1 · Bus")
         assertFormValue("Monter à", "Manège")
         assertFormValue("Sens", "Aller")
         compose.onNode(hasContentDescription("Retour")).performSemanticsAction(SemanticsActions.OnClick)

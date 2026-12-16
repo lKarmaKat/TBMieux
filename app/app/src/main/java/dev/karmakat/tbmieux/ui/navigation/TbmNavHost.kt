@@ -593,6 +593,7 @@ private fun TripEditDestination(
                     trips = container.tripRepository,
                     catalog = container.stopCatalog,
                     directions = container.directionResolver,
+                    gtfs = container.gtfsRepository,
                     schedule = container.mapSchedule,
                     prefill = prefill,
                 )

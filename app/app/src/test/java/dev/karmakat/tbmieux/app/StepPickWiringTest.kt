@@ -14,6 +14,7 @@ import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performTextReplacement
 import androidx.test.core.app.ApplicationProvider
 import androidx.work.testing.WorkManagerTestInitHelper
+import dev.karmakat.tbmieux.ui.trips.lineGridCellTag
 import dev.karmakat.tbmieux.MainActivity
 import dev.karmakat.tbmieux.TbmieuxApplication
 import dev.karmakat.tbmieux.domain.DepartureBatch
@@ -140,7 +141,11 @@ class StepPickWiringTest {
         waitForText("Nouvelle étape")
         clickText("Ligne")
         waitForText("Choisir la ligne")
-        clickText("L1")
+        // Grille de lignes : toucher la pastille, puis le bouton « Choisir la ligne L1 ».
+        waitForTag(lineGridCellTag("L1"))
+        clickTag(lineGridCellTag("L1"))
+        waitForText("Choisir la ligne L1")
+        clickText("Choisir la ligne L1")
         waitFor("sens proposé") { compose.onNodeWithText("Sens").assertExists() }
         clickText("Sens")
         waitForText("Choisir le sens")
@@ -265,7 +270,7 @@ class StepPickWiringTest {
         waitForTag("step_form")
         assertFormValue("Monter à", "Choisir")
         assertFormValue("Descendre à", "Choisir")
-        assertFormValue("Ligne", "L1")
+        assertFormValue("Ligne", "Ligne L1 · Autre")
     }
 
     @Test

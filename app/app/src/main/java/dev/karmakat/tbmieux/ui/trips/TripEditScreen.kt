@@ -78,6 +78,7 @@ import dev.karmakat.tbmieux.domain.Step
 import dev.karmakat.tbmieux.domain.TripError
 import dev.karmakat.tbmieux.domain.WALK_MARGIN_CHOICES
 import dev.karmakat.tbmieux.domain.LineStop
+import dev.karmakat.tbmieux.domain.lineSection
 import dev.karmakat.tbmieux.domain.normalizeForSearch
 import dev.karmakat.tbmieux.ui.common.LineBadge
 import java.time.DayOfWeek
@@ -94,6 +95,8 @@ class TripEditActions(
     val cancelStepForm: () -> Unit = {},
     val retryLines: () -> Unit = {},
     val retryStops: () -> Unit = {},
+    /** Ouverture de la grille de lignes : lit les lignes de l'arrêt de montée déjà choisi (filtre « Lignes de l'arrêt »). */
+    val refreshServedLines: () -> Unit = {},
     val selectLine: (dev.karmakat.tbmieux.domain.LineSummary) -> Unit = {},
     val selectDirection: (dev.karmakat.tbmieux.domain.DirectionOption) -> Unit = {},
     val selectBoard: (LineStop) -> Unit = {},
@@ -126,6 +129,7 @@ class TripEditActions(
             cancelStepForm = viewModel::cancelStepForm,
             retryLines = viewModel::retryLines,
             retryStops = viewModel::retryStops,
+            refreshServedLines = viewModel::refreshServedLines,
             selectLine = viewModel::selectLine,
             selectDirection = viewModel::selectDirection,
             selectBoard = viewModel::selectBoard,
@@ -384,10 +388,9 @@ private fun StepFormCard(form: StepForm, isFirstStep: Boolean, actions: TripEdit
                 Text(stringResource(R.string.trip_form_lines_failed), color = MaterialTheme.colorScheme.error)
                 OutlinedButton(onClick = actions.retryLines, modifier = Modifier.defaultMinSize(minHeight = 48.dp)) { Text(stringResource(R.string.trip_form_retry)) }
             }
-            FormField(
-                label = stringResource(R.string.trip_form_line),
-                value = form.line?.code ?: if (form.lines == null && !form.linesFailed) loading else choose,
-                enabled = form.lines != null,
+            LineField(
+                form = form,
+                placeholder = if (form.lines == null && !form.linesFailed) loading else choose,
                 onClick = { picker = Picker.Line },
             )
             FormField(
@@ -449,13 +452,16 @@ private fun StepFormCard(form: StepForm, isFirstStep: Boolean, actions: TripEdit
         }
     }
     when (picker) {
-        Picker.Line -> PickerDialog(
-            title = stringResource(R.string.trip_picker_lines),
-            items = form.lines.orEmpty().map { PickerItem(it.lineRef, it.code) },
-            searchable = true,
-            onPick = { key -> form.lines?.firstOrNull { it.lineRef == key }?.let(actions.selectLine); picker = null },
-            onDismiss = { picker = null },
-        )
+        Picker.Line -> {
+            LaunchedEffect(Unit) { actions.refreshServedLines() }
+            LineGridSheet(
+                lines = form.lines.orEmpty(),
+                colors = form.routeColors,
+                served = form.served,
+                onPick = { line -> actions.selectLine(line); picker = null },
+                onDismiss = { picker = null },
+            )
+        }
         Picker.Board, Picker.Alight -> {
             val isBoard = picker == Picker.Board
             PickerDialog(
@@ -576,6 +582,43 @@ private fun FormField(
         Column(Modifier.padding(horizontal = 12.dp, vertical = 8.dp)) {
             Text(label, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
             Text(value, style = MaterialTheme.typography.bodyLarge, maxLines = 2, overflow = TextOverflow.Ellipsis)
+        }
+    }
+}
+
+/**
+ * Champ « Ligne » : « Choisir » tant que rien n'est choisi, ensuite la pastille, « Ligne 34 · Bus » et « Changer ». Toute la zone est
+ * le bouton qui ouvre la grille (specs/10).
+ */
+@Composable
+private fun LineField(form: StepForm, placeholder: String, onClick: () -> Unit) {
+    val line = form.line
+    Surface(
+        modifier = Modifier
+            .fillMaxWidth()
+            .defaultMinSize(minHeight = 56.dp)
+            .clickable(enabled = form.lines != null, role = Role.Button, onClick = onClick),
+        shape = MaterialTheme.shapes.small,
+        color = MaterialTheme.colorScheme.surface,
+        tonalElevation = 1.dp,
+    ) {
+        Column(Modifier.padding(horizontal = 12.dp, vertical = 8.dp)) {
+            Text(stringResource(R.string.trip_form_line), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            if (line == null) {
+                Text(placeholder, style = MaterialTheme.typography.bodyLarge, maxLines = 2, overflow = TextOverflow.Ellipsis)
+            } else {
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                    LineBadge(line.code, name = line.name, official = form.routeColors[line.lineRef])
+                    Text(
+                        stringResource(R.string.trip_form_line_value, line.code, lineKindLabel(lineSection(line.code, line.name))),
+                        style = MaterialTheme.typography.bodyLarge,
+                        modifier = Modifier.weight(1f),
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                    Text(stringResource(R.string.trip_form_line_change), style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
+                }
+            }
         }
     }
 }

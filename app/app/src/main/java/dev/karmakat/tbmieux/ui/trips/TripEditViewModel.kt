@@ -9,6 +9,10 @@ import dev.karmakat.tbmieux.domain.DirectionResolver
 import dev.karmakat.tbmieux.domain.Itinerary
 import dev.karmakat.tbmieux.domain.LineStop
 import dev.karmakat.tbmieux.domain.LineSummary
+import dev.karmakat.tbmieux.domain.GtfsLookup
+import dev.karmakat.tbmieux.domain.NoGtfs
+import dev.karmakat.tbmieux.domain.RouteColors
+import dev.karmakat.tbmieux.domain.ServedLines
 import dev.karmakat.tbmieux.domain.MAX_ITINERARIES
 import dev.karmakat.tbmieux.domain.StopCatalog
 import dev.karmakat.tbmieux.domain.Step
@@ -47,6 +51,10 @@ data class StepForm(
     val itineraryIndex: Int,
     val lines: List<LineSummary>? = null,
     val linesFailed: Boolean = false,
+    /** Couleurs officielles des lignes (`routes.txt`) par `lineRef` ; vide sans GTFS (repli : table de [dev.karmakat.tbmieux.domain.lineBadgeColors]). */
+    val routeColors: Map<String, RouteColors> = emptyMap(),
+    /** Lignes de l'arrêt de montée déjà choisi (filtre « Lignes de l'arrêt » de la grille) ; `null` = pas d'arrêt ou lecture en cours. */
+    val served: ServedLines? = null,
     val line: LineSummary? = null,
     val directions: List<DirectionOption> = emptyList(),
     val direction: DirectionOption? = null,
@@ -146,6 +154,8 @@ class TripEditViewModel(
     private val trips: TripRepository,
     private val catalog: StopCatalog,
     private val directions: DirectionResolver,
+    /** GTFS stocké : couleurs officielles des pastilles de la grille de lignes (absent : couleurs de repli). */
+    private val gtfs: GtfsLookup = NoGtfs,
     /** Horaires GTFS : donnent, pour la ligne et le sens choisis, les arrêts réellement desservis (sélection automatique du quai). */
     private val schedule: dev.karmakat.tbmieux.domain.ScheduleSource = dev.karmakat.tbmieux.domain.NoSchedule,
     /**
@@ -167,6 +177,8 @@ class TripEditViewModel(
     /** Écriture en cours (enregistrement ou suppression) : garde de ré-entrée commune. */
     private var operationJob: Job? = null
     private var cachedLines: List<LineSummary>? = null
+    private var cachedColors: Map<String, RouteColors> = emptyMap()
+    private var servedJob: Job? = null
 
     /** Préremplissage encore à appliquer : retiré une fois la ligne choisie et ses arrêts lus, ou dès qu'une autre ligne est choisie. */
     private var pendingPrefill: TripPrefill? = prefill?.takeIf { tripId == null }
@@ -249,7 +261,7 @@ class TripEditViewModel(
         // nom connu (catalogue d'abord, puis arrêts de la ligne).
         val prefillBoard = pendingPrefill?.takeIf { steps.isEmpty() }?.boardStopRef
         val board = if (prefillBoard != null) null else previous?.let { LineStop(it.alightStopRef, it.alightStopName) }
-        _state.update { it.copy(form = StepForm(itineraryIndex, lines = cachedLines, board = board)) }
+        _state.update { it.copy(form = StepForm(itineraryIndex, lines = cachedLines, routeColors = cachedColors, board = board)) }
         boardNameJob?.cancel()
         if (prefillBoard != null) resolveBoardName(prefillBoard)
         if (cachedLines == null) loadLines()
@@ -279,6 +291,7 @@ class TripEditViewModel(
     fun cancelStepForm() {
         formJob?.cancel()
         boardNameJob?.cancel()
+        servedJob?.cancel()
         pendingPrefill = null
         _state.update { it.copy(form = null) }
     }
@@ -299,9 +312,45 @@ class TripEditViewModel(
                 _state.update { state -> state.copy(form = state.form?.copy(linesFailed = true)) }
                 return@launch
             }
+            val colors = try {
+                gtfs.routeColors()
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                // Couleurs indisponibles : la grille se rabat sur la table de couleurs de l'appli.
+                emptyMap()
+            }
             cachedLines = lines
-            _state.update { state -> state.copy(form = state.form?.copy(lines = lines, linesFailed = false)) }
+            cachedColors = colors
+            _state.update { state -> state.copy(form = state.form?.copy(lines = lines, routeColors = colors, linesFailed = false)) }
             applyPrefillLine(lines)
+        }
+    }
+
+    /**
+     * À l'ouverture de la grille de lignes : lit les lignes qui desservent l'arrêt de montée déjà choisi (référentiel local, sans
+     * réseau) pour le filtre « Lignes de l'arrêt ». Sans arrêt, ou si la lecture échoue, la grille montre toutes les lignes.
+     */
+    fun refreshServedLines() {
+        val board = _state.value.form?.board
+        servedJob?.cancel()
+        if (board == null) {
+            _state.update { state -> state.copy(form = state.form?.copy(served = null)) }
+            return
+        }
+        servedJob = viewModelScope.launch {
+            val refs = try {
+                catalog.linesServingStop(board.stopPointRef)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                emptySet()
+            }
+            _state.update { state ->
+                val form = state.form
+                if (form == null || form.board?.stopPointRef != board.stopPointRef) state
+                else state.copy(form = form.copy(served = refs.takeIf { it.isNotEmpty() }?.let { ServedLines(board, it) }))
+            }
         }
     }
 
