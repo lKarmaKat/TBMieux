@@ -172,3 +172,9 @@ Chaque escalade est **signalée explicitement** dans la PR (raison, tâche conce
 - À vérifier sur appareil : rendu du widget (hauteur, défilement, atténuation au soleil), thème sombre du détail, TalkBack des onglets, coût en données (~120 Ko par ligne et sens, aucun plafond horaire), cohérence des sens 0/1 hors ligne 1, seuil « ~10 courses » de l'horaire.
 - Points restants : doublon rare de conversion si un trajet converti est modifié après un échec partiel ; `TripsFlowUiTest` intermittent sous charge ; cause réseau d'un échec d'horaire classée « serveur ». Détail dans `app/README.md`.
 - Reste de la v2 : carte (C1 à C5, `specs/09-carte-arrets.md`).
+
+## Constats de C1 (16/12/2026) — v0.11.0
+
+- Fait : socle carte (MapLibre + OpenFreeMap, clair/sombre, repli sans fond), import GTFS statique (Room 7, `MIGRATION_6_7` testée, schéma exporté), écran carte, fiche d'arrêt à mi-hauteur avec sélecteur de sens et étoile favori, bouton « Choisir sur la carte » dans l'ajout de favori, entrée carte depuis E1. Aucune permission de position. Choix détaillés : `specs/09-carte-arrets.md` section 16 et `app/README.md`.
+- Écarts : MapLibre épinglé à 13.0.2 (Kotlin 2.0.21) ; permissions MapLibre retirées du manifeste fusionné.
+- Reste : C2 à C5 ; vérification sur appareil de la couche native de la carte.

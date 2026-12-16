@@ -198,3 +198,21 @@ Ce découpage est une **proposition** ; les tranches suivent le workflow habitue
 ## 15. Index des captures
 
 `carte/` : `tbm-officielle-*` (3 captures de l'appli TBM, clair) ; `parcours-{light,dark}-1…4` (favori, carte, fiche et sens, étape de trajet) ; `fiche-{light,dark}-1…3` (mi-hauteur, plein écran, détail de course) ; `maquette-{light,dark}-1-arret` et `-2-trajet` (arrêt choisi, carte d'un trajet). Source de la spec précédente (brouillon) non conservée dans le dossier.
+
+## 16. Choix retenus pour C1 (16/12/2026, v0.11.0)
+
+Réponses prises sans question, selon l'option recommandée en section 14.
+
+- **Q1 Position** : aucune permission, aucun point bleu. Le manifeste retire explicitement les permissions de position et Wi-Fi que MapLibre ajoute (`tools:node="remove"`) ; seule INTERNET reste (`ManifestTest`). Carte centrée sur le dernier arrêt consulté (DataStore), sinon Mérignac.
+- **Q2 GTFS** : import de `stops`, `routes`, `shapes`, `trips` seulement ; `stop_times` n'est jamais lu (l'archive est lue en flux, l'analyse s'arrête après ces quatre fichiers). Mesuré sur l'archive réelle : 778 ms, 202 lignes, 5 239 quais (= référentiel S1), 2 185 zones, 245 couples tracés, 16 458 points après Douglas-Peucker 10 m, 64 Ko de blobs.
+- **Q3 Infos pratiques** : hors C1.
+- **Q4 Détail d'une course / horaires** : hors C1 (C2).
+- **Q5 Ordre** : après S9, tranche C1 livrée.
+- **Q6 Accessible** : étiquette « accessible » ajoutée au titre de la fiche (wheelchair_boarding du GTFS), lue par TalkBack.
+- **Q7 Écran d'ajout** : bouton « Choisir sur la carte » à côté de « Par ligne ».
+- **Style sombre** : OpenFreeMap fournit `styles/dark` (HTTP 200 vérifié) ; pas de style dérivé. Style clair : `liberty`. Repli : fond uni et message si le style est injoignable. Attribution « © OpenStreetMap contributors » toujours visible.
+- **MapLibre 13.0.2** (et non 13.8.0) : les versions récentes sont compilées avec Kotlin 2.2, incompatible avec Kotlin 2.0.21 du projet.
+- **Clé de rapprochement avec S1** : `route_id` « 01 » ↔ `bordeaux:Line:01:LOC` ; `stop_id` de quai « 4970 » ↔ `bordeaux:StopPoint:BP:4970:LOC` ; zone (`location_type=1`, parent des quais) ↔ `StopAreaRef`. direction_id 0/1 ↔ DirectionRef « 0 »/« 1 » (cohérence vérifiée surtout pour la ligne 1).
+- **Couples ligne+sens de la fiche** : après un stop-monitoring réussi, un couple n'est masqué que si la ligne a des départs observés dans l'autre sens mais aucun dans celui-ci ; sans départ observé, les deux sens restent. Libellé : sens observé, puis découverte des lignes, puis headsign GTFS, puis Aller/Retour.
+- **Import** : au plus un téléchargement par jour (ETag / Last-Modified), WorkManager (réseau + batterie non faible), validation avant remplacement, remplacement transactionnel, réponse invalide jamais destructive, contrôle de plausibilité (≥ 50 %) si la source actuelle est le réseau, jeu d'exemple embarqué (`specs/exemples/gtfs/`) en repli.
+- **Non testé automatiquement** : la partie native MapLibre (couches, correspondance toucher → arrêt) ; isolée derrière `MapSurface`, simulée par `FakeMapSurface`. À vérifier sur appareil.
