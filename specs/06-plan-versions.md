@@ -202,3 +202,13 @@ Chaque escalade est **signalée explicitement** dans la PR (raison, tâche conce
 
 - Corrigés après relecture : montée au terminus (message « Aucun arrêt après celui-ci »), repli sur tout le réseau supprimé, « Réessayer » relit les tracés échoués. Suite finale : 1 326 tests, 0 échec (TripsFlowUiTest intermittent, passe seul), lint 0 erreur.
 - Restants : projection d'un arrêt sans seuil de distance sur le tracé (saut possible pour une variante hors tracé) ; « prochains bus » des étapes suivantes issus des chaînes calculées ; « Voir sur la carte » depuis une alerte de perturbation à faire avec C5 ; ordre montée/descente non revérifié à l'enregistrement ; rendu natif de la carte à vérifier sur appareil.
+
+## Correctifs après test sur le Redmi (16/12/2026) — v0.14.1
+
+Retours de KarmaKat : fond de carte indisponible, horaires des itinéraires absents, widgets simples en panne, croix/poubelle non conformes à la maquette.
+
+- **Horaires (cause : absents de la liste)** : le calcul sur données RÉELLES (stop-monitoring + estimated-timetable de la ligne 34 et du tram F, enregistrés le 16/12) donne bien des chaînes complètes ; les horaires n'existaient que dans le détail (flèche →), jamais sur « Mes trajets ». Désormais chaque carte affiche, par itinéraire, « Départ 10:25 (dans 25 min) · Arrivée 10:40 » (ou « Aucun départ », « Données indisponibles »…), calculé à l'ouverture de l'écran (au plus 1 fois / 30 s, jamais en boucle, un échec garde les anciens résultats). TalkBack lit aussi ces départs.
+- **Maquette** : croix d'étape en rouge (`colorScheme.error`), « Supprimer » d'un itinéraire remplacé par une poubelle rouge (description TalkBack « Supprimer l'itinéraire N » conservée).
+- **Carte (cause NON reproduite sans appareil)** : styles et tuiles OpenFreeMap répondent bien (vérifié depuis le bac à sable). Changements : le style est téléchargé par OkHttp puis donné à MapLibre en JSON, délai de 20 s au lieu d'une attente infinie, relevé de la dernière erreur réseau (style, tuiles, polices) ou du chargement natif, affiché sous « Fond de carte indisponible » (`MapDiagnostics`). **À relever sur le téléphone : le texte « Détail : … ».**
+- **Widgets (cause NON reproduite sans appareil)** : le rendu RemoteViews réel n'a pas pu être testé sous Robolectric. Piste corrigée : l'écran de configuration refusait (et le lanceur retirait alors le widget) si le lanceur n'avait pas encore rattaché l'identifiant au récepteur ; il vérifie maintenant aussi `getAppWidgetInfo`. Si le problème persiste : relever le message exact du widget (« Impossible de charger », vide, absent de la liste).
+- Test de câblage des nouveaux éléments : `TripsDepartureTest` (VM, texte, écran, route), `MapHttpTest`.

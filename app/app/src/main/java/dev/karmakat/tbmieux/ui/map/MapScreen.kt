@@ -116,6 +116,7 @@ const val MAP_SEARCH_TAG = "map_search_field"
 const val MAP_ZOOM_HINT_TAG = "map_zoom_hint"
 const val MAP_ATTRIBUTION_TAG = "map_attribution"
 const val MAP_BASE_UNAVAILABLE_TAG = "map_base_unavailable"
+const val MAP_BASE_DETAIL_TAG = "map_base_detail"
 const val MAP_SHEET_TAG = "map_sheet"
 const val MAP_SHEET_CLOSE_TAG = "map_sheet_close"
 const val MAP_CHOOSE_TAG = "map_choose"
@@ -455,7 +456,10 @@ private fun Pills(state: MapUiState, baseMapAvailable: Boolean, onRetryLoad: () 
             Pill(text, Modifier.testTag(MAP_PICK_HINT_TAG))
         }
         if (state.severalQuays) Pill(stringResource(R.string.map_search_several))
-        if (!baseMapAvailable) Pill(stringResource(R.string.map_base_unavailable), Modifier.testTag(MAP_BASE_UNAVAILABLE_TAG))
+        if (!baseMapAvailable) {
+            Pill(stringResource(R.string.map_base_unavailable), Modifier.testTag(MAP_BASE_UNAVAILABLE_TAG))
+            MapDiagnostics.lastIssue?.let { Pill(stringResource(R.string.map_base_unavailable_detail, it), Modifier.testTag(MAP_BASE_DETAIL_TAG)) }
+        }
     }
 }
 

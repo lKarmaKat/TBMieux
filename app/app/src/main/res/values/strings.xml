@@ -367,7 +367,6 @@
     <string name="trip_name_hint">Par exemple : Aller travail</string>
     <string name="trip_itineraries_title">Itinéraires (1 à 3)</string>
     <string name="trip_itinerary_title">Itinéraire %1$d</string>
-    <string name="trip_itinerary_remove">Supprimer</string>
     <string name="trip_itinerary_remove_description">Supprimer l\'itinéraire %1$d</string>
     <string name="trip_itinerary_add">+ Ajouter un itinéraire</string>
     <string name="trip_itinerary_no_step">Aucune étape pour l\'instant.</string>
@@ -489,6 +488,9 @@
     <string name="trip_tab_description_stop_not_served">Itinéraire %1$d, arrêt non desservi</string>
     <string name="trip_tab_description_incomplete">Itinéraire %1$d, horaire incomplet</string>
     <string name="trip_tab_description_invalid">Itinéraire %1$d, incohérent</string>
+    <string name="trips_card_loading">Horaires en cours de chargement…</string>
+    <string name="trip_card_theoretical">horaire théorique</string>
+    <string name="trip_card_invalid">Itinéraire à corriger</string>
     <string name="trip_none_departure">Aucun départ</string>
     <string name="trip_none_departure_hint">Fin de service ou aucune course à venir pour cet itinéraire.</string>
     <string name="trip_stop_not_served">Arrêt non desservi</string>
@@ -596,6 +598,7 @@
     <string name="map_search_result_description">%1$s, lignes %2$s</string>
     <string name="map_zoom_hint">Zoomez pour voir plus d\'arrêts</string>
     <string name="map_attribution">© OpenStreetMap contributors · OpenFreeMap</string>
+    <string name="map_base_unavailable_detail">Détail : %1$s</string>
     <string name="map_base_unavailable">Fond de carte indisponible : les arrêts restent utilisables.</string>
     <string name="map_referentiel_empty">Les arrêts sont en cours de téléchargement…</string>
     <string name="map_load_failed">Impossible de lire les arrêts.</string>

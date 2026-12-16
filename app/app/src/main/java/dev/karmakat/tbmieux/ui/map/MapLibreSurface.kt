@@ -54,6 +54,7 @@ import kotlinx.coroutines.withContext
 import java.util.concurrent.TimeUnit
 import okhttp3.OkHttpClient
 import okhttp3.Request
+import kotlinx.coroutines.withTimeoutOrNull
 
 /** Styles OpenFreeMap (vérifiés le 16/12/2026 : `liberty` clair, `dark` sombre) et repli sans réseau. */
 object MapStyles {
@@ -134,9 +135,11 @@ class MapLibreSurface : MapSurface {
         MapView(context)
     } catch (e: LinkageError) {
         Log.e("MapLibreSurface", "MapLibre indisponible : carte sans fond", e)
+        MapDiagnostics.record("bibliothèque de carte : ${MapHttp.describe(e)}")
         null
     } catch (e: RuntimeException) {
         Log.e("MapLibreSurface", "MapLibre n'a pas pu démarrer : carte sans fond", e)
+        MapDiagnostics.record("démarrage de la carte : ${MapHttp.describe(e)}")
         null
     }
 
@@ -230,6 +233,7 @@ class MapLibreSurface : MapSurface {
             val outcomes = Channel<Boolean>(Channel.UNLIMITED)
             var waiting = false
             val loadedReal = Style.OnStyleLoaded { style ->
+                MapDiagnostics.clear()
                 installLayers(style, palette, withText = true)
                 styleVersion++
                 outcomes.trySend(true)
@@ -248,10 +252,17 @@ class MapLibreSurface : MapSurface {
                     while (!loaded && tries < STYLE_MAX_TRIES) {
                         if (tries > 0) delay(STYLE_RETRY_DELAY_MS)
                         while (outcomes.tryReceive().isSuccess) Unit
-                        waiting = true
-                        m.setStyle(Style.Builder().fromUri(styleUri), loadedReal)
-                        loaded = outcomes.receive()
-                        waiting = false
+                        // Le style est téléchargé par le client OkHttp de l'application (celui des appels TBM, qui fonctionne) puis
+                        // donné à MapLibre en JSON : la cause d'un échec est ainsi connue et affichée.
+                        val json = fetchStyleOrNull(styleUri)
+                        if (json != null) {
+                            waiting = true
+                            m.setStyle(Style.Builder().fromJson(json), loadedReal)
+                            loaded = withTimeoutOrNull(STYLE_LOAD_TIMEOUT_MS) { outcomes.receive() } ?: false.also {
+                                MapDiagnostics.record("style : délai dépassé après ${STYLE_LOAD_TIMEOUT_MS / 1000} s")
+                            }
+                            waiting = false
+                        }
                         tries++
                     }
                     if (loaded) kotlinx.coroutines.awaitCancellation()
@@ -259,7 +270,7 @@ class MapLibreSurface : MapSurface {
                     m.setStyle(Style.Builder().fromJson(MapStyles.fallbackJson(dark)), loadedFallback)
                     do {
                         delay(STYLE_PROBE_DELAY_MS)
-                    } while (!styleReachable(styleUri))
+                    } while (fetchStyleOrNull(styleUri) == null)
                 }
             } finally {
                 mapView.removeOnDidFailLoadingMapListener(failListener)
@@ -525,22 +536,18 @@ class MapLibreSurface : MapSurface {
         const val STYLE_MAX_TRIES = 2
         const val STYLE_RETRY_DELAY_MS = 3_000L
         const val STYLE_PROBE_DELAY_MS = 60_000L
+        const val STYLE_LOAD_TIMEOUT_MS = 20_000L
 
-        private val probeClient: OkHttpClient by lazy {
-            OkHttpClient.Builder().callTimeout(8, TimeUnit.SECONDS)
-                .addInterceptor { chain ->
-                    chain.proceed(chain.request().newBuilder().header("User-Agent", "TBMieux/${dev.karmakat.tbmieux.BuildConfig.VERSION_NAME} (Android)").build())
-                }
-                .build()
-        }
+        private val styleClient: OkHttpClient by lazy { MapHttp.newClient() }
 
-        /** Le style distant répond-il ? Requête hors du thread principal, interrompue avec la coroutine ; toute erreur = non. */
-        suspend fun styleReachable(uri: String): Boolean = try {
-            runInterruptible(Dispatchers.IO) { probeClient.newCall(Request.Builder().url(uri).head().build()).execute().use { it.isSuccessful } }
+        /** Le JSON du style, ou `null` (cause notée dans [MapDiagnostics]). Requête hors du thread principal, interrompue avec la coroutine. */
+        suspend fun fetchStyleOrNull(uri: String): String? = try {
+            runInterruptible(Dispatchers.IO) { MapHttp.fetchText(styleClient, uri) }
         } catch (e: kotlinx.coroutines.CancellationException) {
             throw e
         } catch (e: Exception) {
-            false
+            MapDiagnostics.record("style : ${MapHttp.describe(e)}")
+            null
         }
 
         @Volatile
@@ -551,13 +558,7 @@ class MapLibreSurface : MapSurface {
             if (httpConfigured) return
             synchronized(this) {
                 if (httpConfigured) return
-                HttpRequestUtil.setOkHttpClient(
-                    OkHttpClient.Builder()
-                        .addInterceptor { chain ->
-                            chain.proceed(chain.request().newBuilder().header("User-Agent", "TBMieux/${dev.karmakat.tbmieux.BuildConfig.VERSION_NAME} (Android)").build())
-                        }
-                        .build(),
-                )
+                HttpRequestUtil.setOkHttpClient(MapHttp.newClient())
                 httpConfigured = true
             }
         }

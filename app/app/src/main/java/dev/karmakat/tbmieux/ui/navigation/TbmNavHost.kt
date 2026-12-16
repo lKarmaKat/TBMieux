@@ -47,6 +47,7 @@ import dev.karmakat.tbmieux.ui.trips.TripMapRoute
 import dev.karmakat.tbmieux.ui.trips.TripMapViewModel
 import dev.karmakat.tbmieux.ui.trips.TripEditViewModel
 import dev.karmakat.tbmieux.ui.trips.TripsRoute
+import dev.karmakat.tbmieux.ui.trips.TripsResultsProvider
 import dev.karmakat.tbmieux.ui.trips.TripsViewModel
 import dev.karmakat.tbmieux.widget.WidgetIntents
 
@@ -340,7 +341,13 @@ fun TbmNavHost(
         }
         composable(Routes.TRIPS) {
             val viewModel: TripsViewModel = viewModel(
-                factory = viewModelFactory { initializer { TripsViewModel(container.tripRepository) } },
+                factory = viewModelFactory { initializer {
+                        TripsViewModel(
+                            container.tripRepository,
+                            provider = TripsResultsProvider { container.computeTripResults(it) },
+                            clock = container.clock,
+                        )
+                    } },
             )
             TripsRoute(
                 viewModel = viewModel,

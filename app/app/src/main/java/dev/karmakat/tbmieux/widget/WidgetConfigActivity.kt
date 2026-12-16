@@ -3,6 +3,7 @@ package dev.karmakat.tbmieux.widget
 import android.appwidget.AppWidgetManager
 import android.content.Intent
 import android.os.Bundle
+import android.util.Log
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
@@ -120,12 +121,27 @@ class WidgetConfigActivity : ComponentActivity() {
             } catch (_: Exception) {
                 emptySet()
             }
-            if (appWidgetId !in live) {
+            // Certains lanceurs (HyperOS) n'ont pas encore rattaché l'identifiant à notre récepteur quand ils démarrent cette activité :
+            // « pas dans la liste » ne suffit donc pas pour refuser (le widget serait retiré sans un mot). On vérifie aussi que le
+            // système connaît cet identifiant et qu'il appartient à l'un de nos fournisseurs.
+            if (appWidgetId !in live && !isOurAppWidget(appWidgetId)) {
+                Log.w("WidgetConfigActivity", "Identifiant de widget inconnu : configuration refusée")
                 finish()
                 return@launch
             }
             showContent()
         }
+    }
+
+    private suspend fun isOurAppWidget(id: Int): Boolean = try {
+        // Appel système (binder) : jamais sur le thread principal.
+        kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+            AppWidgetManager.getInstance(applicationContext).getAppWidgetInfo(id)?.provider?.packageName == packageName
+        }
+    } catch (e: CancellationException) {
+        throw e
+    } catch (_: Exception) {
+        false
     }
 
     private fun showContent() {

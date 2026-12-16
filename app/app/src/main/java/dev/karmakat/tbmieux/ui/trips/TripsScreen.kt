@@ -33,7 +33,13 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LifecycleEventEffect
+import dev.karmakat.tbmieux.domain.TripResult
+import dev.karmakat.tbmieux.domain.ItineraryResult
+import java.time.Instant
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
@@ -66,6 +72,7 @@ fun TripsRoute(
     onOpenDetail: (Long) -> Unit,
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
+    LifecycleEventEffect(Lifecycle.Event.ON_START) { viewModel.onScreenStarted() }
     TripsScreen(state, onBack, onCreate, onOpenTrip, onOpenDetail, onMove = viewModel::move)
 }
 
@@ -134,7 +141,7 @@ fun TripsScreen(
                     }
                 }
                 items(state.trips, key = { it.id }) { trip ->
-                    TripCard(trip, texts, isFirst = trip.id == state.trips.first().id, isLast = trip.id == state.trips.last().id, onOpenTrip, onOpenDetail, onMove)
+                    TripCard(trip, texts, state.results[trip.id], state.loadingResults, state.now, isFirst = trip.id == state.trips.first().id, isLast = trip.id == state.trips.last().id, onOpenTrip, onOpenDetail, onMove)
                 }
                 item {
                     Button(onClick = onCreate, modifier = Modifier.fillMaxWidth().padding(top = 4.dp).defaultMinSize(minHeight = 48.dp)) {
@@ -151,6 +158,9 @@ fun TripsScreen(
 private fun TripCard(
     trip: Trip,
     texts: TripTexts,
+    result: TripResult?,
+    loadingResults: Boolean,
+    now: Instant,
     isFirst: Boolean,
     isLast: Boolean,
     onOpen: (Long) -> Unit,
@@ -168,6 +178,11 @@ private fun TripCard(
     } else {
         stringResource(R.string.trips_card_description, trip.name, itineraryCount, range, linesText)
     }
+    val resultTexts = rememberTripResultTexts()
+    val departureLines = trip.itineraries.indices.map { i -> departureLine(LocalContext.current.resources, result?.itineraries?.getOrNull(i), now) }
+    val spokenDepartures = trip.itineraries.indices.mapNotNull { i ->
+        result?.itineraries?.getOrNull(i)?.firstComplete?.let { resultTexts.spokenItinerary(trip.name, i + 1, it, result.fastestIndex == i, now) }
+    }.joinToString(" ")
     Card(modifier = Modifier.fillMaxWidth()) {
         Row(verticalAlignment = Alignment.Top) {
             Column(
@@ -176,7 +191,7 @@ private fun TripCard(
                     .testTag(tripCardTag(trip.id))
                     .clickable(role = Role.Button) { onOpen(trip.id) }
                     .clearAndSetSemantics {
-                        contentDescription = description
+                        contentDescription = if (spokenDepartures.isEmpty()) description else "$description $spokenDepartures"
                         role = Role.Button
                         onClick { onOpen(trip.id); true }
                     }
@@ -186,11 +201,22 @@ private fun TripCard(
                 Text(trip.name, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
                 Text(itineraryCount, style = MaterialTheme.typography.bodyMedium)
                 Text(range, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                codes.forEach { itineraryCodes ->
+                codes.forEachIndexed { index, itineraryCodes ->
                     if (itineraryCodes.isNotEmpty()) {
                         FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                             itineraryCodes.forEach { LineBadge(it) }
                         }
+                        departureLines.getOrNull(index)?.let { line ->
+                            Text(
+                                line.text,
+                                modifier = Modifier.testTag(tripDepartureTag(trip.id, index)),
+                                style = MaterialTheme.typography.bodyMedium,
+                                fontWeight = if (line.isDeparture) FontWeight.SemiBold else FontWeight.Normal,
+                                color = if (line.isDeparture) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        } ?: if (loadingResults) {
+                            Text(stringResource(R.string.trips_card_loading), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        } else Unit
                     }
                 }
             }
@@ -207,6 +233,8 @@ private fun TripCard(
         }
     }
 }
+
+fun tripDepartureTag(tripId: Long, itineraryIndex: Int) = "trip_departure_${tripId}_$itineraryIndex"
 
 @Composable
 private fun MoveButton(isUp: Boolean, enabled: Boolean, tripName: String, onClick: () -> Unit) {

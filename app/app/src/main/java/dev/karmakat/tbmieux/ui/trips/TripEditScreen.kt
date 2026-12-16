@@ -23,6 +23,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
@@ -304,10 +305,12 @@ private fun ItineraryCard(index: Int, steps: List<Step>, state: TripEditUiState,
                 )
                 if (state.itineraries.size > 1) {
                     val description = stringResource(R.string.trip_itinerary_remove_description, index + 1)
-                    TextButton(
+                    IconButton(
                         onClick = { actions.removeItinerary(index) },
-                        modifier = Modifier.defaultMinSize(minHeight = 48.dp).semantics { contentDescription = description },
-                    ) { Text(stringResource(R.string.trip_itinerary_remove)) }
+                        modifier = Modifier.size(48.dp).testTag("itinerary_remove_$index"),
+                    ) {
+                        Icon(Icons.Default.Delete, contentDescription = description, tint = MaterialTheme.colorScheme.error)
+                    }
                 }
             }
             if (steps.isEmpty()) {
@@ -358,7 +361,7 @@ private fun StepRow(itineraryIndex: Int, stepIndex: Int, step: Step, actions: Tr
             }
         }
         IconButton(onClick = { actions.removeStep(itineraryIndex, stepIndex) }, modifier = Modifier.size(48.dp)) {
-            Icon(Icons.Default.Close, contentDescription = removeDescription)
+            Icon(Icons.Default.Close, contentDescription = removeDescription, tint = MaterialTheme.colorScheme.error)
         }
     }
 }
