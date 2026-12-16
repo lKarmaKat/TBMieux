@@ -43,6 +43,14 @@ class TripMapTest {
     }
 
     @Test
+    fun `descente - un arret repete (A B A C) est propose une seule fois, sans la montee`() {
+        val repeated = listOf(listOf("A", "B", "A", "C"))
+        assertEquals(setOf("B", "C"), stopsAfter(repeated, "A"))
+        assertEquals(setOf("A", "C"), stopsAfter(repeated, "B"))
+        assertEquals(setOf("A", "B", "C"), stopsOfSequences(repeated))
+    }
+
+    @Test
     fun `montee - tous les arrets des sequences du couple`() {
         assertEquals(setOf("A", "B", "C", "D", "E", "F"), stopsOfSequences(sequences))
         assertEquals(emptySet<String>(), stopsOfSequences(emptyList()))

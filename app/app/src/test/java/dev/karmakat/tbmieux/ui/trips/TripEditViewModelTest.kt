@@ -548,6 +548,27 @@ class TripEditViewModelTest {
         testScheduler.advanceUntilIdle()
         assertNull(plain.state.value.form)
     }
+
+    @Test
+    fun `arret renvoye par la carte - pose dans le champ, ignore si le formulaire est ferme ou l'arret hors ligne`() = runTest {
+        val vm = vm()
+        testScheduler.advanceUntilIdle()
+        // Formulaire fermé : ignoré.
+        vm.onStopPicked(StepStopRole.Board, manege.stopPointRef)
+        assertNull(vm.state.value.form)
+        vm.openStepForm(0)
+        testScheduler.advanceUntilIdle()
+        vm.selectLine(l1)
+        testScheduler.advanceUntilIdle()
+        // Arrêt hors ligne : ignoré.
+        vm.onStopPicked(StepStopRole.Board, "HORS_LIGNE")
+        assertNull(vm.state.value.form!!.board)
+        // Arrêt de la ligne : posé dans le bon champ.
+        vm.onStopPicked(StepStopRole.Board, manege.stopPointRef)
+        vm.onStopPicked(StepStopRole.Alight, quinconces.stopPointRef)
+        assertEquals(manege, vm.state.value.form!!.board)
+        assertEquals(quinconces, vm.state.value.form!!.alight)
+    }
 }
 
 private typealias TestScopeAlias = kotlinx.coroutines.test.TestScope
