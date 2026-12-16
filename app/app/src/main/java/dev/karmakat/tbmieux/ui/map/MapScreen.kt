@@ -189,6 +189,7 @@ fun MapRoute(
             context.startActivitySafely(Intent(Settings.ACTION_LOCATION_SOURCE_SETTINGS)) { scope.launch { snackbar.showSnackbar(settingsFailed) } }
         },
         onDismiss = viewModel::dismissLocateMessage,
+        onClear = viewModel::clearLocation,
     )
     LaunchedEffect(viewModel) {
         viewModel.events.collect { event ->
@@ -337,6 +338,7 @@ fun MapScreen(
                         onToggleDetent = onToggleDetent,
                         onCloseCourse = onCloseCourse,
                         onAddToTrip = onAddToTrip,
+                        onClearLocation = locateActions.onClear,
                     )
                 }
             }
@@ -476,6 +478,7 @@ private fun BottomPanel(
     onToggleDetent: () -> Unit,
     onCloseCourse: () -> Unit,
     onAddToTrip: () -> Unit,
+    onClearLocation: () -> Unit,
 ) {
     val sheet = state.sheet
     val course = sheet?.course
@@ -491,7 +494,7 @@ private fun BottomPanel(
     ) {
         if (sheet == null) {
             if (state.userFix != null) {
-                UserNearbyContent(state.userNearby, state.stopsAvailable, state.ready, onStopTapped)
+                UserNearbyContent(state.userNearby, state.stopsAvailable, state.ready, onStopTapped, onClearLocation)
             } else {
                 NearbyContent(state.nearby, state.ready, onStopTapped)
             }
@@ -751,6 +754,8 @@ class LocateActions(
     val onOpenAppSettings: () -> Unit = {},
     val onOpenLocationSettings: () -> Unit = {},
     val onDismiss: () -> Unit = {},
+    /** « Effacer ma position » : retour à la liste des arrêts proches du centre de la carte. */
+    val onClear: () -> Unit = {},
     /** Demande de permission en cours : le bouton est désactivé. */
     val busy: Boolean = false,
 )
@@ -773,6 +778,7 @@ const val MAP_LOCATE_MESSAGE_TAG = "map_locate_message"
 const val MAP_LOCATE_RETRY_TAG = "map_locate_retry"
 const val MAP_LOCATE_SETTINGS_TAG = "map_locate_settings"
 const val MAP_USER_NEARBY_TAG = "map_user_nearby"
+const val MAP_CLEAR_LOCATION_TAG = "map_clear_location"
 const val MAP_USER_NEARBY_EMPTY_TAG = "map_user_nearby_empty"
 const val MAP_USER_NEARBY_UNAVAILABLE_TAG = "map_user_nearby_unavailable"
 const val MAP_ADD_TRIP_TAG = "map_add_trip"
@@ -863,14 +869,19 @@ private fun LocateIcon(color: Color) {
  * distance à vol d'oiseau et ses lignes ; le toucher ouvre la fiche du quai le plus proche.
  */
 @Composable
-private fun UserNearbyContent(nearby: List<NearbyGroup>, stopsAvailable: Boolean, ready: Boolean, onStopTapped: (String) -> Unit) {
+private fun UserNearbyContent(nearby: List<NearbyGroup>, stopsAvailable: Boolean, ready: Boolean, onStopTapped: (String) -> Unit, onClearLocation: () -> Unit) {
     Column(Modifier.testTag(MAP_USER_NEARBY_TAG)) {
-        Text(
-            stringResource(R.string.map_user_nearby_title),
-            Modifier.padding(start = 16.dp, top = 14.dp, end = 16.dp, bottom = 6.dp).semantics { heading() },
-            style = MaterialTheme.typography.titleMedium,
-            fontWeight = FontWeight.Bold,
-        )
+        Row(Modifier.fillMaxWidth().padding(start = 16.dp, top = 6.dp, end = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+            Text(
+                stringResource(R.string.map_user_nearby_title),
+                Modifier.weight(1f).semantics { heading() },
+                style = MaterialTheme.typography.titleMedium,
+                fontWeight = FontWeight.Bold,
+            )
+            TextButton(onClick = onClearLocation, Modifier.defaultMinSize(minHeight = 48.dp).testTag(MAP_CLEAR_LOCATION_TAG)) {
+                Text(stringResource(R.string.map_user_clear))
+            }
+        }
         if (nearby.isEmpty() && !stopsAvailable) {
             // Arrêts pas (encore) lus : on ne dit pas qu'il n'y en a aucun à proximité.
             Text(

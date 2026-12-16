@@ -252,6 +252,15 @@ class MapViewModel(
     /** La permission a été refusée ([permanent] : on ne peut plus la redemander depuis l'application). La carte reste utilisable. */
     fun onPermissionDenied(permanent: Boolean) = fail(if (permanent) LocateFailure.DeniedPermanently else LocateFailure.Denied)
 
+    /**
+     * « Effacer ma position » : oublie la position (point bleu retiré, retour à la liste des arrêts proches du centre de la carte) ;
+     * annule aussi une recherche en cours. La caméra ne bouge pas.
+     */
+    fun clearLocation() {
+        locateJob?.cancel()
+        _state.update { it.copy(userFix = null, userNearby = emptyList(), locate = LocateStatus.Idle) }
+    }
+
     /** Message de position fermé. */
     fun dismissLocateMessage() {
         if (_state.value.locate is LocateStatus.Failed) _state.update { it.copy(locate = LocateStatus.Idle) }

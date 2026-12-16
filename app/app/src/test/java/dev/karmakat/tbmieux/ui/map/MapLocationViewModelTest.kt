@@ -225,6 +225,41 @@ class MapLocationViewModelTest {
     }
 
     @Test
+    fun `effacer ma position - point bleu et arrets proches de vous retires, liste du centre de la carte, camera inchangee`() = runTest(main.dispatcher) {
+        provider.result = LocationResult.Found(here)
+        val vm = started()
+        vm.locate()
+        runCurrent()
+        assertEquals(here, vm.uiState.value.userFix)
+        val camera = vm.uiState.value.camera
+        vm.clearLocation()
+        val state = vm.uiState.value
+        assertNull(state.userFix)
+        assertTrue(state.userNearby.isEmpty())
+        assertEquals(LocateStatus.Idle, state.locate)
+        assertEquals(camera, state.camera)
+        assertTrue("la liste du centre de la carte est de nouveau alimentée", state.nearby.isNotEmpty())
+        // Une nouvelle position reste possible.
+        vm.locate()
+        runCurrent()
+        assertEquals(here, vm.uiState.value.userFix)
+    }
+
+    @Test
+    fun `effacer pendant la recherche - la demande en cours est annulee et aucune position n'apparait ensuite`() = runTest(main.dispatcher) {
+        provider.gate = CompletableDeferred()
+        provider.result = LocationResult.Found(here)
+        val vm = started()
+        vm.locate()
+        runCurrent()
+        vm.clearLocation()
+        runCurrent()
+        assertTrue(provider.cancelled)
+        assertEquals(LocateStatus.Idle, vm.uiState.value.locate)
+        assertNull(vm.uiState.value.userFix)
+    }
+
+    @Test
     fun `+ Trajet - montee, ligne et sens du couple affiche - rien sans fiche ni sans couple`() = runTest(main.dispatcher) {
         val vm = started()
         assertNull(vm.tripPrefill())

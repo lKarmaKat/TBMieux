@@ -48,6 +48,7 @@ class MapPositionScreenUiTest {
         onOpenAppSettings = { calls += "app-settings" },
         onOpenLocationSettings = { calls += "location-settings" },
         onDismiss = { calls += "dismiss" },
+        onClear = { calls += "clear" },
     )
 
     private fun show(state: MapUiState, pick: Boolean = false) {
@@ -159,6 +160,20 @@ class MapPositionScreenUiTest {
         assertEquals(listOf(MapScenario.quinconces.stopPointRef), tapped)
         // La liste du centre de la carte n'est pas affichée en même temps.
         compose.onNode(hasTestTag(MAP_NEARBY_TAG)).assertDoesNotExist()
+    }
+
+    @Test
+    fun `Effacer ma position - bouton dans la liste proches de vous, absent sans position`() {
+        show(base.copy(userFix = here, userNearby = listOf(nearby("Manège", manege.stopPointRef, 12))))
+        compose.onNode(hasTestTag(MAP_CLEAR_LOCATION_TAG)).assertIsEnabled().performSemanticsAction(SemanticsActions.OnClick)
+        assertEquals(listOf("clear"), calls)
+        compose.onNodeWithText("Effacer ma position").assertExists()
+    }
+
+    @Test
+    fun `sans position - pas de bouton Effacer ma position`() {
+        show(base)
+        compose.onNode(hasTestTag(MAP_CLEAR_LOCATION_TAG)).assertDoesNotExist()
     }
 
     @Test
