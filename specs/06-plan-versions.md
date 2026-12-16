@@ -164,3 +164,11 @@ Chaque escalade est **signalée explicitement** dans la PR (raison, tâche conce
 - Environnement : Maven Central répond 429 durablement ; miroir `https://maven-central.storage-download.googleapis.com/maven2/` utilisable (script d'init Gradle réécrivant l'URL de repo.maven.apache.org ; JAR Robolectric posés dans `~/.m2`).
 - Leçon de revue : un callback ajouté à un `…Route` doit être transmis à l'écran ; `TripsNavigationWiringTest` passe par le vrai `TbmNavHost`.
 - Reste : S9b (estimated-timetable, calcul, détail, widget, conversion des favoris).
+
+## Constats de S9b (16/12/2026) — v0.10.0
+
+- Fait : API `estimated-timetable` (cache mémoire 60 s, requête mutualisée, 3 requêtes au plus), `TripCalculator` (correspondances avec marge), détail du trajet (onglets 1/2/3, Précédent/Suivant, fin de service grisée, causes distinguées : arrêt non desservi, horaire incomplet), widget Glance des trajets séparé (ordre fixe, actif en grand, inactif atténué, plus rapide en vert, réveil aux bornes de plage), conversion applicative des favoris en trajets (idempotente, sans migration Room). 939 tests, 0 échec, 3 ignorés ; lint 0 erreur.
+- Choix : `Status:false` normal pour estimated-timetable ; arrivée prévue aberrante (−5 / +90 min) remplacée par le départ prévu du même appel puis par le théorique ; détail ouvert par le bouton « Prochains départs » (la carte ouvre l'édition) ; résultats du widget en mémoire (« Non chargé » après mort du processus).
+- À vérifier sur appareil : rendu du widget (hauteur, défilement, atténuation au soleil), thème sombre du détail, TalkBack des onglets, coût en données (~120 Ko par ligne et sens, aucun plafond horaire), cohérence des sens 0/1 hors ligne 1, seuil « ~10 courses » de l'horaire.
+- Points restants : doublon rare de conversion si un trajet converti est modifié après un échec partiel ; `TripsFlowUiTest` intermittent sous charge ; cause réseau d'un échec d'horaire classée « serveur ». Détail dans `app/README.md`.
+- Reste de la v2 : carte (C1 à C5, `specs/09-carte-arrets.md`).
