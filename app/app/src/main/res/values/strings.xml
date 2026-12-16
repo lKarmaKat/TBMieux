@@ -658,4 +658,22 @@
     <string name="course_stop_description">%1$s, %2$s</string>
     <string name="course_boarding_description">Arrêt de montée, %1$s, %2$s</string>
     <string name="course_note">Le tracé de la ligne est affiché sur la carte. Les horaires de passage sont théoriques (GTFS) : ils ne tiennent pas compte du temps réel.</string>
+    <!-- C3 : position, arrêts proches de l'utilisateur, « + Trajet » -->
+    <string name="map_locate_description">Ma position : centrer la carte sur ma position et afficher les arrêts proches</string>
+    <string name="map_locate_progress_description">Recherche de votre position en cours</string>
+    <string name="map_locate_denied">Position non autorisée. La carte reste utilisable : cherchez un arrêt par son nom.</string>
+    <string name="map_locate_denied_permanently">Position refusée. Pour voir les arrêts proches de vous, autorisez la position dans les réglages de l\'application. La carte reste utilisable.</string>
+    <string name="map_locate_disabled">La localisation est désactivée sur l\'appareil. La carte reste utilisable.</string>
+    <string name="map_locate_unavailable">Position introuvable pour le moment. La carte reste utilisable.</string>
+    <string name="map_locate_dismiss">Fermer le message</string>
+    <string name="map_locate_settings_app">Réglages de l\'application</string>
+    <string name="map_locate_settings_location">Réglages de localisation</string>
+    <string name="map_locate_settings_failed">Impossible d\'ouvrir les réglages.</string>
+    <string name="map_user_nearby_title">Arrêts proches de vous</string>
+    <string name="map_user_nearby_empty">Aucun arrêt à moins de %1$d m de votre position. Cherchez un arrêt par son nom.</string>
+    <string name="sheet_add_trip">+ Trajet</string>
+    <string name="sheet_add_trip_description">Ajouter cet arrêt à un nouveau trajet : ligne %1$s, direction %2$s</string>
+    <string name="sheet_add_trip_disabled_description">Ajouter cet arrêt à un nouveau trajet</string>
+    <string name="sheet_add_trip_disabled">Choisissez d\'abord un sens pour ajouter l\'arrêt à un trajet.</string>
+    <string name="course_add_trip">Ajouter à un trajet</string>
 </resources>

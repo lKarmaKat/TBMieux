@@ -1,6 +1,7 @@
 package dev.karmakat.tbmieux.ui.navigation
 
 import android.content.Intent
+import android.net.Uri
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -20,6 +21,7 @@ import androidx.navigation.compose.composable
 import androidx.navigation.compose.rememberNavController
 import dev.karmakat.tbmieux.AppContainer
 import dev.karmakat.tbmieux.BuildConfig
+import dev.karmakat.tbmieux.domain.TripPrefill
 import dev.karmakat.tbmieux.ui.add.AddFavoriteRoute
 import dev.karmakat.tbmieux.ui.add.AddFavoriteViewModel
 import dev.karmakat.tbmieux.ui.alerts.AlertsRoute
@@ -65,6 +67,16 @@ object Routes {
     const val MAP = "map"
     const val MAP_PICK = "map-pick"
     const val TRIP_NEW = "trip-new"
+
+    /** Nouveau trajet préremplie depuis la carte (« + Trajet », « Ajouter à un trajet ») : montée, ligne et sens en arguments. */
+    const val TRIP_NEW_FROM_STOP_BOARD_ARG = "board"
+    const val TRIP_NEW_FROM_STOP_LINE_ARG = "line"
+    const val TRIP_NEW_FROM_STOP_DIRECTION_ARG = "dir"
+    const val TRIP_NEW_FROM_STOP = "trip-new-from-stop?$TRIP_NEW_FROM_STOP_BOARD_ARG={$TRIP_NEW_FROM_STOP_BOARD_ARG}&$TRIP_NEW_FROM_STOP_LINE_ARG={$TRIP_NEW_FROM_STOP_LINE_ARG}&$TRIP_NEW_FROM_STOP_DIRECTION_ARG={$TRIP_NEW_FROM_STOP_DIRECTION_ARG}"
+
+    fun tripNewFromStop(prefill: TripPrefill) =
+        "trip-new-from-stop?$TRIP_NEW_FROM_STOP_BOARD_ARG=${Uri.encode(prefill.boardStopRef)}" +
+            "&$TRIP_NEW_FROM_STOP_LINE_ARG=${Uri.encode(prefill.lineRef)}&$TRIP_NEW_FROM_STOP_DIRECTION_ARG=${Uri.encode(prefill.directionRef)}"
     const val TRIP_ID_ARG = "tripId"
     const val TRIP_EDIT = "trip/{$TRIP_ID_ARG}"
 
@@ -291,8 +303,29 @@ fun TbmNavHost(
             val tripId = checkNotNull(entry.arguments?.getLong(Routes.TRIP_ID_ARG))
             TripEditDestination(container, tripId = tripId, onClose = { navController.popBackStack() })
         }
+        composable(
+            route = Routes.TRIP_NEW_FROM_STOP,
+            arguments = listOf(
+                navArgument(Routes.TRIP_NEW_FROM_STOP_BOARD_ARG) { type = NavType.StringType; nullable = true; defaultValue = null },
+                navArgument(Routes.TRIP_NEW_FROM_STOP_LINE_ARG) { type = NavType.StringType; nullable = true; defaultValue = null },
+                navArgument(Routes.TRIP_NEW_FROM_STOP_DIRECTION_ARG) { type = NavType.StringType; nullable = true; defaultValue = null },
+            ),
+        ) { entry ->
+            val board = entry.arguments?.getString(Routes.TRIP_NEW_FROM_STOP_BOARD_ARG)
+            val line = entry.arguments?.getString(Routes.TRIP_NEW_FROM_STOP_LINE_ARG)
+            val direction = entry.arguments?.getString(Routes.TRIP_NEW_FROM_STOP_DIRECTION_ARG)
+            // Arguments incomplets : un nouveau trajet ordinaire, jamais un plantage.
+            val prefill = if (board != null && line != null && direction != null) TripPrefill(board, line, direction) else null
+            TripEditDestination(container, tripId = null, prefill = prefill, onClose = { navController.popBackStack() })
+        }
         composable(Routes.MAP) {
-            MapDestination(container, pickMode = false, onBack = { navController.popBackStack() }, onPicked = {})
+            MapDestination(
+                container,
+                pickMode = false,
+                onBack = { navController.popBackStack() },
+                onPicked = {},
+                onAddToTrip = { navController.navigate(Routes.tripNewFromStop(it)) { launchSingleTop = true } },
+            )
         }
         composable(Routes.MAP_PICK) {
             MapDestination(
@@ -340,7 +373,13 @@ fun TbmNavHost(
 }
 
 @Composable
-private fun MapDestination(container: AppContainer, pickMode: Boolean, onBack: () -> Unit, onPicked: (String) -> Unit) {
+private fun MapDestination(
+    container: AppContainer,
+    pickMode: Boolean,
+    onBack: () -> Unit,
+    onPicked: (String) -> Unit,
+    onAddToTrip: (TripPrefill) -> Unit = {},
+) {
     val viewModel: MapViewModel = viewModel(
         key = if (pickMode) "map-pick" else "map",
         factory = viewModelFactory {
@@ -358,16 +397,17 @@ private fun MapDestination(container: AppContainer, pickMode: Boolean, onBack: (
                     alertCache = container.alertCache,
                     refreshAlerts = container.refreshAlerts,
                     retryImport = container.retryGtfsImport,
+                    locationProvider = container.locationProvider,
                 )
             }
         },
     )
     val surface = container.mapSurfaceOverride ?: remember { MapLibreSurface() }
-    MapRoute(viewModel = viewModel, surface = surface, onBack = onBack, onPicked = onPicked)
+    MapRoute(viewModel = viewModel, surface = surface, onBack = onBack, onPicked = onPicked, onAddToTrip = onAddToTrip)
 }
 
 @Composable
-private fun TripEditDestination(container: AppContainer, tripId: Long?, onClose: () -> Unit) {
+private fun TripEditDestination(container: AppContainer, tripId: Long?, onClose: () -> Unit, prefill: TripPrefill? = null) {
     val viewModel: TripEditViewModel = viewModel(
         factory = viewModelFactory {
             initializer {
@@ -376,6 +416,7 @@ private fun TripEditDestination(container: AppContainer, tripId: Long?, onClose:
                     trips = container.tripRepository,
                     catalog = container.stopCatalog,
                     directions = container.directionResolver,
+                    prefill = prefill,
                 )
             }
         },

@@ -14,6 +14,8 @@ import dev.karmakat.tbmieux.domain.GeoPoint
 import dev.karmakat.tbmieux.domain.GtfsLookup
 import dev.karmakat.tbmieux.domain.LastStopStore
 import dev.karmakat.tbmieux.domain.LineSummary
+import dev.karmakat.tbmieux.domain.LocationProvider
+import dev.karmakat.tbmieux.domain.LocationResult
 import dev.karmakat.tbmieux.domain.MapStop
 import dev.karmakat.tbmieux.domain.RouteColors
 import dev.karmakat.tbmieux.domain.Wheelchair
@@ -110,6 +112,10 @@ class FakeMapSurface : MapSurface {
             )
             Text("camera=${model.camera.id}:${model.camera.target.latitude},${model.camera.target.longitude}@${model.camera.zoom}", Modifier.testTag("fake_map_camera"))
             Text("dark=${model.dark}", Modifier.testTag("fake_map_dark"))
+            Text(
+                model.userPosition?.let { "user=${it.point.latitude},${it.point.longitude}±${it.accuracyMeters}" } ?: "user=none",
+                Modifier.testTag("fake_map_user"),
+            )
             model.stops.forEach { stop ->
                 Text(
                     "pastille ${stop.stopPointRef}",
@@ -117,6 +123,33 @@ class FakeMapSurface : MapSurface {
                 )
             }
         }
+    }
+}
+
+/** Position ponctuelle de test : résultat réglable, nombre d'appels, attente optionnelle (porte) et annulation observable. */
+class FakeLocationProvider(var result: LocationResult = LocationResult.Unavailable) : LocationProvider {
+    var calls = 0
+        private set
+
+    /** Si posée, `currentLocation` attend (la demande reste « en cours »). */
+    var gate: kotlinx.coroutines.CompletableDeferred<Unit>? = null
+    var error: Exception? = null
+
+    /** Vrai si une demande en cours a été annulée. */
+    @Volatile
+    var cancelled = false
+        private set
+
+    override suspend fun currentLocation(): LocationResult {
+        calls++
+        try {
+            gate?.await()
+        } catch (e: kotlinx.coroutines.CancellationException) {
+            cancelled = true
+            throw e
+        }
+        error?.let { throw it }
+        return result
     }
 }
 

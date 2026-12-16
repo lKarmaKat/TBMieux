@@ -142,6 +142,11 @@ data class MapUiState(
     val pickMode: Boolean = false,
     /** Dernier message de la recherche : « plusieurs quais, touchez celui voulu ». */
     val severalQuays: Boolean = false,
+    /** Position de l'utilisateur (C3), en mémoire seulement : jamais stockée ni envoyée ; `null` tant qu'il n'a pas touché « Ma position ». */
+    val userFix: UserFix? = null,
+    /** Arrêts proches de [userFix] (rayon et nombre : [NearbyDefaults]), regroupés par nom. */
+    val userNearby: List<NearbyGroup> = emptyList(),
+    val locate: LocateStatus = LocateStatus.Idle,
 ) {
     val showZoomHint: Boolean get() = zoom < MapDefaults.MIN_STOP_ZOOM
 
@@ -158,6 +163,27 @@ data class MapUiState(
         val stop = sheet?.stop ?: return null
         return favorites.firstOrNull { it.stopPointRef == stop.stopPointRef && it.lineRef == key.lineRef && it.directionRef == key.directionRef }
     }
+}
+
+/** Avancement de « Ma position » (specs/09 §7). */
+sealed interface LocateStatus {
+    data object Idle : LocateStatus
+    data object Locating : LocateStatus
+    data class Failed(val reason: LocateFailure) : LocateStatus
+}
+
+enum class LocateFailure {
+    /** Permission refusée : on peut la redemander. */
+    Denied,
+
+    /** Permission refusée sans pouvoir être redemandée : seuls les réglages de l'application la rétablissent. */
+    DeniedPermanently,
+
+    /** Localisation désactivée dans les réglages de l'appareil. */
+    Disabled,
+
+    /** Aucune position obtenue (délai écoulé, aucun fournisseur). */
+    Unavailable,
 }
 
 /** Dernier arrêt dont la fiche a été ouverte : centre de la carte à la prochaine ouverture (aucune localisation en C1). */

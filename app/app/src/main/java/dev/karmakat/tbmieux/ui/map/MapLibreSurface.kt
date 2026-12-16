@@ -25,6 +25,7 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.compose.ui.platform.LocalLifecycleOwner
 import dev.karmakat.tbmieux.domain.MapDefaults
+import dev.karmakat.tbmieux.domain.accuracyRing
 import org.maplibre.android.MapLibre
 import org.maplibre.android.camera.CameraUpdateFactory
 import org.maplibre.android.geometry.LatLng
@@ -34,6 +35,7 @@ import org.maplibre.android.maps.Style
 import org.maplibre.android.module.http.HttpRequestUtil
 import org.maplibre.android.style.expressions.Expression
 import org.maplibre.android.style.layers.CircleLayer
+import org.maplibre.android.style.layers.FillLayer
 import org.maplibre.android.style.layers.LineLayer
 import org.maplibre.android.style.layers.PropertyFactory
 import org.maplibre.android.style.layers.SymbolLayer
@@ -43,6 +45,7 @@ import org.maplibre.geojson.Feature
 import org.maplibre.geojson.FeatureCollection
 import org.maplibre.geojson.LineString
 import org.maplibre.geojson.Point
+import org.maplibre.geojson.Polygon
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.delay
@@ -236,6 +239,27 @@ class MapLibreSurface : MapSurface {
             m.style?.getSourceAs<GeoJsonSource>(STOPS_SOURCE)?.setGeoJson(json)
         }
 
+        // Point bleu et cercle de précision (position ponctuelle de l'utilisateur, C3) : rien d'autre n'est dessiné sans position.
+        LaunchedEffect(map, styleVersion, model.userPosition) {
+            val style = map?.style ?: return@LaunchedEffect
+            val fix = model.userPosition
+            val dot = style.getSourceAs<GeoJsonSource>(USER_SOURCE) ?: return@LaunchedEffect
+            val accuracy = style.getSourceAs<GeoJsonSource>(USER_ACCURACY_SOURCE) ?: return@LaunchedEffect
+            if (fix == null) {
+                dot.setGeoJson(FeatureCollection.fromFeatures(emptyList<Feature>()))
+                accuracy.setGeoJson(FeatureCollection.fromFeatures(emptyList<Feature>()))
+            } else {
+                dot.setGeoJson(Feature.fromGeometry(Point.fromLngLat(fix.point.longitude, fix.point.latitude)))
+                val radius = fix.accuracyMeters?.toDouble()?.takeIf { it >= MIN_ACCURACY_RING_METERS }?.coerceAtMost(MAX_ACCURACY_RING_METERS)
+                if (radius == null) {
+                    accuracy.setGeoJson(FeatureCollection.fromFeatures(emptyList<Feature>()))
+                } else {
+                    val ring = accuracyRing(fix.point, radius).map { Point.fromLngLat(it.longitude, it.latitude) }
+                    accuracy.setGeoJson(Feature.fromGeometry(Polygon.fromLngLats(listOf(ring))))
+                }
+            }
+        }
+
         LaunchedEffect(map, styleVersion, model.selectedStopRef) {
             val style = map?.style ?: return@LaunchedEffect
             style.getLayerAs<CircleLayer>(SELECTED_LAYER)?.setFilter(Expression.eq(Expression.get("ref"), Expression.literal(model.selectedStopRef.orEmpty())))
@@ -279,6 +303,23 @@ class MapLibreSurface : MapSurface {
                 PropertyFactory.lineCap("round"),
                 PropertyFactory.lineJoin("round"),
                 PropertyFactory.lineColor("#0B5CAD"),
+            ),
+        )
+        // Position de l'utilisateur sous les arrêts : cercle de précision puis point bleu cerclé de blanc.
+        style.addSource(GeoJsonSource(USER_ACCURACY_SOURCE, FeatureCollection.fromFeatures(emptyList<Feature>())))
+        style.addLayer(
+            FillLayer(USER_ACCURACY_LAYER, USER_ACCURACY_SOURCE).withProperties(
+                PropertyFactory.fillColor(USER_BLUE),
+                PropertyFactory.fillOpacity(0.15f),
+            ),
+        )
+        style.addSource(GeoJsonSource(USER_SOURCE, FeatureCollection.fromFeatures(emptyList<Feature>())))
+        style.addLayer(
+            CircleLayer(USER_LAYER, USER_SOURCE).withProperties(
+                PropertyFactory.circleColor(USER_BLUE),
+                PropertyFactory.circleRadius(8f),
+                PropertyFactory.circleStrokeColor("#FFFFFF"),
+                PropertyFactory.circleStrokeWidth(3f),
             ),
         )
         style.addSource(
@@ -352,6 +393,13 @@ class MapLibreSurface : MapSurface {
         const val CLUSTER_COUNT_LAYER = "stops-cluster-count"
         const val STOP_LAYER = "stops-circle"
         const val SELECTED_LAYER = "stops-selected"
+        const val USER_SOURCE = "user"
+        const val USER_LAYER = "user-dot"
+        const val USER_ACCURACY_SOURCE = "user-accuracy"
+        const val USER_ACCURACY_LAYER = "user-accuracy-fill"
+        const val USER_BLUE = "#1A73E8"
+        const val MIN_ACCURACY_RING_METERS = 15.0
+        const val MAX_ACCURACY_RING_METERS = 3_000.0
         const val CAMERA_ANIMATION_MS = 500
         const val SAVED_STATE_KEY = "tbmieux_maplibre_view"
         const val STYLE_MAX_TRIES = 2

@@ -19,6 +19,7 @@ import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -49,15 +50,17 @@ import dev.karmakat.tbmieux.ui.common.LineBadge
 const val COURSE_PANEL_TAG = "course_panel"
 const val COURSE_BACK_TAG = "course_back"
 const val COURSE_STATUS_TAG = "course_status"
+const val COURSE_ADD_TRIP_TAG = "course_add_trip"
 
 fun courseStopTag(index: Int) = "course_stop_$index"
 
 /**
  * Détail d'une course (specs/09 §3.4) : arrêts et heures THÉORIQUES, arrêt de montée marqué ; le tracé est sur la carte, au-dessus.
- * « Ajouter à un trajet » n'est pas proposé (écart noté dans la spec : l'édition d'un trajet n'a pas d'entrée préremplie).
+ * « Ajouter à un trajet » ([onAddToTrip], absent en mode « choisir un arrêt ») ouvre un nouveau trajet dont la première étape est
+ * préremplie : montée = arrêt de la fiche, ligne et sens du couple affiché.
  */
 @Composable
-fun CoursePanel(state: MapUiState, sheet: StopSheet, course: CourseView, maxHeight: Dp, onBack: () -> Unit) {
+fun CoursePanel(state: MapUiState, sheet: StopSheet, course: CourseView, maxHeight: Dp, onBack: () -> Unit, onAddToTrip: (() -> Unit)? = null) {
     val couple = sheet.selectedCouple
     val official = couple?.let { state.colors[it.key.lineRef] }
     val lineColor = couple?.let { lineBadgeColors(official, it.line.code) }
@@ -87,6 +90,14 @@ fun CoursePanel(state: MapUiState, sheet: StopSheet, course: CourseView, maxHeig
                     )
                     Text(stringResource(R.string.course_subtitle, terminus), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
+            }
+            if (onAddToTrip != null && couple != null) {
+                val addDescription = stringResource(R.string.sheet_add_trip_description, couple.line.code, couple.spokenLabel ?: couple.label)
+                OutlinedButton(
+                    onClick = onAddToTrip,
+                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp).defaultMinSize(minHeight = 48.dp).testTag(COURSE_ADD_TRIP_TAG)
+                        .semantics { contentDescription = addDescription },
+                ) { Text(stringResource(R.string.course_add_trip)) }
             }
             when {
                 course.loading -> Status(stringResource(R.string.course_loading))

@@ -1,6 +1,22 @@
 package dev.karmakat.tbmieux.ui.map
 
 import android.content.ActivityNotFoundException
+import android.Manifest
+import android.app.Activity
+import android.content.Context
+import android.content.ContextWrapper
+import android.content.pm.PackageManager
+import android.provider.Settings
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.material3.OutlinedButton
+import androidx.core.app.ActivityCompat
+import androidx.core.content.ContextCompat
+import dev.karmakat.tbmieux.domain.LocateFailure
+import dev.karmakat.tbmieux.domain.LocateStatus
+import dev.karmakat.tbmieux.domain.NearbyDefaults
+import dev.karmakat.tbmieux.domain.NearbyGroup
+import dev.karmakat.tbmieux.domain.TripPrefill
 import android.content.Intent
 import android.net.Uri
 import androidx.activity.compose.BackHandler
@@ -124,6 +140,8 @@ fun MapRoute(
     surface: MapSurface,
     onBack: () -> Unit,
     onPicked: (String) -> Unit,
+    /** « + Trajet » et « Ajouter à un trajet » : ouvre l'édition d'un nouveau trajet préremplie (montée, ligne, sens). */
+    onAddToTrip: (TripPrefill) -> Unit = {},
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     val snackbar = remember { SnackbarHostState() }
@@ -134,6 +152,32 @@ fun MapRoute(
     val failed = stringResource(R.string.favorite_map_failed)
     val practicalUrl = stringResource(R.string.practical_url)
     val practicalFailed = stringResource(R.string.practical_failed)
+    val settingsFailed = stringResource(R.string.map_locate_settings_failed)
+    // Ma position : la permission n'est demandée qu'au toucher du bouton, jamais à l'ouverture de la carte.
+    val activity = context.findActivity()
+    val permissionLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { result ->
+        if (result.values.any { it }) {
+            viewModel.locate()
+        } else {
+            // Sans explication possible du système, le refus est définitif : seuls les réglages de l'application le lèvent.
+            val canAskAgain = activity != null && LOCATION_PERMISSIONS.any { ActivityCompat.shouldShowRequestPermissionRationale(activity, it) }
+            viewModel.onPermissionDenied(permanent = !canAskAgain)
+        }
+    }
+    val locateActions = LocateActions(
+        onLocate = {
+            if (hasLocationPermission(context)) viewModel.locate() else permissionLauncher.launch(LOCATION_PERMISSIONS)
+        },
+        onOpenAppSettings = {
+            context.startActivitySafely(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.fromParts("package", context.packageName, null))) {
+                scope.launch { snackbar.showSnackbar(settingsFailed) }
+            }
+        },
+        onOpenLocationSettings = {
+            context.startActivitySafely(Intent(Settings.ACTION_LOCATION_SOURCE_SETTINGS)) { scope.launch { snackbar.showSnackbar(settingsFailed) } }
+        },
+        onDismiss = viewModel::dismissLocateMessage,
+    )
     LaunchedEffect(viewModel) {
         viewModel.events.collect { event ->
             when (event) {
@@ -197,6 +241,8 @@ fun MapRoute(
         onToggleDetent = viewModel::toggleDetent,
         onCloseCourse = viewModel::closeCourse,
         fullActions = fullActions,
+        locateActions = locateActions,
+        onAddToTrip = { viewModel.tripPrefill()?.let(onAddToTrip) },
     )
 }
 
@@ -226,6 +272,8 @@ fun MapScreen(
     onToggleDetent: () -> Unit,
     onCloseCourse: () -> Unit,
     fullActions: FullSheetActions,
+    locateActions: LocateActions = LocateActions(),
+    onAddToTrip: () -> Unit = {},
 ) {
     // Plein écran : la fiche recouvre la carte et ses commandes ; le détail d'une course redonne la carte (tracé) au-dessus d'un panneau.
     val fullOpen = state.sheet?.let { it.detent == SheetDetent.Full && it.course == null } == true
@@ -240,7 +288,7 @@ fun MapScreen(
             // Une carte est peu utilisable avec TalkBack : sa description renvoie vers la recherche et la liste (alternative complète).
             Box(Modifier.fillMaxSize().semantics { contentDescription = mapDescription }) {
                 surface.Content(
-                    model = MapSurfaceModel(state.stops, state.selectedStopRef, state.route, state.camera, state.center, state.zoom, dark),
+                    model = MapSurfaceModel(state.stops, state.selectedStopRef, state.route, state.camera, state.center, state.zoom, dark, state.userFix),
                     callbacks = callbacks,
                     modifier = Modifier.fillMaxSize(),
                 )
@@ -254,6 +302,7 @@ fun MapScreen(
                 SearchBar(state, onBack, onQueryChange, onClearSearch)
                 SearchResults(state.search, onSelectGroup)
                 Pills(state, baseMapAvailable, onRetryLoad)
+                LocateControls(state, locateActions)
             }
 
             BoxWithConstraints(Modifier.align(Alignment.BottomCenter).fillMaxWidth()) {
@@ -275,6 +324,7 @@ fun MapScreen(
                         onDetentDown = onDetentDown,
                         onToggleDetent = onToggleDetent,
                         onCloseCourse = onCloseCourse,
+                        onAddToTrip = onAddToTrip,
                     )
                 }
             }
@@ -413,11 +463,12 @@ private fun BottomPanel(
     onDetentDown: () -> Unit,
     onToggleDetent: () -> Unit,
     onCloseCourse: () -> Unit,
+    onAddToTrip: () -> Unit,
 ) {
     val sheet = state.sheet
     val course = sheet?.course
     if (sheet != null && course != null) {
-        CoursePanel(state, sheet, course, maxHeight, onCloseCourse)
+        CoursePanel(state, sheet, course, maxHeight, onCloseCourse, onAddToTrip = onAddToTrip.takeIf { !state.pickMode })
         return
     }
     Surface(
@@ -427,7 +478,11 @@ private fun BottomPanel(
         shadowElevation = 8.dp,
     ) {
         if (sheet == null) {
-            NearbyContent(state.nearby, state.ready, onStopTapped)
+            if (state.userFix != null) {
+                UserNearbyContent(state.userNearby, onStopTapped)
+            } else {
+                NearbyContent(state.nearby, state.ready, onStopTapped)
+            }
         } else if (sheet.detent == SheetDetent.Collapsed) {
             CollapsedBanner(
                 stopName = sheet.stop.name,
@@ -442,7 +497,7 @@ private fun BottomPanel(
                 onChoose = onChoose,
             )
         } else {
-            StopSheetContent(state, sheet, onCloseSheet, onSelectCouple, onToggleExpanded, onStar, onRefresh, onChoose, onSetDetent, onDetentUp, onDetentDown, onToggleDetent)
+            StopSheetContent(state, sheet, onCloseSheet, onSelectCouple, onToggleExpanded, onStar, onRefresh, onChoose, onSetDetent, onDetentUp, onDetentDown, onToggleDetent, onAddToTrip)
         }
     }
 }
@@ -505,6 +560,7 @@ private fun StopSheetContent(
     onDetentUp: () -> Unit,
     onDetentDown: () -> Unit,
     onToggleDetent: () -> Unit,
+    onAddToTrip: () -> Unit,
 ) {
     val presenter = remember { DeparturePresenter() }
     val formatter = rememberDepartureTextFormatter()
@@ -541,6 +597,8 @@ private fun StopSheetContent(
         if (state.pickMode) {
             ChooseButton(sheet.stop.name, onChoose, Modifier.padding(horizontal = 16.dp, vertical = 4.dp))
         }
+        // « + Trajet » (specs/09 §3.3) : pas en mode « choisir un arrêt » ; sans sens choisi, désactivé et expliqué.
+        if (!state.pickMode) AddToTripButton(sheet.selectedCouple, sheet.couplesReady, onAddToTrip)
         PassagesStatus(sheet)
         if (sheet.couples.isEmpty()) {
             Text(stringResource(R.string.sheet_no_couples), Modifier.padding(16.dp), style = MaterialTheme.typography.bodyMedium)
@@ -670,4 +728,201 @@ private fun RemoveDialog(stopName: String, couple: Couple, onConfirm: () -> Unit
         confirmButton = { TextButton(onClick = onConfirm, Modifier.testTag(MAP_CONFIRM_REMOVE_TAG)) { Text(stringResource(R.string.favorite_remove_confirm)) } },
         dismissButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.action_cancel)) } },
     )
+}
+
+
+// --- Ma position (C3) --------------------------------------------------------------------------------------------------
+
+/** Effets de « Ma position » (le modèle de vue, ou des faux dans les tests). */
+class LocateActions(
+    val onLocate: () -> Unit = {},
+    val onOpenAppSettings: () -> Unit = {},
+    val onOpenLocationSettings: () -> Unit = {},
+    val onDismiss: () -> Unit = {},
+)
+
+const val MAP_LOCATE_TAG = "map_locate"
+const val MAP_LOCATE_MESSAGE_TAG = "map_locate_message"
+const val MAP_LOCATE_RETRY_TAG = "map_locate_retry"
+const val MAP_LOCATE_SETTINGS_TAG = "map_locate_settings"
+const val MAP_USER_NEARBY_TAG = "map_user_nearby"
+const val MAP_USER_NEARBY_EMPTY_TAG = "map_user_nearby_empty"
+const val MAP_ADD_TRIP_TAG = "map_add_trip"
+
+fun mapUserNearbyTag(stopPointRef: String) = "map_user_nearby_$stopPointRef"
+
+@Composable
+private fun LocateControls(state: MapUiState, actions: LocateActions) {
+    Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        val locating = state.locate is LocateStatus.Locating
+        val description = stringResource(if (locating) R.string.map_locate_progress_description else R.string.map_locate_description)
+        Surface(shape = androidx.compose.foundation.shape.CircleShape, tonalElevation = 6.dp, shadowElevation = 4.dp) {
+            IconButton(
+                onClick = actions.onLocate,
+                // Désactivé pendant la recherche (pas de seconde demande), mais toujours décrit.
+                enabled = !locating,
+                modifier = Modifier.size(48.dp).testTag(MAP_LOCATE_TAG).semantics { contentDescription = description },
+            ) {
+                if (locating) CircularProgressIndicator(Modifier.size(22.dp), strokeWidth = 2.dp) else LocateIcon(MaterialTheme.colorScheme.primary)
+            }
+        }
+        val failed = state.locate as? LocateStatus.Failed
+        if (failed != null) LocateMessage(failed.reason, actions)
+    }
+}
+
+@Composable
+private fun LocateMessage(reason: LocateFailure, actions: LocateActions) {
+    val text = stringResource(
+        when (reason) {
+            LocateFailure.Denied -> R.string.map_locate_denied
+            LocateFailure.DeniedPermanently -> R.string.map_locate_denied_permanently
+            LocateFailure.Disabled -> R.string.map_locate_disabled
+            LocateFailure.Unavailable -> R.string.map_locate_unavailable
+        },
+    )
+    Surface(shape = RoundedCornerShape(16.dp), tonalElevation = 6.dp, shadowElevation = 2.dp, modifier = Modifier.testTag(MAP_LOCATE_MESSAGE_TAG)) {
+        Column(Modifier.padding(start = 14.dp, top = 8.dp, end = 4.dp, bottom = 2.dp)) {
+            Row(verticalAlignment = Alignment.Top) {
+                Text(text, Modifier.weight(1f).padding(top = 6.dp).semantics { liveRegion = LiveRegionMode.Polite }, style = MaterialTheme.typography.bodyMedium)
+                IconButton(onClick = actions.onDismiss, Modifier.size(48.dp)) {
+                    Icon(Icons.Default.Close, contentDescription = stringResource(R.string.map_locate_dismiss))
+                }
+            }
+            Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                when (reason) {
+                    LocateFailure.DeniedPermanently -> TextButton(onClick = actions.onOpenAppSettings, Modifier.defaultMinSize(minHeight = 48.dp).testTag(MAP_LOCATE_SETTINGS_TAG)) {
+                        Text(stringResource(R.string.map_locate_settings_app))
+                    }
+                    LocateFailure.Disabled -> TextButton(onClick = actions.onOpenLocationSettings, Modifier.defaultMinSize(minHeight = 48.dp).testTag(MAP_LOCATE_SETTINGS_TAG)) {
+                        Text(stringResource(R.string.map_locate_settings_location))
+                    }
+                    else -> Unit
+                }
+                // Un refus définitif ne se rattrape qu'aux réglages ; tout le reste peut être réessayé.
+                if (reason != LocateFailure.DeniedPermanently) {
+                    TextButton(onClick = actions.onLocate, Modifier.defaultMinSize(minHeight = 48.dp).testTag(MAP_LOCATE_RETRY_TAG)) {
+                        Text(stringResource(R.string.map_retry))
+                    }
+                }
+            }
+        }
+    }
+}
+
+/** Icône « ma position » (cible), dessinée ici : l'ensemble d'icônes étendu n'est pas une dépendance du projet. */
+@Composable
+private fun LocateIcon(color: Color) {
+    androidx.compose.foundation.Canvas(Modifier.size(24.dp)) {
+        val c = center
+        val r = size.minDimension * 0.28f
+        val stroke = androidx.compose.ui.graphics.drawscope.Stroke(width = 2.dp.toPx())
+        drawCircle(color, radius = r, center = c, style = stroke)
+        drawCircle(color, radius = r * 0.45f, center = c)
+        val tick = size.minDimension * 0.14f
+        val edge = size.minDimension / 2f
+        listOf(
+            androidx.compose.ui.geometry.Offset(c.x, c.y - edge) to androidx.compose.ui.geometry.Offset(c.x, c.y - edge + tick),
+            androidx.compose.ui.geometry.Offset(c.x, c.y + edge) to androidx.compose.ui.geometry.Offset(c.x, c.y + edge - tick),
+            androidx.compose.ui.geometry.Offset(c.x - edge, c.y) to androidx.compose.ui.geometry.Offset(c.x - edge + tick, c.y),
+            androidx.compose.ui.geometry.Offset(c.x + edge, c.y) to androidx.compose.ui.geometry.Offset(c.x + edge - tick, c.y),
+        ).forEach { (a, b) -> drawLine(color, a, b, strokeWidth = 2.dp.toPx()) }
+    }
+}
+
+/**
+ * « Arrêts proches de vous » : alternative complète à la carte (TalkBack). Un élément = un nom d'arrêt (quais regroupés), sa
+ * distance à vol d'oiseau et ses lignes ; le toucher ouvre la fiche du quai le plus proche.
+ */
+@Composable
+private fun UserNearbyContent(nearby: List<NearbyGroup>, onStopTapped: (String) -> Unit) {
+    Column(Modifier.testTag(MAP_USER_NEARBY_TAG)) {
+        Text(
+            stringResource(R.string.map_user_nearby_title),
+            Modifier.padding(start = 16.dp, top = 14.dp, end = 16.dp, bottom = 6.dp).semantics { heading() },
+            style = MaterialTheme.typography.titleMedium,
+            fontWeight = FontWeight.Bold,
+        )
+        if (nearby.isEmpty()) {
+            Text(
+                stringResource(R.string.map_user_nearby_empty, NearbyDefaults.RADIUS_METERS),
+                Modifier.padding(horizontal = 16.dp, vertical = 12.dp).testTag(MAP_USER_NEARBY_EMPTY_TAG),
+                style = MaterialTheme.typography.bodyMedium,
+            )
+        } else {
+            LazyColumn {
+                items(nearby, key = { it.stopPointRef }) { item ->
+                    val lines = item.lines.joinToString(", ") { it.code }
+                    val description = stringResource(R.string.map_nearby_description, item.name, item.distanceMeters, lines)
+                    Row(
+                        Modifier.fillMaxWidth().defaultMinSize(minHeight = 56.dp).testTag(mapUserNearbyTag(item.stopPointRef))
+                            .clickable(role = Role.Button) { onStopTapped(item.stopPointRef) }
+                            .clearAndSetSemantics {
+                                contentDescription = description
+                                role = Role.Button
+                                onClick { onStopTapped(item.stopPointRef); true }
+                            }
+                            .padding(horizontal = 16.dp, vertical = 6.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(12.dp),
+                    ) {
+                        Column(Modifier.weight(1f)) {
+                            Text(item.name, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) { item.lines.take(5).forEach { LineBadge(it.code) } }
+                        }
+                        Text(stringResource(R.string.map_nearby_distance, item.distanceMeters), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                }
+            }
+        }
+    }
+}
+
+// --- « + Trajet » (C3) -----------------------------------------------------------------------------------------------------
+
+@Composable
+private fun AddToTripButton(couple: Couple?, couplesReady: Boolean, onAddToTrip: () -> Unit) {
+    val enabled = couple != null
+    val description = if (couple != null) {
+        stringResource(R.string.sheet_add_trip_description, couple.line.code, couple.spokenLabel ?: couple.label)
+    } else {
+        stringResource(R.string.sheet_add_trip_disabled_description)
+    }
+    Column(Modifier.padding(horizontal = 16.dp, vertical = 2.dp)) {
+        OutlinedButton(
+            onClick = onAddToTrip,
+            enabled = enabled,
+            modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag(MAP_ADD_TRIP_TAG).semantics { contentDescription = description },
+        ) {
+            Text(stringResource(R.string.sheet_add_trip))
+        }
+        if (!enabled && couplesReady) {
+            Text(
+                stringResource(R.string.sheet_add_trip_disabled),
+                Modifier.padding(top = 2.dp),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+    }
+}
+
+private val LOCATION_PERMISSIONS = arrayOf(Manifest.permission.ACCESS_COARSE_LOCATION, Manifest.permission.ACCESS_FINE_LOCATION)
+
+/** Vrai si au moins une des deux permissions de position est accordée (la position approximative suffit). */
+internal fun hasLocationPermission(context: Context): Boolean =
+    LOCATION_PERMISSIONS.any { ContextCompat.checkSelfPermission(context, it) == PackageManager.PERMISSION_GRANTED }
+
+private tailrec fun Context.findActivity(): Activity? = when (this) {
+    is Activity -> this
+    is ContextWrapper -> baseContext.findActivity()
+    else -> null
+}
+
+private fun Context.startActivitySafely(intent: Intent, onFailure: () -> Unit) {
+    try {
+        startActivity(intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+    } catch (e: ActivityNotFoundException) {
+        onFailure()
+    }
 }

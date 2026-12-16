@@ -34,6 +34,12 @@ import dev.karmakat.tbmieux.domain.SheetPassages
 import dev.karmakat.tbmieux.domain.StopGroup
 import dev.karmakat.tbmieux.domain.StopSheet
 import dev.karmakat.tbmieux.domain.StopCatalog
+import dev.karmakat.tbmieux.domain.TripPrefill
+import dev.karmakat.tbmieux.domain.LocateFailure
+import dev.karmakat.tbmieux.domain.LocateStatus
+import dev.karmakat.tbmieux.domain.LocationProvider
+import dev.karmakat.tbmieux.domain.LocationResult
+import dev.karmakat.tbmieux.domain.nearbyGroups
 import dev.karmakat.tbmieux.domain.distanceMeters
 import dev.karmakat.tbmieux.domain.lineBadgeColors
 import dev.karmakat.tbmieux.domain.nearestStops
@@ -92,6 +98,9 @@ class MapViewModel(
     private val retryImport: (suspend () -> Boolean)? = null,
     /** Actualisation des messages à l'ouverture du plein écran (mêmes plafonds que les autres écrans) ; `null` : aucune. */
     refreshAlerts: RefreshAlerts? = null,
+    /** Position ponctuelle (C3), demandée seulement par [locate] ; `null` : « Ma position » indisponible (Unavailable). */
+    private val locationProvider: LocationProvider? = null,
+    private val locateTimeoutMillis: Long = LOCATE_TIMEOUT_MILLIS,
 ) : ViewModel() {
 
     private val _state = MutableStateFlow(MapUiState(pickMode = pickMode, now = clock.instant()))
@@ -106,6 +115,7 @@ class MapViewModel(
     private var timetableJob: Job? = null
     private var courseJob: Job? = null
     private var importJob: Job? = null
+    private var locateJob: Job? = null
     private var cameraId = 0L
     private val alertRefresh = refreshAlerts?.let(::AlertRefreshLauncher)
 
@@ -178,6 +188,7 @@ class MapViewModel(
                     center = center,
                     zoom = zoom,
                     nearby = nearestStops(stops, center),
+                    userNearby = state.userFix?.let { nearbyGroups(stops, it.point) }.orEmpty(),
                 )
             }
         }
@@ -197,6 +208,55 @@ class MapViewModel(
 
     private fun moveCamera(target: GeoPoint, zoom: Double) {
         _state.update { it.copy(camera = CameraRequest(++cameraId, target, zoom)) }
+    }
+
+    // --- Ma position (C3) ----------------------------------------------------------------------------------------
+
+    /**
+     * « Ma position » : une position ponctuelle (jamais de suivi, rien de stocké ni d'envoyé). À n'appeler que quand la permission est
+     * accordée (même approximative) ; un second appel pendant la recherche est ignoré. Trouvée : point bleu, arrêts proches, caméra
+     * recentrée. Sinon : message, la carte reste utilisable.
+     */
+    fun locate() {
+        if (locateJob?.isActive == true) return
+        val provider = locationProvider
+        if (provider == null) {
+            _state.update { it.copy(locate = LocateStatus.Failed(LocateFailure.Unavailable)) }
+            return
+        }
+        _state.update { it.copy(locate = LocateStatus.Locating) }
+        locateJob = viewModelScope.launch {
+            val result = try {
+                withTimeout(locateTimeoutMillis) { provider.currentLocation() }
+            } catch (e: TimeoutCancellationException) {
+                LocationResult.Unavailable
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                LocationResult.Unavailable
+            }
+            when (result) {
+                is LocationResult.Found -> {
+                    _state.update { it.copy(locate = LocateStatus.Idle, userFix = result.fix, userNearby = nearbyGroups(it.stops, result.fix.point)) }
+                    moveCamera(result.fix.point, USER_ZOOM)
+                }
+                LocationResult.Disabled -> fail(LocateFailure.Disabled)
+                LocationResult.Unavailable -> fail(LocateFailure.Unavailable)
+                LocationResult.PermissionDenied -> fail(LocateFailure.Denied)
+            }
+        }
+    }
+
+    /** La permission a été refusée ([permanent] : on ne peut plus la redemander depuis l'application). La carte reste utilisable. */
+    fun onPermissionDenied(permanent: Boolean) = fail(if (permanent) LocateFailure.DeniedPermanently else LocateFailure.Denied)
+
+    /** Message de position fermé. */
+    fun dismissLocateMessage() {
+        if (_state.value.locate is LocateStatus.Failed) _state.update { it.copy(locate = LocateStatus.Idle) }
+    }
+
+    private fun fail(reason: LocateFailure) {
+        _state.update { it.copy(locate = LocateStatus.Failed(reason)) }
     }
 
     // --- Recherche (même moteur que E2) ---------------------------------------------------------------------
@@ -699,6 +759,15 @@ class MapViewModel(
         updateSheet(sheet.stop.stopPointRef) { it.copy(confirmRemove = null) }
     }
 
+    // --- « + Trajet » et « Ajouter à un trajet » (C3) -----------------------------------------------------------------
+
+    /** Montée (arrêt de la fiche), ligne et sens du couple affiché ; `null` sans fiche ouverte ou sans couple (bouton désactivé). */
+    fun tripPrefill(): TripPrefill? {
+        val sheet = _state.value.sheet ?: return null
+        val couple = sheet.selectedCouple ?: return null
+        return TripPrefill(sheet.stop.stopPointRef, couple.key.lineRef, couple.key.directionRef)
+    }
+
     // --- Mode « choisir sur la carte » ---------------------------------------------------------------------------
 
     /** Renvoie l'arrêt de la fiche à l'écran appelant (ajout d'un favori). */
@@ -713,6 +782,12 @@ class MapViewModel(
         const val MAX_RESULTS = 8
         const val TICK_MILLIS = 15_000L
         const val FETCH_TIMEOUT_MILLIS = 10_000L
+
+        /** Garde-fou au-dessus du délai du fournisseur (qui a le sien) : la recherche de position ne reste jamais « en cours ». */
+        const val LOCATE_TIMEOUT_MILLIS = 30_000L
+
+        /** Zoom après « Ma position » : les arrêts des environs sont dessinés. */
+        const val USER_ZOOM = 16.0
         val MIN_REFRESH_GAP: Duration = Duration.ofSeconds(15)
     }
 }

@@ -6,6 +6,7 @@ import dev.karmakat.tbmieux.domain.CameraRequest
 import dev.karmakat.tbmieux.domain.GeoPoint
 import dev.karmakat.tbmieux.domain.MapStop
 import dev.karmakat.tbmieux.domain.RouteOverlay
+import dev.karmakat.tbmieux.domain.UserFix
 
 /** Ce que la carte doit afficher (état pur, sans MapLibre). */
 data class MapSurfaceModel(
@@ -17,6 +18,8 @@ data class MapSurfaceModel(
     val center: GeoPoint,
     val zoom: Double,
     val dark: Boolean,
+    /** Point bleu et cercle de précision ; `null` tant que la position n'est pas connue (C3). */
+    val userPosition: UserFix? = null,
 )
 
 /** Ce que la carte rapporte à l'écran. */

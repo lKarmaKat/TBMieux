@@ -1,0 +1,191 @@
+package dev.karmakat.tbmieux.ui.map
+
+import androidx.compose.material3.SnackbarHostState
+import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.semantics.getOrNull
+import androidx.compose.ui.test.assertIsEnabled
+import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.assertHasClickAction
+import androidx.compose.ui.test.hasTestTag
+import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performSemanticsAction
+import androidx.compose.ui.unit.dp
+import dev.karmakat.tbmieux.domain.GeoPoint
+import dev.karmakat.tbmieux.domain.LocateFailure
+import dev.karmakat.tbmieux.domain.LocateStatus
+import dev.karmakat.tbmieux.domain.MapUiState
+import dev.karmakat.tbmieux.domain.NearbyGroup
+import dev.karmakat.tbmieux.domain.StopSheet
+import dev.karmakat.tbmieux.domain.UserFix
+import dev.karmakat.tbmieux.testutil.FakeMapSurface
+import dev.karmakat.tbmieux.testutil.MapScenario
+import dev.karmakat.tbmieux.testutil.MapScenario.l1
+import dev.karmakat.tbmieux.testutil.MapScenario.manege
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+
+/** Écran de la carte isolé (état fourni, effets enregistrés) : boutons de position, liste « proches de vous », « + Trajet ». */
+@RunWith(RobolectricTestRunner::class)
+class MapPositionScreenUiTest {
+    @get:Rule
+    val compose = createComposeRule()
+
+    private val surface = FakeMapSurface()
+    private val calls = mutableListOf<String>()
+    private val tapped = mutableListOf<String>()
+
+    private val actions = LocateActions(
+        onLocate = { calls += "locate" },
+        onOpenAppSettings = { calls += "app-settings" },
+        onOpenLocationSettings = { calls += "location-settings" },
+        onDismiss = { calls += "dismiss" },
+    )
+
+    private fun show(state: MapUiState, pick: Boolean = false) {
+        compose.setContent {
+            MapScreen(
+                state = state.copy(pickMode = pick),
+                surface = surface,
+                snackbarHostState = SnackbarHostState(),
+                onBack = {},
+                onQueryChange = {},
+                onClearSearch = {},
+                onSelectGroup = {},
+                onStopTapped = { tapped += it },
+                onCameraIdle = { _, _, _ -> },
+                onCloseSheet = {},
+                onSelectCouple = {},
+                onToggleExpanded = {},
+                onStar = {},
+                onConfirmRemove = {},
+                onDismissRemove = {},
+                onRefresh = {},
+                onChoose = {},
+                onRetryLoad = {},
+                onSetDetent = {},
+                onDetentUp = {},
+                onDetentDown = {},
+                onToggleDetent = {},
+                onCloseCourse = {},
+                fullActions = FullSheetActions({}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}),
+                locateActions = actions,
+                onAddToTrip = { calls += "add-trip" },
+            )
+        }
+        compose.waitForIdle()
+    }
+
+    private val base = MapUiState(ready = true, stops = MapScenario.stops, now = MapScenario.now)
+    private val here = UserFix(GeoPoint(44.8401, -0.6402), 25f)
+
+    private fun nearby(name: String, ref: String, meters: Int) = NearbyGroup(name, ref, meters, listOf(l1), 1)
+
+    @Test
+    fun `le bouton Ma position appelle l'effet de localisation, decrit pour TalkBack, cible de 48 dp`() {
+        show(base)
+        compose.onNode(hasTestTag(MAP_LOCATE_TAG)).assertHasClickAction().assertIsEnabled().performClick()
+        assertEquals(listOf("locate"), calls)
+        val node = compose.onNode(hasTestTag(MAP_LOCATE_TAG)).fetchSemanticsNode()
+        assertTrue(node.config.getOrNull(SemanticsProperties.ContentDescription)!!.first().startsWith("Ma position"))
+        assertTrue(node.size.width >= with(androidx.compose.ui.unit.Density(1f)) { 48.dp.roundToPx() } - 1)
+    }
+
+    @Test
+    fun `recherche en cours - bouton desactive mais decrit`() {
+        show(base.copy(locate = LocateStatus.Locating))
+        compose.onNode(hasTestTag(MAP_LOCATE_TAG)).assertIsNotEnabled()
+        val description = compose.onNode(hasTestTag(MAP_LOCATE_TAG)).fetchSemanticsNode().config.getOrNull(SemanticsProperties.ContentDescription)!!.first()
+        assertEquals("Recherche de votre position en cours", description)
+    }
+
+    @Test
+    fun `messages d'echec - texte, actions adaptees (reglages, reessayer, fermer)`() {
+        show(base.copy(locate = LocateStatus.Failed(LocateFailure.DeniedPermanently)))
+        compose.onNodeWithText("réglages de l'application", substring = true).assertExists()
+        compose.onNode(hasTestTag(MAP_LOCATE_RETRY_TAG)).assertDoesNotExist()
+        compose.onNode(hasTestTag(MAP_LOCATE_SETTINGS_TAG)).performClick()
+        assertEquals(listOf("app-settings"), calls)
+    }
+
+    @Test
+    fun `refus simple et position introuvable - Reessayer redemande, pas de lien vers les reglages`() {
+        show(base.copy(locate = LocateStatus.Failed(LocateFailure.Denied)))
+        compose.onNode(hasTestTag(MAP_LOCATE_SETTINGS_TAG)).assertDoesNotExist()
+        compose.onNode(hasTestTag(MAP_LOCATE_RETRY_TAG)).performClick()
+        assertEquals(listOf("locate"), calls)
+    }
+
+    @Test
+    fun `localisation desactivee - lien vers les reglages de localisation et Reessayer`() {
+        show(base.copy(locate = LocateStatus.Failed(LocateFailure.Disabled)))
+        compose.onNode(hasTestTag(MAP_LOCATE_SETTINGS_TAG)).performClick()
+        compose.onNode(hasTestTag(MAP_LOCATE_RETRY_TAG)).performClick()
+        assertEquals(listOf("location-settings", "locate"), calls)
+    }
+
+    @Test
+    fun `liste proches de vous - une cible par nom d'arret, description TalkBack, toucher ouvre le bon arret`() {
+        show(base.copy(userFix = here, userNearby = listOf(nearby("Manège", manege.stopPointRef, 12), nearby("Quinconces", MapScenario.quinconces.stopPointRef, 340))))
+        compose.onNodeWithText("Arrêts proches de vous").assertExists()
+        val description = compose.onNode(hasTestTag(mapUserNearbyTag(manege.stopPointRef))).fetchSemanticsNode()
+            .config.getOrNull(SemanticsProperties.ContentDescription)!!.joinToString(" ")
+        assertEquals("Manège, à 12 mètres, lignes 1", description)
+        compose.onNode(hasTestTag(mapUserNearbyTag(MapScenario.quinconces.stopPointRef))).performSemanticsAction(SemanticsActions.OnClick)
+        assertEquals(listOf(MapScenario.quinconces.stopPointRef), tapped)
+        // La liste du centre de la carte n'est pas affichée en même temps.
+        compose.onNode(hasTestTag(MAP_NEARBY_TAG)).assertDoesNotExist()
+    }
+
+    @Test
+    fun `aucun arret proche - message avec le rayon et la recherche par nom en alternative`() {
+        show(base.copy(userFix = here, userNearby = emptyList()))
+        compose.onNode(hasTestTag(MAP_USER_NEARBY_EMPTY_TAG)).assertExists()
+        compose.onNodeWithText("Aucun arrêt à moins de 600 m", substring = true).assertExists()
+    }
+
+    @Test
+    fun `fiche ouverte - la liste proches de vous est remplacee par la fiche`() {
+        show(base.copy(userFix = here, userNearby = listOf(nearby("Manège", manege.stopPointRef, 12)), sheet = StopSheet(manege)))
+        compose.onNode(hasTestTag(MAP_USER_NEARBY_TAG)).assertDoesNotExist()
+        compose.onNode(hasTestTag(MAP_SHEET_TAG)).assertExists()
+    }
+
+    private fun sheetWithCouple() = StopSheet(
+        stop = manege,
+        couples = listOf(dev.karmakat.tbmieux.domain.Couple(dev.karmakat.tbmieux.domain.CoupleKey(l1.lineRef, "0"), l1, "Beaudésert")),
+        selected = dev.karmakat.tbmieux.domain.CoupleKey(l1.lineRef, "0"),
+        couplesReady = true,
+    )
+
+    @Test
+    fun `+ Trajet - actif avec un couple, appelle l'effet, decrit avec la ligne et le sens`() {
+        show(base.copy(sheet = sheetWithCouple()))
+        compose.onNode(hasTestTag(MAP_ADD_TRIP_TAG)).assertIsEnabled().performSemanticsAction(SemanticsActions.OnClick)
+        assertEquals(listOf("add-trip"), calls)
+        val description = compose.onNode(hasTestTag(MAP_ADD_TRIP_TAG)).fetchSemanticsNode().config.getOrNull(SemanticsProperties.ContentDescription)!!.first()
+        assertEquals("Ajouter cet arrêt à un nouveau trajet : ligne 1, direction Beaudésert", description)
+    }
+
+    @Test
+    fun `+ Trajet - sans couple (aucun sens choisi), desactive avec une explication accessible`() {
+        show(base.copy(sheet = StopSheet(manege, couplesReady = true)))
+        compose.onNode(hasTestTag(MAP_ADD_TRIP_TAG)).assertIsNotEnabled()
+        compose.onNodeWithText("Choisissez d'abord un sens", substring = true).assertExists()
+        val description = compose.onNode(hasTestTag(MAP_ADD_TRIP_TAG)).fetchSemanticsNode().config.getOrNull(SemanticsProperties.ContentDescription)!!.first()
+        assertEquals("Ajouter cet arrêt à un nouveau trajet", description)
+        assertTrue(calls.isEmpty())
+    }
+
+    @Test
+    fun `+ Trajet - absent en mode choisir un arret`() {
+        show(base.copy(sheet = sheetWithCouple()), pick = true)
+        compose.onNode(hasTestTag(MAP_ADD_TRIP_TAG)).assertDoesNotExist()
+    }
+}
