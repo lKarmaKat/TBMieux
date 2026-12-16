@@ -18,6 +18,7 @@ import dev.karmakat.tbmieux.domain.TripError
 import dev.karmakat.tbmieux.domain.TripRepository
 import dev.karmakat.tbmieux.domain.WALK_MARGIN_CHOICES
 import dev.karmakat.tbmieux.domain.normalizeForSearch
+import dev.karmakat.tbmieux.domain.orderedStopRefs
 import dev.karmakat.tbmieux.domain.stopsAfter
 import dev.karmakat.tbmieux.domain.stopsOfSequences
 import dev.karmakat.tbmieux.domain.validateTrip
@@ -65,7 +66,7 @@ data class StepForm(
     val boardChoices: List<LineStop>
         get() {
             val all = stops.orEmpty()
-            directionStops?.let { allowed -> return all.filter { it.stopPointRef in allowed } }
+            directionStops?.let { allowed -> return inJourneyOrder(all.filter { it.stopPointRef in allowed }, orderedStopRefs(sequences.orEmpty())) }
             return if (direction == null) all.distinctBy { normalizeForSearch(it.name) } else all
         }
 
@@ -73,9 +74,16 @@ data class StepForm(
     val alightChoices: List<LineStop>
         get() {
             val after = board?.let { b -> sequences?.takeIf { it.isNotEmpty() }?.let { stopsAfter(it, b.stopPointRef) } }
-            return if (after.isNullOrEmpty()) boardChoices.filter { it.stopPointRef != board?.stopPointRef }
-            else boardChoices.filter { it.stopPointRef in after }
+            if (after.isNullOrEmpty()) return boardChoices.filter { it.stopPointRef != board?.stopPointRef }
+            // Dans l'ordre du parcours : le premier arrêt après la montée en haut (`after` garde l'ordre des séquences).
+            return inJourneyOrder(boardChoices.filter { it.stopPointRef in after }, after.toList())
         }
+
+    /** Trie [choices] selon la position dans [order] ; les arrêts hors de [order] restent en fin, dans leur ordre d'origine. */
+    private fun inJourneyOrder(choices: List<LineStop>, order: List<String>): List<LineStop> {
+        val rank = order.withIndex().associate { it.value to it.index }
+        return choices.sortedBy { rank[it.stopPointRef] ?: Int.MAX_VALUE }
+    }
 
     /**
      * Rapproche montée et descente des arrêts du sens choisi : même quai si desservi, sinon l'unique arrêt de même nom desservi,

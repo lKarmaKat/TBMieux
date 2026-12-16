@@ -616,6 +616,15 @@ class TripEditViewModelTest {
     }
 
     @Test
+    fun `montee et descente suivent l ordre du parcours et non l ordre alphabetique`() = runTest {
+        val vm = openWithDirection("1")
+        // Sens retour : Quinconces, Manège, Gambetta (alphabétique : Gambetta, Manège, Quinconces).
+        assertEquals(listOf(quinconces, manegeRetour, gambetta), vm.state.value.form!!.boardChoices)
+        vm.selectBoard(quinconces)
+        assertEquals(listOf(manegeRetour, gambetta), vm.state.value.form!!.alightChoices)
+    }
+
+    @Test
     fun `changer de sens remplace automatiquement le quai de montee par celui de meme nom`() = runTest {
         val vm = openWithDirection("0")
         vm.selectBoard(manege)
