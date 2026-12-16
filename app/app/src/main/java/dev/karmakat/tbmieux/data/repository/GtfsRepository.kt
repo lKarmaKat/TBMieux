@@ -3,6 +3,7 @@ package dev.karmakat.tbmieux.data.repository
 import androidx.datastore.core.DataStore
 import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.edit
+import androidx.datastore.preferences.core.intPreferencesKey
 import androidx.datastore.preferences.core.longPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import dev.karmakat.tbmieux.data.db.GtfsDao
@@ -27,6 +28,7 @@ import java.time.Instant
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.first
@@ -39,7 +41,7 @@ import okhttp3.Request
 const val TBM_GTFS_URL = "https://bdx.mecatran.com/utw/ws/gtfsfeed/static/bordeaux?apiKey=opendata-bordeaux-metropole-flux-gtfs-rt"
 
 enum class GtfsRefreshOutcome {
-    /** Moins d'un jour depuis la dernière vérification : aucune requête. */
+    /** Moins d'un jour depuis la dernière tentative : aucune requête. */
     Skipped,
 
     /** Le serveur a répondu 304 : les données stockées sont à jour. */
@@ -73,31 +75,49 @@ class GtfsRepository(
     /** Origine des données stockées : « network », « embedded » ou `null` si rien. */
     suspend fun source(): String? = dataStore.data.first()[SOURCE_KEY]
 
-    /** Vrai si une vérification est due (rien en base, extrait embarqué seul, ou dernière vérification de plus d'un jour). */
-    suspend fun needsRefresh(): Boolean {
-        if (isEmpty()) return true
-        val prefs = dataStore.data.first()
-        if (prefs[SOURCE_KEY] != SOURCE_NETWORK) return true
-        val last = prefs[LAST_CHECK_KEY]?.let(Instant::ofEpochMilli) ?: return true
-        return Duration.between(last, clock.instant()) >= CHECK_INTERVAL
+    /**
+     * Vrai si une tentative de téléchargement est permise : toute tentative (réussie ou non : échec réseau, HTTP, réponse invalide,
+     * coupure) est horodatée, et une tentative de moins de 24 h la rend fausse. Seule exception : aucune donnée du tout, où l'on
+     * réessaie, dans la limite de [MAX_EMPTY_ATTEMPTS_PER_DAY] tentatives par fenêtre de 24 h.
+     */
+    suspend fun needsRefresh(): Boolean = attemptAllowed(dataStore.data.first(), isEmpty(), clock.instant())
+
+    private fun attemptAllowed(prefs: Preferences, empty: Boolean, now: Instant): Boolean {
+        val last = prefs[LAST_CHECK_KEY]?.let(Instant::ofEpochMilli)
+        if (empty) {
+            val windowStart = prefs[WINDOW_START_KEY]?.let(Instant::ofEpochMilli) ?: return true
+            if (Duration.between(windowStart, now) >= CHECK_INTERVAL) return true
+            return (prefs[WINDOW_COUNT_KEY] ?: 0) < MAX_EMPTY_ATTEMPTS_PER_DAY
+        }
+        return last == null || Duration.between(last, now) >= CHECK_INTERVAL
+    }
+
+    /** Horodate une tentative (en gardant ETag / Last-Modified) ; la fenêtre de 24 h sert au plafond sans données. */
+    private suspend fun recordAttempt(extra: (androidx.datastore.preferences.core.MutablePreferences) -> Unit = {}) {
+        val now = clock.millis()
+        dataStore.edit {
+            val start = it[WINDOW_START_KEY]
+            if (start == null || now - start >= CHECK_INTERVAL.toMillis() || now < start) {
+                it[WINDOW_START_KEY] = now
+                it[WINDOW_COUNT_KEY] = 1
+            } else {
+                it[WINDOW_COUNT_KEY] = (it[WINDOW_COUNT_KEY] ?: 0) + 1
+            }
+            it[LAST_CHECK_KEY] = now
+            extra(it)
+        }
     }
 
     /**
      * Vérifie puis, si besoin, télécharge et remplace le GTFS.
-     * @param force ignore le plafond d'une vérification par jour (action explicite).
+     * @param force ignore le plafond (action explicite).
      * @throws GtfsFormatException réponse invalide : rien n'a été écrit.
      * @throws IOException erreur réseau ou HTTP : rien n'a été écrit.
      */
     suspend fun refresh(force: Boolean = false): GtfsRefreshOutcome = withContext(ioDispatcher) {
         val prefs = dataStore.data.first()
         val empty = dao.countRoutes() == 0 || dao.countQuays() == 0
-        val now = clock.instant()
-        val lastCheck = prefs[LAST_CHECK_KEY]?.let(Instant::ofEpochMilli)
-        if (!force && !empty && prefs[SOURCE_KEY] == SOURCE_NETWORK && lastCheck != null &&
-            Duration.between(lastCheck, now) < CHECK_INTERVAL
-        ) {
-            return@withContext GtfsRefreshOutcome.Skipped
-        }
+        if (!force && !attemptAllowed(prefs, empty, clock.instant())) return@withContext GtfsRefreshOutcome.Skipped
         val request = Request.Builder().url(url).header("Accept", "application/zip, */*").apply {
             // Requête conditionnelle seulement si on a déjà des données issues du réseau (sinon un 304 laisserait la base vide).
             if (!empty && prefs[SOURCE_KEY] == SOURCE_NETWORK) {
@@ -116,7 +136,7 @@ class GtfsRepository(
                 throw e
             }
             if (download == null) {
-                dataStore.edit { it[LAST_CHECK_KEY] = clock.millis() }
+                recordAttempt()
                 return@withContext GtfsRefreshOutcome.NotModified
             }
             val (etag, lastModified) = download
@@ -127,14 +147,19 @@ class GtfsRepository(
             if (!empty && prefs[SOURCE_KEY] == SOURCE_NETWORK) checkPlausible(data)
             currentCoroutineContext().ensureActive()
             store(data)
-            dataStore.edit {
+            recordAttempt {
                 it[SOURCE_KEY] = SOURCE_NETWORK
-                it[LAST_CHECK_KEY] = clock.millis()
-                it[LAST_SUCCESS_KEY] = clock.millis()
                 if (etag != null) it[ETAG_KEY] = etag else it.remove(ETAG_KEY)
                 if (lastModified != null) it[LAST_MODIFIED_KEY] = lastModified else it.remove(LAST_MODIFIED_KEY)
             }
             GtfsRefreshOutcome.Updated
+        } catch (e: CancellationException) {
+            // Une annulation n'est pas une tentative échouée : elle n'est jamais comptée, jamais avalée.
+            throw e
+        } catch (e: Exception) {
+            // Échec (réseau, HTTP, réponse invalide, coupure, base) : la tentative est horodatée, ETag et cache restent intacts.
+            withContext(NonCancellable) { runCatching { recordAttempt() } }
+            throw e
         } finally {
             temp.delete()
         }
@@ -231,7 +256,10 @@ class GtfsRepository(
     }
 
     companion object {
-        /** Une vérification au plus par jour (specs/09 §5). */
+        /** Sans aucune donnée stockée : tentatives permises par fenêtre de 24 h. */
+        const val MAX_EMPTY_ATTEMPTS_PER_DAY = 4
+
+        /** Une tentative de téléchargement au plus par jour (specs/09 §5), échec compris. */
         val CHECK_INTERVAL: Duration = Duration.ofDays(1)
 
         /** Garde-fou : le GTFS TBM pèse ~23 Mo ; au-delà de 150 Mo on abandonne. */
@@ -243,7 +271,8 @@ class GtfsRepository(
         private val ETAG_KEY = stringPreferencesKey("gtfs_etag")
         private val LAST_MODIFIED_KEY = stringPreferencesKey("gtfs_last_modified")
         private val LAST_CHECK_KEY = longPreferencesKey("gtfs_last_check_epoch_ms")
-        private val LAST_SUCCESS_KEY = longPreferencesKey("gtfs_last_success_epoch_ms")
+        private val WINDOW_START_KEY = longPreferencesKey("gtfs_attempt_window_start_epoch_ms")
+        private val WINDOW_COUNT_KEY = intPreferencesKey("gtfs_attempt_window_count")
         private val SOURCE_KEY = stringPreferencesKey("gtfs_source")
     }
 }

@@ -151,7 +151,70 @@ class GtfsRepositoryTest {
         server.enqueue(MockResponse().setBody("<html>Maintenance</html>"))
         assertThrows(GtfsFormatException::class.java) { runBlocking { repo.refresh() } }
         assertCacheIntact(before)
-        assertTrue("l'échec ne repousse pas la prochaine vérification", repo.needsRefresh())
+        assertFalse("l'echec est une tentative : pas de nouvelle requete avant 24 h", repo.needsRefresh())
+        assertEquals(GtfsRefreshOutcome.Skipped, repo.refresh())
+        assertEquals(2, server.requestCount)
+        clock.advance(Duration.ofHours(25))
+        assertTrue(repo.needsRefresh())
+    }
+
+    @Test
+    fun `une tentative en echec HTTP ou coupure compte aussi pour le plafond quotidien`() = runBlocking {
+        server.enqueue(zipResponse())
+        repo.refresh()
+        clock.advance(Duration.ofDays(2))
+        server.enqueue(MockResponse().setResponseCode(503))
+        assertThrows(IOException::class.java) { runBlocking { repo.refresh() } }
+        assertFalse(repo.needsRefresh())
+        assertEquals(GtfsRefreshOutcome.Skipped, repo.refresh())
+        clock.advance(Duration.ofHours(25))
+        server.enqueue(zipResponse().apply { socketPolicy = okhttp3.mockwebserver.SocketPolicy.DISCONNECT_DURING_RESPONSE_BODY })
+        assertThrows(IOException::class.java) { runBlocking { repo.refresh() } }
+        assertFalse(repo.needsRefresh())
+        assertEquals(GtfsRefreshOutcome.Skipped, repo.refresh())
+        assertEquals(3, server.requestCount)
+    }
+
+    @Test
+    fun `un echec garde l'ETag - la requete suivante reste conditionnelle`() = runBlocking {
+        server.enqueue(zipResponse())
+        repo.refresh()
+        server.takeRequest()
+        clock.advance(Duration.ofDays(2))
+        server.enqueue(MockResponse().setResponseCode(500))
+        assertThrows(IOException::class.java) { runBlocking { repo.refresh() } }
+        server.takeRequest()
+        clock.advance(Duration.ofDays(2))
+        server.enqueue(MockResponse().setResponseCode(304))
+        repo.refresh()
+        assertEquals("\"v1\"", server.takeRequest().getHeader("If-None-Match"))
+    }
+
+    @Test
+    fun `sans aucune donnee - reessai possible mais plafonne par jour`() = runBlocking {
+        assertTrue(repo.needsRefresh())
+        repeat(GtfsRepository.MAX_EMPTY_ATTEMPTS_PER_DAY) {
+            server.enqueue(MockResponse().setResponseCode(500))
+            assertTrue(repo.needsRefresh())
+            assertThrows(IOException::class.java) { runBlocking { repo.refresh() } }
+            clock.advance(Duration.ofMinutes(10))
+        }
+        assertFalse("plafond atteint", repo.needsRefresh())
+        assertEquals(GtfsRefreshOutcome.Skipped, repo.refresh())
+        assertEquals(GtfsRepository.MAX_EMPTY_ATTEMPTS_PER_DAY, server.requestCount)
+        clock.advance(Duration.ofHours(25))
+        assertTrue("nouvelle fenetre de 24 h", repo.needsRefresh())
+        server.enqueue(zipResponse())
+        assertEquals(GtfsRefreshOutcome.Updated, repo.refresh())
+    }
+
+    @Test
+    fun `l'extrait embarque puis un echec reseau - une tentative par jour`() = runBlocking {
+        repo.loadEmbeddedIfEmpty()
+        assertTrue(repo.needsRefresh())
+        server.enqueue(MockResponse().setResponseCode(500))
+        assertThrows(IOException::class.java) { runBlocking { repo.refresh() } }
+        assertFalse(repo.needsRefresh())
     }
 
     @Test
