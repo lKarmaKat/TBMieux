@@ -27,6 +27,7 @@ import androidx.compose.ui.platform.LocalLifecycleOwner
 import dev.karmakat.tbmieux.domain.MapDefaults
 import dev.karmakat.tbmieux.domain.accuracyRing
 import org.maplibre.android.MapLibre
+import org.maplibre.android.camera.CameraPosition
 import org.maplibre.android.camera.CameraUpdateFactory
 import org.maplibre.android.geometry.LatLng
 import org.maplibre.android.maps.MapLibreMap
@@ -203,6 +204,10 @@ class MapLibreSurface : MapSurface {
                 // dernière demande de déplacement.
                 m.moveCamera(CameraUpdateFactory.newLatLngZoom(LatLng(current.center.latitude, current.center.longitude), current.zoom))
                 appliedCamera = current.camera.id
+                // Un geste (et non un déplacement demandé par l'écran) : l'utilisateur reprend la main, le suivi de « Ma position » s'arrête.
+                m.addOnCameraMoveStartedListener { reason ->
+                    if (reason == MapLibreMap.OnCameraMoveStartedListener.REASON_API_GESTURE) currentCallbacks.onUserMovedMap()
+                }
                 m.addOnCameraIdleListener {
                     val position = m.cameraPosition
                     position.target?.let { currentCallbacks.onCameraIdle(it.latitude, it.longitude, position.zoom) }
@@ -354,10 +359,14 @@ class MapLibreSurface : MapSurface {
             val m = map ?: return@LaunchedEffect
             if (model.camera.id == appliedCamera) return@LaunchedEffect
             appliedCamera = model.camera.id
-            m.animateCamera(
-                CameraUpdateFactory.newLatLngZoom(LatLng(model.camera.target.latitude, model.camera.target.longitude), model.camera.zoom),
-                CAMERA_ANIMATION_MS,
-            )
+            // La marge masquée (volet, recherche) décale le centre visible : la cible est centrée dans la zone non masquée (C6).
+            val pad = model.camera.padding
+            val position = CameraPosition.Builder()
+                .target(LatLng(model.camera.target.latitude, model.camera.target.longitude))
+                .zoom(model.camera.zoom)
+                .padding(0.0, pad.topDp * density.density.toDouble(), 0.0, pad.bottomDp * density.density.toDouble())
+                .build()
+            m.animateCamera(CameraUpdateFactory.newCameraPosition(position), CAMERA_ANIMATION_MS)
         }
 
         AndroidView(factory = { mapView }, modifier = modifier)

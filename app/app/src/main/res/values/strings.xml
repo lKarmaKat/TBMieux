@@ -745,6 +745,25 @@
         <item quantity="one">Position trouvée : %1$d arrêt à moins de %2$d m.</item>
         <item quantity="other">Position trouvée : %1$d arrêts à moins de %2$d m.</item>
     </plurals>
+    <!-- Volet des arrêts proches à trois crans (C6) -->
+    <plurals name="map_panel_pill">
+        <item quantity="one">%1$d arrêt proche ▲</item>
+        <item quantity="other">%1$d arrêts proches ▲</item>
+    </plurals>
+    <string name="map_panel_pill_none">Aucun arrêt proche ▲</string>
+    <string name="map_panel_pill_unknown">Arrêts proches ▲</string>
+    <plurals name="map_panel_pill_description">
+        <item quantity="one">%1$d arrêt proche. Ouvrir la liste à mi-hauteur.</item>
+        <item quantity="other">%1$d arrêts proches. Ouvrir la liste à mi-hauteur.</item>
+    </plurals>
+    <string name="map_panel_pill_none_description">Aucun arrêt proche. Ouvrir le volet à mi-hauteur.</string>
+    <string name="map_panel_pill_unknown_description">Arrêts proches. Ouvrir la liste à mi-hauteur.</string>
+    <string name="map_panel_expand">Agrandir le volet des arrêts proches</string>
+    <string name="map_panel_collapse">Réduire le volet des arrêts proches</string>
+    <string name="map_panel_state_collapsed">Volet réduit</string>
+    <string name="map_panel_state_half">Volet à mi-hauteur</string>
+    <string name="map_panel_state_full">Volet en plein écran</string>
+    <string name="map_locate_following_state">Position centrée dans la zone visible</string>
     <string name="map_user_clear">Effacer ma position</string>
     <string name="map_user_nearby_loading">Chargement des arrêts…</string>
     <string name="map_user_nearby_unavailable">Les arrêts ne sont pas disponibles pour le moment. Réessayez, ou cherchez un arrêt par son nom.</string>

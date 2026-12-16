@@ -37,6 +37,8 @@ class MapSurfaceCallbacks(
     val onBaseMapAvailable: (Boolean) -> Unit,
     /** Pastille de montée ou de descente d'un itinéraire touchée (C4) : indice de l'étape. */
     val onTripStepTapped: (Int) -> Unit = {},
+    /** Geste de l'utilisateur sur la carte (déplacer, zoomer) : met fin au suivi de « Ma position » (C6). */
+    val onUserMovedMap: () -> Unit = {},
 )
 
 /**

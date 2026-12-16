@@ -12,6 +12,13 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.material3.OutlinedButton
 import androidx.core.app.ActivityCompat
 import androidx.core.content.ContextCompat
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.statusBars
+import androidx.compose.foundation.layout.navigationBars
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.semantics.stateDescription
+import dev.karmakat.tbmieux.domain.CameraPadding
 import dev.karmakat.tbmieux.domain.LocateFailure
 import dev.karmakat.tbmieux.domain.LocateStatus
 import dev.karmakat.tbmieux.domain.NearbyDefaults
@@ -213,6 +220,14 @@ fun MapRoute(
             else -> viewModel.closeSheet()
         }
     }
+    // Volet des arrêts proches : Retour descend d'un cran (plein écran -> mi-hauteur -> réduit), puis quitte la carte.
+    BackHandler(enabled = state.sheet == null && state.nearbyDetent != SheetDetent.Collapsed) { viewModel.nearbyDown() }
+    val nearbyActions = NearbyActions(
+        onSetDetent = viewModel::setNearbyDetent,
+        onToggle = viewModel::toggleNearby,
+        onCoverChanged = viewModel::onCoverChanged,
+        onUserMovedMap = viewModel::onUserMovedMap,
+    )
     val fullActions = FullSheetActions(
         onSelectCouple = viewModel::selectCouple,
         onStar = viewModel::onStarTapped,
@@ -258,6 +273,7 @@ fun MapRoute(
         onCloseCourse = viewModel::closeCourse,
         fullActions = fullActions,
         locateActions = locateActions,
+        nearbyActions = nearbyActions,
         onAddToTrip = { viewModel.tripPrefill()?.let(onAddToTrip) },
     )
 }
@@ -289,6 +305,7 @@ fun MapScreen(
     onCloseCourse: () -> Unit,
     fullActions: FullSheetActions,
     locateActions: LocateActions = LocateActions(),
+    nearbyActions: NearbyActions = NearbyActions(),
     onAddToTrip: () -> Unit = {},
 ) {
     // Plein écran : la fiche recouvre la carte et ses commandes ; le détail d'une course redonne la carte (tracé) au-dessus d'un panneau.
@@ -296,8 +313,9 @@ fun MapScreen(
     var baseMapAvailable by remember { mutableStateOf(true) }
     val dark = isSystemInDarkTheme()
     val mapDescription = stringResource(R.string.map_description)
-    val callbacks = remember(onStopTapped, onCameraIdle) {
-        MapSurfaceCallbacks(onStopTapped = onStopTapped, onCameraIdle = onCameraIdle, onBaseMapAvailable = { baseMapAvailable = it })
+    val onUserMovedMap = nearbyActions.onUserMovedMap
+    val callbacks = remember(onStopTapped, onCameraIdle, onUserMovedMap) {
+        MapSurfaceCallbacks(onStopTapped = onStopTapped, onCameraIdle = onCameraIdle, onBaseMapAvailable = { baseMapAvailable = it }, onUserMovedMap = onUserMovedMap)
     }
     Box(Modifier.fillMaxSize().testTag(MAP_SCREEN_TAG).background(MaterialTheme.colorScheme.surfaceVariant)) {
         if (state.ready) {
@@ -318,31 +336,68 @@ fun MapScreen(
                 SearchBar(state, onBack, onQueryChange, onClearSearch)
                 SearchResults(state.search, onSelectGroup)
                 Pills(state, baseMapAvailable, onRetryLoad)
-                LocateControls(state, locateActions)
             }
 
             BoxWithConstraints(Modifier.align(Alignment.BottomCenter).fillMaxWidth()) {
                 val boxHeight = maxHeight
+                val density = LocalDensity.current
+                val topInsetDp = with(density) { WindowInsets.statusBars.getTop(density).toDp().value }
+                val navBottom = with(density) { WindowInsets.navigationBars.getBottom(density).toDp() }
+                val heights = remember(boxHeight, topInsetDp) { PanelHeights.of(boxHeight.value, topInsetDp) }
+                val detent = state.nearbyDetent
+                val target = heights.of(detent)
+                // Hauteur du volet : animée vers le cran voulu, ou celle du doigt pendant le glisser (accroche au cran le plus proche au lâcher).
+                val panel = rememberPanelController(heights, detent, nearbyActions.onSetDetent)
+                // Zone masquée par le volet : cran visé (pas la hauteur animée) pour le volet des arrêts proches, hauteur mesurée pour une fiche.
+                var sheetPanelHeightPx by remember { mutableStateOf(0) }
+                val coverBottomDp: Float? = if (state.sheet == null) target + navBottom.value else sheetPanelHeightPx.takeIf { it > 0 }?.let { with(density) { it.toDp().value + navBottom.value } }
+                if (coverBottomDp != null) {
+                    LaunchedEffect(coverBottomDp, topInsetDp) {
+                        nearbyActions.onCoverChanged(CameraPadding(topDp = topInsetDp + NEARBY_TOP_COVER.value, bottomDp = coverBottomDp))
+                    }
+                }
                 Column(Modifier.fillMaxWidth().navigationBarsPadding()) {
+                    // « Ma position » flotte au-dessus du volet et suit sa hauteur.
+                    LocateControls(state, locateActions)
                     Attribution(Modifier.align(Alignment.End))
-                    BottomPanel(
-                        state = state,
-                        maxHeight = boxHeight * (if (state.sheet?.course != null) COURSE_MAX_HEIGHT_FRACTION else SHEET_MAX_HEIGHT_FRACTION),
-                        onStopTapped = onStopTapped,
-                        onCloseSheet = onCloseSheet,
-                        onSelectCouple = onSelectCouple,
-                        onToggleExpanded = onToggleExpanded,
-                        onStar = onStar,
-                        onRefresh = onRefresh,
-                        onChoose = onChoose,
-                        onSetDetent = onSetDetent,
-                        onDetentUp = onDetentUp,
-                        onDetentDown = onDetentDown,
-                        onToggleDetent = onToggleDetent,
-                        onCloseCourse = onCloseCourse,
-                        onAddToTrip = onAddToTrip,
-                        onClearLocation = locateActions.onClear,
-                    )
+                    if (state.sheet == null) {
+                        val count = if (state.stopsAvailable) (if (state.userFix != null) state.userNearby.size else state.nearby.size) else null
+                        NearbyPanel(
+                            detent = detent,
+                            height = panel.state.height.dp,
+                            nearbyCount = count,
+                            title = stringResource(if (state.userFix != null) R.string.map_user_nearby_title else R.string.map_nearby_title),
+                            actions = nearbyActions,
+                            onDragDelta = panel.onDrag,
+                            onDragEnd = panel.onEnd,
+                            onDragCancel = panel.onCancel,
+                        ) {
+                            if (state.userFix != null) {
+                                UserNearbyContent(state.userNearby, state.stopsAvailable, state.ready, onStopTapped, locateActions.onClear)
+                            } else {
+                                NearbyContent(state.nearby, state.ready, onStopTapped)
+                            }
+                        }
+                    } else {
+                        Box(Modifier.onSizeChanged { sheetPanelHeightPx = it.height }) {
+                            BottomPanel(
+                                state = state,
+                                maxHeight = boxHeight * (if (state.sheet.course != null) COURSE_MAX_HEIGHT_FRACTION else SHEET_MAX_HEIGHT_FRACTION),
+                                onCloseSheet = onCloseSheet,
+                                onSelectCouple = onSelectCouple,
+                                onToggleExpanded = onToggleExpanded,
+                                onStar = onStar,
+                                onRefresh = onRefresh,
+                                onChoose = onChoose,
+                                onSetDetent = onSetDetent,
+                                onDetentUp = onDetentUp,
+                                onDetentDown = onDetentDown,
+                                onToggleDetent = onToggleDetent,
+                                onCloseCourse = onCloseCourse,
+                                onAddToTrip = onAddToTrip,
+                            )
+                        }
+                    }
                 }
             }
         }
@@ -482,7 +537,6 @@ internal fun Attribution(modifier: Modifier) {
 private fun BottomPanel(
     state: MapUiState,
     maxHeight: androidx.compose.ui.unit.Dp,
-    onStopTapped: (String) -> Unit,
     onCloseSheet: () -> Unit,
     onSelectCouple: (CoupleKey) -> Unit,
     onToggleExpanded: () -> Unit,
@@ -495,11 +549,10 @@ private fun BottomPanel(
     onToggleDetent: () -> Unit,
     onCloseCourse: () -> Unit,
     onAddToTrip: () -> Unit,
-    onClearLocation: () -> Unit,
 ) {
-    val sheet = state.sheet
-    val course = sheet?.course
-    if (sheet != null && course != null) {
+    val sheet = state.sheet ?: return // le volet des arrêts proches (sans fiche) est dessiné par NearbyPanel
+    val course = sheet.course
+    if (course != null) {
         CoursePanel(state, sheet, course, maxHeight, onCloseCourse, onAddToTrip = onAddToTrip.takeIf { !state.pickMode })
         return
     }
@@ -509,13 +562,7 @@ private fun BottomPanel(
         tonalElevation = 8.dp,
         shadowElevation = 8.dp,
     ) {
-        if (sheet == null) {
-            if (state.userFix != null) {
-                UserNearbyContent(state.userNearby, state.stopsAvailable, state.ready, onStopTapped, onClearLocation)
-            } else {
-                NearbyContent(state.nearby, state.ready, onStopTapped)
-            }
-        } else if (sheet.detent == SheetDetent.Collapsed) {
+        if (sheet.detent == SheetDetent.Collapsed) {
             CollapsedBanner(
                 stopName = sheet.stop.name,
                 couple = sheet.selectedCouple,
@@ -536,13 +583,8 @@ private fun BottomPanel(
 
 @Composable
 private fun NearbyContent(nearby: List<NearbyStop>, ready: Boolean, onStopTapped: (String) -> Unit) {
+    // Le titre est dans l'en-tête du volet ([NearbyPanel]).
     Column(Modifier.testTag(MAP_NEARBY_TAG)) {
-        Text(
-            stringResource(R.string.map_nearby_title),
-            Modifier.padding(start = 16.dp, top = 14.dp, end = 16.dp, bottom = 6.dp).semantics { heading() },
-            style = MaterialTheme.typography.titleMedium,
-            fontWeight = FontWeight.Bold,
-        )
         if (nearby.isEmpty()) {
             Text(
                 stringResource(R.string.map_nearby_empty).takeIf { ready } ?: "",
@@ -805,17 +847,32 @@ fun mapUserNearbyTag(stopPointRef: String) = "map_user_nearby_$stopPointRef"
 
 @Composable
 private fun LocateControls(state: MapUiState, actions: LocateActions) {
-    Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(6.dp)) {
+    Column(Modifier.fillMaxWidth().padding(end = 12.dp, bottom = 6.dp), horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(6.dp)) {
         val locating = state.locate is LocateStatus.Locating
+        val following = state.following && state.userFix != null
         val description = stringResource(if (locating) R.string.map_locate_progress_description else R.string.map_locate_description)
-        Surface(shape = androidx.compose.foundation.shape.CircleShape, tonalElevation = 6.dp, shadowElevation = 4.dp) {
+        val followingState = stringResource(R.string.map_locate_following_state)
+        // Plein quand actif (la position reste centrée dans la zone visible quand le volet change de cran), comme la maquette.
+        Surface(
+            shape = androidx.compose.foundation.shape.CircleShape,
+            color = if (following) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surface,
+            tonalElevation = 6.dp,
+            shadowElevation = 4.dp,
+        ) {
             IconButton(
                 onClick = actions.onLocate,
                 // Désactivé pendant la recherche ou la demande de permission (pas de seconde demande), mais toujours décrit.
                 enabled = !locating && !actions.busy,
-                modifier = Modifier.size(48.dp).testTag(MAP_LOCATE_TAG).semantics { contentDescription = description },
+                modifier = Modifier.size(48.dp).testTag(MAP_LOCATE_TAG).semantics {
+                    contentDescription = description
+                    if (following) stateDescription = followingState
+                },
             ) {
-                if (locating) CircularProgressIndicator(Modifier.size(22.dp), strokeWidth = 2.dp) else LocateIcon(MaterialTheme.colorScheme.primary)
+                if (locating) {
+                    CircularProgressIndicator(Modifier.size(22.dp), strokeWidth = 2.dp)
+                } else {
+                    LocateIcon(if (following) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.primary)
+                }
             }
         }
         val failed = state.locate as? LocateStatus.Failed
@@ -889,13 +946,7 @@ private fun LocateIcon(color: Color) {
 @Composable
 private fun UserNearbyContent(nearby: List<NearbyGroup>, stopsAvailable: Boolean, ready: Boolean, onStopTapped: (String) -> Unit, onClearLocation: () -> Unit) {
     Column(Modifier.testTag(MAP_USER_NEARBY_TAG)) {
-        Row(Modifier.fillMaxWidth().padding(start = 16.dp, top = 6.dp, end = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-            Text(
-                stringResource(R.string.map_user_nearby_title),
-                Modifier.weight(1f).semantics { heading() },
-                style = MaterialTheme.typography.titleMedium,
-                fontWeight = FontWeight.Bold,
-            )
+        Row(Modifier.fillMaxWidth().padding(start = 16.dp, end = 4.dp), horizontalArrangement = Arrangement.End, verticalAlignment = Alignment.CenterVertically) {
             TextButton(onClick = onClearLocation, Modifier.defaultMinSize(minHeight = 48.dp).testTag(MAP_CLEAR_LOCATION_TAG)) {
                 Text(stringResource(R.string.map_user_clear))
             }
