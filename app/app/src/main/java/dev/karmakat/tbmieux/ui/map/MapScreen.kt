@@ -61,6 +61,8 @@ import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.onClick
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.toggleableState
+import androidx.compose.ui.state.ToggleableState
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
@@ -185,7 +187,7 @@ fun MapScreen(
             // Une carte est peu utilisable avec TalkBack : sa description renvoie vers la recherche et la liste (alternative complète).
             Box(Modifier.fillMaxSize().semantics { contentDescription = mapDescription }) {
                 surface.Content(
-                    model = MapSurfaceModel(state.stops, state.selectedStopRef, state.route, state.camera, dark),
+                    model = MapSurfaceModel(state.stops, state.selectedStopRef, state.route, state.camera, state.center, state.zoom, dark),
                     callbacks = callbacks,
                     modifier = Modifier.fillMaxSize(),
                 )
@@ -430,11 +432,17 @@ private fun StopSheetContent(
                     Text(stringResource(R.string.sheet_accessible), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
                 }
             }
-            IconButton(onClick = onRefresh, Modifier.size(48.dp).testTag(MAP_REFRESH_TAG), enabled = !sheet.refreshing) {
+            // Désactivé pendant l'actualisation, mais toujours décrit (TalkBack : « Actualisation des passages en cours »).
+            val refreshDescription = stringResource(if (sheet.refreshing) R.string.sheet_refreshing_description else R.string.sheet_refresh_description)
+            IconButton(
+                onClick = onRefresh,
+                Modifier.size(48.dp).testTag(MAP_REFRESH_TAG).semantics { contentDescription = refreshDescription },
+                enabled = !sheet.refreshing,
+            ) {
                 if (sheet.refreshing) {
                     CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp)
                 } else {
-                    Icon(Icons.Default.Refresh, contentDescription = stringResource(R.string.sheet_refresh_description))
+                    Icon(Icons.Default.Refresh, contentDescription = null)
                 }
             }
             IconButton(onClick = onClose, Modifier.size(48.dp).testTag(MAP_SHEET_CLOSE_TAG)) {
@@ -442,6 +450,7 @@ private fun StopSheetContent(
             }
         }
         if (state.pickMode) {
+            // Le libellé accessible commence par le libellé visible (contrôle vocal : « Choisir cet arrêt »).
             val chooseDescription = stringResource(R.string.sheet_choose_description, sheet.stop.name)
             Button(
                 onClick = onChoose,
@@ -518,14 +527,17 @@ private fun CoupleRow(
     val passagesSpoken = when {
         // « dans 4 minutes, puis 12 minutes » (même tournure que les favoris).
         passages.isNotEmpty() -> passages.mapIndexed { i, p -> formatter.spoken(p, first = i == 0) }
-            .let { spoken -> if (spoken.size == 1) spoken.single() else spoken.first() + ", puis " + spoken.drop(1).joinToString(", ") }
+            .let { spoken ->
+                if (spoken.size == 1) spoken.single() else spoken.first() + ", " + stringResource(R.string.spoken_then, spoken.drop(1).joinToString(", "))
+            }
         status is SheetPassages.Loaded -> stringResource(R.string.sheet_passages_none)
         status is SheetPassages.Failed -> stringResource(R.string.sheet_passages_failed)
         else -> stringResource(R.string.sheet_passages_loading)
     }
     val description = stringResource(R.string.couple_description, couple.line.code, spokenDirection, passagesSpoken)
-    val starDescription = stringResource(if (starred) R.string.star_remove_description else R.string.star_add_description, couple.line.code, spokenDirection, stopName)
-    val selectedLabel = stringResource(R.string.sheet_selected)
+    // Libellé stable : l'état (coché ou non) est porté par `toggleableState`, l'action par l'étiquette du clic.
+    val starDescription = stringResource(R.string.star_description, couple.line.code, spokenDirection, stopName)
+    val starAction = stringResource(if (starred) R.string.star_remove_action else R.string.star_add_action)
     Row(
         Modifier.fillMaxWidth().background(if (selected) MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.5f) else Color.Transparent),
         verticalAlignment = Alignment.CenterVertically,
@@ -534,7 +546,8 @@ private fun CoupleRow(
             Modifier.weight(1f).defaultMinSize(minHeight = 56.dp).testTag(coupleTag(couple.key))
                 .clickable(role = Role.RadioButton) { onSelect() }
                 .clearAndSetSemantics {
-                    contentDescription = if (selected) "$description, $selectedLabel" else description
+                    // « sélectionné » n'est annoncé que par la propriété `selected` (pas répété dans la description).
+                    contentDescription = description
                     role = Role.RadioButton
                     this.selected = selected
                     onClick { onSelect(); true }
@@ -560,8 +573,8 @@ private fun CoupleRow(
             Modifier.size(48.dp).testTag(starTag(couple.key)).clearAndSetSemantics {
                 contentDescription = starDescription
                 role = Role.Checkbox
-                this.selected = starred
-                onClick { onStar(); true }
+                toggleableState = if (starred) ToggleableState.On else ToggleableState.Off
+                onClick(label = starAction) { onStar(); true }
             },
         ) {
             Icon(

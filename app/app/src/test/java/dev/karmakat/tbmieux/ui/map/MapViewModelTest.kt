@@ -201,7 +201,8 @@ class MapViewModelTest {
         assertEquals(1, sheet.passagesOf(CoupleKey(l1.lineRef, "1"), MapScenario.now, presenter, 3).size)
         assertEquals(1, sheet.passagesOf(CoupleKey(l1.lineRef, "0"), MapScenario.now, presenter, 1).size)
         // Plus tard : le premier passage est échu et disparaît (horloge injectable).
-        assertEquals(listOf(12), sheet.passagesOf(CoupleKey(l1.lineRef, "0"), MapScenario.now.plus(Duration.ofMinutes(5)), presenter, 3).map { it.minutesAway - 0 }.map { it + 5 })
+        val fiveMinutesLater = sheet.passagesOf(CoupleKey(l1.lineRef, "0"), MapScenario.now.plus(Duration.ofMinutes(5)), presenter, 3)
+        assertEquals("seul reste le passage prévu dans 12 min, désormais à 7 min", listOf(7), fiveMinutesLater.map { it.minutesAway })
         // Donnée de plus de 5 min : heures de passage à la place des minutes.
         val stale = sheet.passagesOf(CoupleKey(l1.lineRef, "0"), MapScenario.now.plus(Duration.ofMinutes(6)), presenter, 3)
         assertTrue(stale.all { it.label is dev.karmakat.tbmieux.domain.TimeLabel.Clock })

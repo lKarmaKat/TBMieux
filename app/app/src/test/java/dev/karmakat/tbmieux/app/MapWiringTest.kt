@@ -6,11 +6,11 @@ import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsNode
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
+import androidx.compose.ui.state.ToggleableState
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasTestTag
-import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createEmptyComposeRule
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performSemanticsAction
@@ -159,6 +159,22 @@ class MapWiringTest {
         compose.onNode(hasTestTag(tag)).assert(SemanticsMatcher("description contient ${parts.toList()}") { n -> description(n).let { d -> parts.all { it in d } } })
     }
 
+    private fun assertSelected(tag: String, expected: Boolean) {
+        compose.onNode(hasTestTag(tag)).assert(
+            SemanticsMatcher("sélectionné = $expected") { it.config.getOrNull(SemanticsProperties.Selected) == expected },
+        )
+    }
+
+    private fun assertToggle(tag: String, expected: ToggleableState) {
+        compose.onNode(hasTestTag(tag)).assert(
+            SemanticsMatcher("état de l'étoile = $expected") { it.config.getOrNull(SemanticsProperties.ToggleableState) == expected },
+        )
+    }
+
+    private fun assertNoSelectedProperty(tag: String) {
+        compose.onNode(hasTestTag(tag)).assert(SemanticsMatcher("pas de propriété selected") { SemanticsProperties.Selected !in it.config })
+    }
+
     private fun descriptionLacks(tag: String, part: String) {
         compose.onNode(hasTestTag(tag)).assert(SemanticsMatcher("description sans $part") { n -> part !in description(n) })
     }
@@ -237,18 +253,24 @@ class MapWiringTest {
         waitFor("tracé de la ligne 1") { assertTrue(textOf("fake_map_route").startsWith("route=${l1.lineRef}/0/")) }
         val points = textOf("fake_map_route").substringAfterLast('/').toInt()
         assertTrue("tracé simplifié d'au moins 2 points ($points)", points >= 2)
-        descriptionHas(coupleTag(CoupleKey(l1.lineRef, "0")), "Ligne 1", "MERIGNAC BEAUDESERT", "dans 4 minutes", "puis 12 minutes", "sélectionné")
+        descriptionHas(coupleTag(CoupleKey(l1.lineRef, "0")), "Ligne 1", "MERIGNAC BEAUDESERT", "dans 4 minutes", "puis 12 minutes")
+        assertSelected(coupleTag(CoupleKey(l1.lineRef, "0")), true)
 
         click(coupleTag(CoupleKey(l34.lineRef, "1")))
         waitFor("tracé de la ligne 34 sens 1") { assertTrue(textOf("fake_map_route").startsWith("route=${l34.lineRef}/1/")) }
-        descriptionHas(coupleTag(CoupleKey(l34.lineRef, "1")), "Ligne 34", "PESSAC FRANCE ALOUETTE", "dans 9 minutes", "sélectionné")
+        descriptionHas(coupleTag(CoupleKey(l34.lineRef, "1")), "Ligne 34", "PESSAC FRANCE ALOUETTE", "dans 9 minutes")
+        assertSelected(coupleTag(CoupleKey(l34.lineRef, "1")), true)
+        // TalkBack : « sélectionné » n'est annoncé que par la propriété, jamais répété dans la description.
+        descriptionLacks(coupleTag(CoupleKey(l34.lineRef, "1")), "sélectionné")
         // Le passage d'un autre couple n'est pas mélangé : la 34 n'a que « 9 minutes ».
         descriptionLacks(coupleTag(CoupleKey(l34.lineRef, "1")), "4 minutes")
         // Et le couple précédent n'est plus sélectionné.
-        compose.onNode(hasTestTag(coupleTag(CoupleKey(l1.lineRef, "0")))).assert(SemanticsMatcher("non sélectionné") { "sélectionné" !in description(it) })
+        assertSelected(coupleTag(CoupleKey(l1.lineRef, "0")), false)
 
         click(coupleTag(CoupleKey(l1.lineRef, "1")))
-        waitFor("tracé de la ligne 1 sens 1") { assertTrue(textOf("fake_map_route").startsWith("route=${l1.lineRef}/1/") || textOf("fake_map_route") == "route=none") }
+        // Un vrai tracé (extrait GTFS : la ligne 1 a un tracé dans les deux sens), pas « route=none ».
+        waitFor("tracé de la ligne 1 sens 1") { assertTrue(textOf("fake_map_route").startsWith("route=${l1.lineRef}/1/")) }
+        assertTrue("tracé d'au moins 2 points", textOf("fake_map_route").substringAfterLast('/').toInt() >= 2)
         descriptionHas(coupleTag(CoupleKey(l1.lineRef, "1")), "ARTIGUES BLANCHERIE", "dans 7 minutes")
     }
 
@@ -272,7 +294,9 @@ class MapWiringTest {
         tapStop(manege.stopPointRef)
         val key = CoupleKey(l34.lineRef, "1")
         waitForTag(starTag(key))
-        descriptionHas(starTag(key), "Ajouter aux favoris", "ligne 34", "arrêt Manège")
+        descriptionHas(starTag(key), "Favori", "ligne 34", "arrêt Manège")
+        assertToggle(starTag(key), ToggleableState.Off)
+        assertNoSelectedProperty(starTag(key))
         click(starTag(key))
         waitFor("favori créé") { assertEquals(1, favorites.size) }
         favorites.single().let {
@@ -281,9 +305,9 @@ class MapWiringTest {
             assertEquals("1", it.directionRef)
             assertEquals("34", it.lineCode)
         }
-        descriptionHas(starTag(key), "Retirer des favoris")
+        waitFor("étoile cochée") { assertToggle(starTag(key), ToggleableState.On) }
         // Les autres couples ne sont pas des favoris.
-        descriptionHas(starTag(CoupleKey(l1.lineRef, "0")), "Ajouter aux favoris")
+        assertToggle(starTag(CoupleKey(l1.lineRef, "0")), ToggleableState.Off)
         waitForText("Favori ajouté")
 
         // Visible dans la liste des favoris (retour : ferme la fiche, puis quitte la carte).
@@ -307,7 +331,7 @@ class MapWiringTest {
         waitForText("Retirer ce favori ?")
         click(MAP_CONFIRM_REMOVE_TAG)
         waitFor("favori retiré") { assertEquals(0, favorites.size) }
-        descriptionHas(starTag(key), "Ajouter aux favoris")
+        waitFor("étoile décochée") { assertToggle(starTag(key), ToggleableState.Off) }
     }
 
     @Test
@@ -325,8 +349,45 @@ class MapWiringTest {
         compose.onNodeWithText("Ligne 1", substring = true).assertExists()
         compose.onNodeWithText("Ligne 34", substring = true).assertExists()
         compose.onNode(hasTestTag(MAP_SCREEN_TAG)).assertDoesNotExist()
-        // L'arrêt n'est consommé qu'une fois : revenir en arrière puis rouvrir la carte ne le rejoue pas.
         assertEquals(0, favorites.size)
+        // L'arrêt n'est consommé qu'une fois : retour à la recherche, puis la carte rouverte et refermée sans choix ne le rejoue pas.
+        val activity = controllers.single().get()
+        activity.onBackPressedDispatcher.onBackPressed()
+        waitFor("retour à la recherche") { compose.onNodeWithText("Choisissez la ligne").assertDoesNotExist(); compose.onNodeWithText("Par ligne").assertExists() }
+        click("add_choose_on_map")
+        waitForTag(MAP_SCREEN_TAG)
+        activity.onBackPressedDispatcher.onBackPressed()
+        waitFor("de retour sur l'ajout") { compose.onNode(hasTestTag(MAP_SCREEN_TAG)).assertDoesNotExist(); compose.onNodeWithText("Par ligne").assertExists() }
+        compose.waitForIdle()
+        ShadowLooper.idleMainLooper()
+        compose.onNodeWithText("Choisissez la ligne").assertDoesNotExist()
+    }
+
+    @Test
+    fun `bouton Choisir cet arret - le libelle accessible commence par le libelle visible`() {
+        seed()
+        launch(WidgetIntents.addFavorite(context))
+        waitForText("Par ligne")
+        descriptionHas("add_choose_on_map", "Choisir sur la carte")
+        assertTrue(description(compose.onNode(hasTestTag("add_choose_on_map")).fetchSemanticsNode()).startsWith("Choisir sur la carte"))
+        click("add_choose_on_map")
+        waitForTag("fake_map_stop_${manege.stopPointRef}")
+        click("fake_map_stop_${manege.stopPointRef}")
+        waitForTag(MAP_CHOOSE_TAG)
+        assertTrue(description(compose.onNode(hasTestTag(MAP_CHOOSE_TAG)).fetchSemanticsNode()).startsWith("Choisir cet arrêt"))
+    }
+
+    @Test
+    fun `camera du modele - centre et zoom courants, pas la derniere demande`() {
+        seed()
+        openMapFromHome()
+        surface.callbacks!!.onCameraIdle(44.90, -0.50, 14.5)
+        waitFor("centre et zoom relayés à la vue") {
+            val model = surface.lastModel!!
+            assertEquals(44.90, model.center.latitude, 1e-9)
+            assertEquals(-0.50, model.center.longitude, 1e-9)
+            assertEquals(14.5, model.zoom, 1e-9)
+        }
     }
 
     @Test
@@ -438,9 +499,8 @@ class MapWiringTest {
     fun `l'extrait GTFS embarque est present dans les assets de l'application`() {
         val names = listOf("stops.txt", "routes.txt", "shapes.txt", "trips.txt")
         names.forEach { name -> context.assets.open("gtfs/$name").use { assertTrue(it.read() >= 0) } }
-        assertTrue(runBlocking { container.gtfsRepository.loadEmbeddedIfEmpty() })
+        // Le démarrage l'a déjà importé (base vide, sans réseau) ; sinon ce repli l'importe : jamais deux fois par-dessus.
+        awaitUntil("extrait importé") { runBlocking { container.gtfsRepository.loadEmbeddedIfEmpty(); !container.gtfsRepository.isEmpty() } }
         assertTrue(runBlocking { container.gtfsRepository.shape(l1.lineRef, "0") }.size >= 2)
     }
-
-    private fun hasTextExact(text: String) = hasText(text)
 }

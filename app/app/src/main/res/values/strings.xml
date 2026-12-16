@@ -126,6 +126,7 @@
     <string name="add_search_clear">Effacer la recherche</string>
     <string name="add_search_loading">Recherche en cours…</string>
     <string name="add_search_no_results">Aucun arrêt ne correspond à « %1$s ».</string>
+    <string name="add_picked_stop_unknown">Cet arrêt n\'est pas dans les données TBM. Cherchez-le par son nom.</string>
     <string name="add_search_error">La recherche a échoué. Réessayez.</string>
     <string name="add_result_description">%1$s, lignes %2$s</string>
     <string name="add_result_lines">Lignes : %1$s</string>
@@ -548,10 +549,8 @@
 
     <!-- Carte des arrêts et fiche d'arrêt (C1) -->
     <string name="add_choose_on_map">Choisir sur la carte</string>
-    <string name="add_choose_on_map_description">Choisir l\'arrêt sur la carte</string>
-    <string name="map_open">Carte</string>
+    <string name="add_choose_on_map_description">Choisir sur la carte : ouvre la carte pour toucher l\'arrêt</string>
     <string name="map_open_description">Carte des arrêts : ouvrir</string>
-    <string name="map_title">Carte des arrêts</string>
     <string name="map_pick_title">Choisir un arrêt</string>
     <string name="map_description">Carte des arrêts. Sans la carte, utilisez la recherche et la liste des arrêts proches.</string>
     <string name="map_search_hint">Rechercher un arrêt</string>
@@ -576,9 +575,9 @@
     <string name="sheet_accessible">Arrêt accessible</string>
     <string name="sheet_title_accessible_description">Arrêt %1$s, accessible</string>
     <string name="sheet_choose">Choisir cet arrêt</string>
-    <string name="sheet_choose_description">Choisir l\'arrêt %1$s</string>
-    <string name="sheet_refresh">Actualiser</string>
+    <string name="sheet_choose_description">Choisir cet arrêt : %1$s</string>
     <string name="sheet_refresh_description">Actualiser les passages</string>
+    <string name="sheet_refreshing_description">Actualisation des passages en cours</string>
     <string name="sheet_expand">Afficher tous les sens</string>
     <string name="sheet_collapse">Réduire la liste des sens</string>
     <string name="sheet_passages_loading">Chargement des passages…</string>
@@ -586,11 +585,10 @@
     <string name="sheet_passages_none">Pas de passage prochainement</string>
     <string name="sheet_route_unavailable">Tracé indisponible pour ce sens.</string>
     <string name="sheet_no_couples">Aucune ligne connue pour cet arrêt.</string>
-    <string name="sheet_selected">sélectionné</string>
+    <string name="star_description">Favori : ligne %1$s, direction %2$s, arrêt %3$s</string>
+    <string name="star_add_action">Ajouter aux favoris</string>
+    <string name="star_remove_action">Retirer des favoris</string>
     <string name="couple_description">Ligne %1$s, direction %2$s, %3$s</string>
-    <string name="couple_select_description">Voir le tracé de la ligne %1$s, direction %2$s</string>
-    <string name="star_add_description">Ajouter aux favoris : ligne %1$s, direction %2$s, arrêt %3$s</string>
-    <string name="star_remove_description">Retirer des favoris : ligne %1$s, direction %2$s, arrêt %3$s</string>
     <string name="favorite_remove_title">Retirer ce favori ?</string>
     <string name="favorite_remove_body">Ligne %1$s, direction %2$s, arrêt %3$s ne sera plus dans vos favoris.</string>
     <string name="favorite_remove_confirm">Retirer</string>
