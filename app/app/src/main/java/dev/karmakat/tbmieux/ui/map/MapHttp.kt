@@ -51,3 +51,15 @@ internal object MapHttp {
 
     fun describe(e: Throwable): String = "${e.javaClass.simpleName}${e.message?.let { " : ${it.take(120)}" } ?: ""}"
 }
+
+/**
+ * Ordre de démarrage de MapLibre. `HttpRequestImpl` (bibliothèque) lit le contexte d'application dans son initialiseur statique :
+ * toucher le client HTTP avant `MapLibre.getInstance` fait échouer cet initialiseur (puis `NoClassDefFoundError` à chaque essai suivant).
+ * La bibliothèque doit donc être initialisée AVANT toute configuration HTTP.
+ */
+internal object MapBootstrap {
+    fun start(initLibrary: () -> Unit, configureHttp: () -> Unit) {
+        initLibrary()
+        configureHttp()
+    }
+}

@@ -130,8 +130,10 @@ class MapLibreSurface : MapSurface {
 
     /** Crée la vue MapLibre ; `null` si la bibliothèque native ne se charge pas (`UnsatisfiedLinkError`, erreur d'initialisation...). */
     private fun createMapView(context: Context): MapView? = try {
-        configureHttpOnce()
-        MapLibre.getInstance(context)
+        MapBootstrap.start(
+            initLibrary = { MapLibre.getInstance(context) },
+            configureHttp = ::configureHttpOnce,
+        )
         MapView(context)
     } catch (e: LinkageError) {
         Log.e("MapLibreSurface", "MapLibre indisponible : carte sans fond", e)
