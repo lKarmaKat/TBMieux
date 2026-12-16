@@ -157,6 +157,15 @@ Spec : [`../specs/08-trajets-itineraires.md`](../specs/08-trajets-itineraires.md
 - **Tests de câblage supplémentaires** : `TripsNavigationWiringTest` (vraie `MainActivity` et vrai graphe : E1 → Mes trajets → création / modification) et `TripEditScreenUiTest` (jours, heures, raccourcis, marge, Réessayer, Annuler, descriptions TalkBack).
 - **Points restants** (relecture S9a, notes pour plus tard) : points 11, 13, 15 et 16 de la relecture non traités dans cette passe (leur énoncé n'était pas joint à la demande de correction) ; la montée présélectionnée dont le nom est porté par plusieurs arrêts de la nouvelle ligne est vidée plutôt que devinée ; le sélecteur d'heure ne permet toujours pas de saisir 24:00 à la main (seul « Toute la journée » le pose) ; la cohérence montée avant descente reste invérifiable (voir Limite connue).
 
+## Choix de la ligne en grille (S10, v0.16.0)
+
+Spec : [`../specs/10-choix-ligne-grille.md`](../specs/10-choix-ligne-grille.md) (statut, mise en œuvre et écarts).
+
+- **Domaine** (`domain/LineGrid.kt`, pur, testé dans `LineGridTest`) : `lineSection` (Tram, Bus, Bus de nuit, Autres), `isLineListed` (lignes sans `route_color` masquées ; sans GTFS, repli sur la table de `LineColors.kt`), `buildLineGrid` (ordre G, H1, H2 puis tri naturel, « 39 Est » après 39 ; filtre `LineGridFilter.Served` / `All`, lignes non desservies marquées `dimmed`), `defaultLineFilter`. `LineSummary` porte désormais le nom de la ligne ; `StopCatalog.linesServingStop` donne les lignes de la zone d'un arrêt (référentiel local).
+- **Interface** (`ui/trips/LineGridSheet.kt`) : `ModalBottomSheet` à 86 %, grille de 5 colonnes, pastilles >= 48 dp (rondes pour le tram), sélection = anneau 4 dp + coche, bouton « Choisir la ligne X » désactivé sans sélection, avertissement sous la grille si la ligne ne dessert pas l'arrêt choisi, fermeture ✕ / fond / Retour. TalkBack : une seule annonce par pastille (`clearAndSetSemantics`, « Ligne 34, bus », état « sélectionnée », rôle bouton), sections en titres.
+- **Formulaire** : le champ « Ligne » (`LineField`) ouvre la feuille (le `LaunchedEffect` d'ouverture appelle `TripEditViewModel.refreshServedLines`) ; après choix : pastille, « Ligne 34 · Bus », « Changer ». `TripEditViewModel` reçoit un `GtfsLookup` (couleurs officielles, lues avec les lignes, repli silencieux si illisible) ; une lecture annulée n'est jamais avalée.
+- **Tests** : voir `specs/06-plan-versions.md` (v0.16.0). Les tests de câblage touchent la pastille par sa balise `lineGridCellTag(lineRef)`.
+
 ## Constats de S9b (15/12/2026) — partie 1 : données et calcul
 
 Fait : `estimated-timetable` (API, DTO, mapper), dépôt en mémoire, moteur de calcul pur (`domain/TripCalculator.kt`), cas d'usage `ComputeTripResults`. Aucune migration Room (cache en mémoire). L'interface, le widget et la conversion des favoris sont décrits dans la partie 2 ci-dessous.
