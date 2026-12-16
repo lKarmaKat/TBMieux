@@ -25,6 +25,8 @@ import dev.karmakat.tbmieux.data.repository.GtfsTimetableRepository
 import dev.karmakat.tbmieux.domain.ScheduleSource
 import dev.karmakat.tbmieux.data.repository.DataStoreLastStopStore
 import dev.karmakat.tbmieux.domain.LastStopStore
+import dev.karmakat.tbmieux.domain.LocationProvider
+import dev.karmakat.tbmieux.data.location.AndroidLocationProvider
 import dev.karmakat.tbmieux.ui.map.MapSurface
 import dev.karmakat.tbmieux.data.gtfs.GtfsFiles
 import dev.karmakat.tbmieux.work.GtfsRefresher
@@ -194,6 +196,19 @@ class AppContainer(
      */
     @Volatile
     var mapSurfaceOverride: MapSurface? = null
+
+    /** Position ponctuelle remplaçable (tests seulement) ; `null` en production : `LocationManager`, sans Google Play Services. */
+    @Volatile
+    var locationProviderOverride: LocationProvider? = null
+
+    /**
+     * Position de l'utilisateur (C3) : demandée seulement quand il touche « Ma position », une seule fois à chaque toucher.
+     * Jamais appelée au lancement ni à l'ouverture de la carte.
+     */
+    val locationProvider: LocationProvider by lazy {
+        val real = AndroidLocationProvider(appContext)
+        LocationProvider { (locationProviderOverride ?: real).currentLocation() }
+    }
 
     /** Passages de la fiche d'arrêt remplaçables (tests seulement) ; `null` en production : `stop-monitoring`. */
     @Volatile

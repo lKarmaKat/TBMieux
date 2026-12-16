@@ -62,13 +62,16 @@ class ManifestTest {
 
     /**
      * Toute nouvelle permission doit être décidée à la main : elle apparaît ici en échec. La liste couvre ce que l'application
-     * déclare (INTERNET) et ce que ses bibliothèques fusionnent (WorkManager : réseau, démarrage, premier plan ; Compose / AndroidX :
+     * déclare (INTERNET ; depuis C3 la position approximative et précise, demandées à l'exécution seulement au toucher de « Ma
+     * position ») et ce que ses bibliothèques fusionnent (WorkManager : réseau, démarrage, premier plan ; Compose / AndroidX :
      * permission interne de réception dynamique).
      */
     @Test
     fun `permissions du manifeste fusionne - liste blanche`() {
         val allowed = setOf(
             "android.permission.INTERNET",
+            "android.permission.ACCESS_COARSE_LOCATION",
+            "android.permission.ACCESS_FINE_LOCATION",
             "android.permission.WAKE_LOCK",
             "android.permission.ACCESS_NETWORK_STATE",
             "android.permission.RECEIVE_BOOT_COMPLETED",
@@ -77,6 +80,11 @@ class ManifestTest {
         )
         val requested = pm.getPackageInfo(context.packageName, PackageManager.GET_PERMISSIONS).requestedPermissions.orEmpty().toSet()
         assertTrue("INTERNET est indispensable", "android.permission.INTERNET" in requested)
+        // C3 : la position est déclarée (demandée à l'exécution), jamais en arrière-plan, jamais l'état du Wi-Fi.
+        assertTrue("la position approximative est déclarée", "android.permission.ACCESS_COARSE_LOCATION" in requested)
+        assertTrue("la position précise est déclarée", "android.permission.ACCESS_FINE_LOCATION" in requested)
+        assertFalse("jamais de position en arrière-plan", "android.permission.ACCESS_BACKGROUND_LOCATION" in requested)
+        assertFalse("l'état du Wi-Fi n'est jamais lu", "android.permission.ACCESS_WIFI_STATE" in requested)
         val unexpected = requested - allowed
         assertTrue("permissions non prévues : $unexpected", unexpected.isEmpty())
     }
@@ -89,5 +97,21 @@ class ManifestTest {
         assertTrue("uses-feature obligatoires non prévues : $required", required.isEmpty())
         val vulkan = features.filter { it.name == "android.hardware.vulkan.version" }
         assertTrue("Vulkan ne doit jamais être exigé", vulkan.none { it.flags and android.content.pm.FeatureInfo.FLAG_REQUIRED != 0 })
+    }
+
+    /** Aucune demande de permission au lancement : le manifeste ne déclare ni service ni récepteur de position. */
+    @Test
+    fun `la position n'est utilisee qu'au premier plan - aucun service ni composant de localisation`() {
+        val info = pm.getPackageInfo(context.packageName, PackageManager.GET_SERVICES or PackageManager.GET_RECEIVERS)
+        val withLocation = info.services.orEmpty().filter { it.foregroundServiceType and android.content.pm.ServiceInfo.FOREGROUND_SERVICE_TYPE_LOCATION != 0 }
+        assertTrue("service de position : ${withLocation.map { it.name }}", withLocation.isEmpty())
+    }
+
+    /** `uses-feature` de position : jamais obligatoires (l'application s'installe sur tout appareil, la carte marche sans). */
+    @Test
+    fun `le materiel de localisation n'est jamais exige`() {
+        val features = pm.getPackageInfo(context.packageName, PackageManager.GET_CONFIGURATIONS).reqFeatures.orEmpty()
+        val location = features.filter { it.name?.startsWith("android.hardware.location") == true }
+        assertTrue("jamais exigé : ${location.map { it.name }}", location.none { it.flags and android.content.pm.FeatureInfo.FLAG_REQUIRED != 0 })
     }
 }
