@@ -4,10 +4,6 @@ import androidx.room.Dao
 import androidx.room.Insert
 import androidx.room.Query
 import androidx.room.Transaction
-import kotlinx.coroutines.flow.Flow
-
-/** Terminus d'un couple ligne + sens (sans le blob du tracé). */
-data class GtfsHeadsignRow(val lineRef: String, val directionRef: String, val headsign: String)
 
 @Dao
 abstract class GtfsDao {
@@ -45,6 +41,18 @@ abstract class GtfsDao {
         shapes.chunked(200).forEach { insertShapes(it) }
     }
 
+    /**
+     * Comme [replaceAll], mais seulement si les tables sont vides, la vérification faisant partie de la transaction : l'extrait
+     * embarqué n'écrase jamais un GTFS arrivé entre-temps (téléchargement concurrent).
+     * @return vrai si le contenu a été écrit.
+     */
+    @Transaction
+    open suspend fun replaceAllIfEmpty(routes: List<GtfsRouteEntity>, stops: List<GtfsStopEntity>, shapes: List<GtfsLineShapeEntity>): Boolean {
+        if (countRoutes() > 0 && countQuays() > 0) return false
+        replaceAll(routes, stops, shapes)
+        return true
+    }
+
     @Query("SELECT COUNT(*) FROM gtfs_route")
     abstract suspend fun countRoutes(): Int
 
@@ -57,15 +65,8 @@ abstract class GtfsDao {
     @Query("SELECT * FROM gtfs_route")
     abstract suspend fun allRoutes(): List<GtfsRouteEntity>
 
-    /** Réémis à chaque remplacement : les écrans qui affichent des couleurs suivent le GTFS. */
-    @Query("SELECT * FROM gtfs_route")
-    abstract fun observeRoutes(): Flow<List<GtfsRouteEntity>>
-
     @Query("SELECT * FROM gtfs_line_shape WHERE lineRef = :lineRef AND directionRef = :directionRef")
     abstract suspend fun shape(lineRef: String, directionRef: String): GtfsLineShapeEntity?
-
-    @Query("SELECT lineRef, directionRef, headsign FROM gtfs_line_shape WHERE headsign IS NOT NULL")
-    abstract suspend fun headsigns(): List<GtfsHeadsignRow>
 
     @Query("SELECT * FROM gtfs_stop WHERE stopRef IN (:refs)")
     abstract suspend fun stops(refs: List<String>): List<GtfsStopEntity>

@@ -177,10 +177,17 @@ class GtfsRepository(
         } catch (e: GtfsFormatException) {
             return@withContext false
         }
-        store(data)
-        // La date de vérification n'est PAS posée : un vrai téléchargement reste dû.
-        dataStore.edit { it[SOURCE_KEY] = SOURCE_EMBEDDED }
-        true
+        // Re-vérifie « vide » dans la transaction : un téléchargement concurrent ne doit jamais être écrasé par l'extrait.
+        val written = dao.replaceAllIfEmpty(
+            routes = data.routes.map { GtfsRouteEntity(it.lineRef, it.routeId, it.shortName, it.colorHex, it.textColorHex, it.routeType) },
+            stops = data.stops.map {
+                GtfsStopEntity(it.stopRef, it.parentRef, it.name, it.latitude, it.longitude, it.locationType, it.wheelchair.code)
+            },
+            shapes = data.shapes.map { GtfsLineShapeEntity(it.lineRef, it.directionRef, it.headsign, it.pointCount, it.polyline) },
+        )
+        // La date de tentative n'est PAS posée : un vrai téléchargement reste dû.
+        if (written) dataStore.edit { it[SOURCE_KEY] = SOURCE_EMBEDDED }
+        written
     }
 
     /** Télécharge dans [target] ; renvoie (ETag, Last-Modified), ou `null` pour un 304. Bloquant. */

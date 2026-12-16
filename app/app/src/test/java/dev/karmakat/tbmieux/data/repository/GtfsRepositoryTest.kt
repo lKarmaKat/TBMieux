@@ -225,8 +225,10 @@ class GtfsRepositoryTest {
         clock.advance(Duration.ofDays(2))
         server.enqueue(zipResponse(GtfsSample.zip(mapOf("trips.txt" to null))))
         assertThrows(GtfsFormatException::class.java) { runBlocking { repo.refresh() } }
+        clock.advance(Duration.ofDays(1))
         server.enqueue(zipResponse(GtfsSample.zip(mapOf("shapes.txt" to "shape_id,shape_pt_lat,shape_pt_lon\n"))))
         assertThrows(GtfsFormatException::class.java) { runBlocking { repo.refresh() } }
+        clock.advance(Duration.ofDays(1))
         server.enqueue(zipResponse(GtfsSample.zip(mapOf("routes.txt" to "route_id,route_short_name\n"))))
         assertThrows(GtfsFormatException::class.java) { runBlocking { repo.refresh() } }
         assertCacheIntact(before)
@@ -240,6 +242,7 @@ class GtfsRepositoryTest {
         clock.advance(Duration.ofDays(2))
         server.enqueue(MockResponse().setResponseCode(500))
         assertThrows(IOException::class.java) { runBlocking { repo.refresh() } }
+        clock.advance(Duration.ofDays(1))
         server.enqueue(MockResponse().setResponseCode(404).setBody("introuvable"))
         assertThrows(IOException::class.java) { runBlocking { repo.refresh() } }
         assertCacheIntact(before)
@@ -283,6 +286,7 @@ class GtfsRepositoryTest {
         server.enqueue(zipResponse(GtfsSample.zip(mapOf("routes.txt" to onlyLine34)), etag = "\"v2\""))
         // Trois lignes -> une : sous le seuil de 50 % sur les lignes, refusé (plausibilité).
         assertThrows(GtfsFormatException::class.java) { runBlocking { repo.refresh() } }
+        clock.advance(Duration.ofDays(1))
         val twoLines = GtfsSample.text("routes.txt").lines().filter { !it.startsWith("59,") }.joinToString("\n")
         server.enqueue(zipResponse(GtfsSample.zip(mapOf("routes.txt" to twoLines)), etag = "\"v2\""))
         assertEquals(GtfsRefreshOutcome.Updated, repo.refresh())
