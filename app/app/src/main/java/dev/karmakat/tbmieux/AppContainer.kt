@@ -1,6 +1,7 @@
 package dev.karmakat.tbmieux
 
 import android.content.Context
+import android.util.Log
 import androidx.datastore.core.DataStore
 import androidx.datastore.preferences.core.PreferenceDataStoreFactory
 import androidx.datastore.preferences.core.Preferences
@@ -153,6 +154,21 @@ class AppContainer(
             }
             throw e
         }
+    }
+
+    /**
+     * Démarrage : si la base GTFS est vide, importe l'extrait embarqué tout de suite (sans réseau), puis dit si un téléchargement est dû.
+     * À appeler hors du thread principal. Une erreur d'import n'empêche pas la planification.
+     */
+    suspend fun prepareGtfs(): Boolean {
+        try {
+            if (gtfsRepository.isEmpty()) gtfsRepository.loadEmbeddedIfEmpty()
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            Log.e("AppContainer", "Import de l'extrait GTFS embarqué impossible", e)
+        }
+        return gtfsRepository.needsRefresh()
     }
 
     /** Dernier arrêt dont la fiche a été ouverte : centre de la carte (aucune localisation en C1). */

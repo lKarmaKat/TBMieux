@@ -59,8 +59,8 @@ open class TbmieuxApplication : Application(), ReferentielWorkerDependenciesProv
                 Log.e(TAG, "Planification de la mise à jour des référentiels impossible", e)
             }
             try {
-                // GTFS statique (carte) : une vérification par jour, immédiate si rien n'est stocké.
-                GtfsScheduler(this@TbmieuxApplication).schedule(container.gtfsRepository.needsRefresh())
+                // GTFS statique (carte) : extrait embarqué importé d'abord si la base est vide (même sans réseau), puis une vérification par jour.
+                GtfsScheduler(this@TbmieuxApplication).schedule(container.prepareGtfs())
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
