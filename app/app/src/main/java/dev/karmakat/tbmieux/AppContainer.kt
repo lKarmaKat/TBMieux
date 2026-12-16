@@ -196,7 +196,7 @@ class AppContainer(
     val departureRepository: DepartureRepository by lazy { DepartureRepository(tbmApi) }
 
     /** Horaires théoriques du GTFS (cran plein écran de la fiche, détail d'une course : C2). */
-    val gtfsTimetable: GtfsTimetableRepository by lazy { GtfsTimetableRepository(database.gtfsDao()) }
+    val gtfsTimetable: GtfsTimetableRepository by lazy { GtfsTimetableRepository(database.gtfsDao(), isEmbedded = { gtfsRepository.source() == GtfsRepository.SOURCE_EMBEDDED }) }
 
     /** Horaires de la fiche d'arrêt remplaçables (tests seulement) ; `null` en production : le GTFS stocké. */
     @Volatile

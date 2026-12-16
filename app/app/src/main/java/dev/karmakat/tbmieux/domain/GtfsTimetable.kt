@@ -119,6 +119,12 @@ interface ScheduleSource {
     /** Vrai si des horaires sont stockés (faux avant le premier import complet, ex. base de la version précédente). */
     suspend fun isAvailable(): Boolean
 
+    /**
+     * Vrai si les horaires stockés ne sont que l'extrait embarqué (quelques dizaines de courses) : une absence de passage n'y prouve
+     * rien, les horaires complets sont en attente de téléchargement.
+     */
+    suspend fun isPartial(): Boolean = false
+
     /** Passages théoriques du couple [lineRef] + [directionRef] à [stopRef] le [date], triés par heure. */
     suspend fun passagesOn(stopRef: String, lineRef: String, directionRef: String, date: LocalDate): List<ScheduledPassage>
 

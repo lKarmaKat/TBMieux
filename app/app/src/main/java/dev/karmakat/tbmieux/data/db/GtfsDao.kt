@@ -140,14 +140,17 @@ abstract class GtfsDao {
     @Query("SELECT * FROM gtfs_service_date WHERE date = :date")
     abstract suspend fun serviceDatesOn(date: Int): List<GtfsServiceDateEntity>
 
-    /** Courses du couple qui desservent [stopRef], avec l'indice de l'arrêt dans leur séquence ; [serviceNums] = services en circulation. */
+    /**
+     * Courses du couple qui desservent [stopRef], avec l'indice de l'arrêt dans leur séquence ; [serviceNums] = services en circulation.
+     * Les courses qui TERMINENT à l'arrêt (dernier indice) sont exclues : on n'y monte pas, ce n'est pas un passage.
+     */
     @Query(
         "SELECT t.tripNum AS tripNum, t.serviceNum AS serviceNum, t.startSeconds AS startSeconds, t.profileId AS profileId, " +
             "ps.idx AS stopIndex, p.lastStopName AS terminus " +
             "FROM gtfs_pattern_stop ps " +
             "JOIN gtfs_pattern p ON p.patternId = ps.patternId " +
             "JOIN gtfs_trip t ON t.patternId = ps.patternId " +
-            "WHERE ps.stopRef = :stopRef AND p.lineRef = :lineRef AND p.directionRef = :directionRef AND t.serviceNum IN (:serviceNums)",
+            "WHERE ps.stopRef = :stopRef AND ps.idx < p.stopCount - 1 AND p.lineRef = :lineRef AND p.directionRef = :directionRef AND t.serviceNum IN (:serviceNums)",
     )
     abstract suspend fun tripsAt(stopRef: String, lineRef: String, directionRef: String, serviceNums: List<Int>): List<TripAtStopRow>
 

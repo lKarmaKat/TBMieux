@@ -153,14 +153,14 @@ class GtfsTimetableRepositoryTest {
     @Test
     fun `un service de nuit est rattache a son jour - 25h10 apparait a 1h10 le lendemain`() = runBlocking {
         val route = GtfsRouteEntity(line1, "01", "1", null, null, 3)
-        val stops = listOf("A", "B", "C").map { GtfsStopEntity("bordeaux:StopPoint:BP:$it:LOC", null, "Arrêt $it", 44.8, -0.6, 0, 0) }
-        val offsets = TimeProfileCodec.encode(intArrayOf(0, 15 * 60, 80 * 60))
+        val stops = listOf("A", "B", "C", "D").map { GtfsStopEntity("bordeaux:StopPoint:BP:$it:LOC", null, "Arrêt $it", 44.8, -0.6, 0, 0) }
+        val offsets = TimeProfileCodec.encode(intArrayOf(0, 15 * 60, 80 * 60, 90 * 60))
         db.gtfsDao().replaceAll(
             listOf(route), stops, emptyList(),
             GtfsTimetableRows(
                 services = listOf(GtfsServiceEntity(0, "tous", 0b1111111, 20261201, 20261231)),
                 serviceDates = emptyList(),
-                patterns = listOf(GtfsPatternEntity(0, line1, "0", 3, "Arrêt C")),
+                patterns = listOf(GtfsPatternEntity(0, line1, "0", 4, "Arrêt D")),
                 patternStops = stops.mapIndexed { i, s -> GtfsPatternStopEntity(0, i, s.stopRef) },
                 profiles = listOf(GtfsTimeProfileEntity(0, 0, offsets)),
                 // Départ à 23:50 de A ; B à 00:05 (24:05) ; C à 01:10 (25:10).
@@ -181,6 +181,70 @@ class GtfsTimetableRepositoryTest {
         // Le détail de la course garde les heures de service, au-delà de 24 h.
         val course = timetable.course(0, 2)!!
         assertEquals(25 * 3600 + 10 * 60, course.stops[2].seconds)
+    }
+
+    private suspend fun seedNightLine(): List<String> {
+        val route = GtfsRouteEntity(line1, "01", "1", null, null, 3)
+        val stops = listOf("A", "B", "C").map { GtfsStopEntity("bordeaux:StopPoint:BP:$it:LOC", null, "Arrêt $it", 44.8, -0.6, 0, 0) }
+        // Départ de A à 23:00 ; B à 27:10 (4 h 10 plus tard) ; C, le terminus, à 27:40.
+        val offsets = TimeProfileCodec.encode(intArrayOf(0, 4 * 3600 + 10 * 60, 4 * 3600 + 40 * 60))
+        db.gtfsDao().replaceAll(
+            listOf(route), stops, emptyList(),
+            GtfsTimetableRows(
+                services = listOf(GtfsServiceEntity(0, "tous", 0b1111111, 20260301, 20261231)),
+                serviceDates = emptyList(),
+                patterns = listOf(GtfsPatternEntity(0, line1, "0", 3, "Arrêt C")),
+                patternStops = stops.mapIndexed { i, s -> GtfsPatternStopEntity(0, i, s.stopRef) },
+                profiles = listOf(GtfsTimeProfileEntity(0, 0, offsets)),
+                trips = listOf(GtfsTripEntity(0, 0, 0, 0, 23 * 3600)),
+            ),
+        )
+        return stops.map { it.stopRef }
+    }
+
+    @Test
+    fun `le service de la veille suit midi moins 12 h - changement d'heure du 29 mars 2026`() = runBlocking {
+        val (_, b, _) = seedNightLine()
+        suspend fun at(d: LocalDate) = timetable.passagesOn(b, line1, "0", d).map { hhmm(it.secondsOfDay) }
+        // Jour ordinaire (veille le 27, jour de 24 h) : 27:10 devient 03:10.
+        assertEquals(listOf("03:10"), at(LocalDate.of(2026, 3, 28)))
+        // Le 29 mars (23 h, saut de 02:00 à 03:00) : 27:10 après minuit du 28 tombe à 04:10 à l'horloge murale.
+        assertEquals(listOf("04:10"), at(LocalDate.of(2026, 3, 29)))
+        // Le 30 mars : le service du 29 part de « midi moins 12 h » = 23:00 le 28, donc 27:10 = 03:10 (heure d'été).
+        assertEquals(listOf("03:10"), at(LocalDate.of(2026, 3, 30)))
+    }
+
+    @Test
+    fun `le service de la veille suit midi moins 12 h - changement d'heure du 25 octobre 2026`() = runBlocking {
+        val (_, b, _) = seedNightLine()
+        suspend fun at(d: LocalDate) = timetable.passagesOn(b, line1, "0", d).map { hhmm(it.secondsOfDay) }
+        assertEquals(listOf("03:10"), at(LocalDate.of(2026, 10, 24)))
+        // Le 25 octobre (25 h, retour de 03:00 à 02:00) : 27:10 après minuit du 24 tombe à 02:10 (heure d'hiver).
+        assertEquals(listOf("02:10"), at(LocalDate.of(2026, 10, 25)))
+        // Le 26 : le service du 25 (jour de 25 h) part de « midi moins 12 h » = 01:00 le 25, donc 27:10 = 03:10 le 26.
+        assertEquals(listOf("03:10"), at(LocalDate.of(2026, 10, 26)))
+        assertEquals(listOf("03:10"), at(LocalDate.of(2026, 10, 27)))
+    }
+
+    @Test
+    fun `une course qui termine a l'arret n'est pas un passage`() = runBlocking {
+        val (a, b, c) = seedNightLine()
+        val d = LocalDate.of(2026, 12, 16)
+        assertEquals(listOf("23:00"), timetable.passagesOn(a, line1, "0", d).map { hhmm(it.secondsOfDay) })
+        assertEquals(1, timetable.passagesOn(b, line1, "0", d.plusDays(1)).size)
+        assertEquals("terminus : aucun passage", emptyList<Any>(), timetable.passagesOn(c, line1, "0", d.plusDays(1)))
+        assertEquals(emptyList<Any>(), db.gtfsDao().tripsAt(c, line1, "0", listOf(0)))
+    }
+
+    @Test
+    fun `l'extrait embarque est signale comme partiel`() = runBlocking {
+        val partial = GtfsTimetableRepository(db.gtfsDao(), isEmbedded = { repo.source() == GtfsRepository.SOURCE_EMBEDDED })
+        assertFalse(partial.isPartial())
+        repo.loadEmbeddedIfEmpty()
+        assertTrue(partial.isPartial())
+        server.enqueue(zipResponse())
+        repo.refresh()
+        assertFalse("GTFS complet du réseau", partial.isPartial())
     }
 
     // --- Base de la version précédente (C1) : ré-import des horaires -----------------------------------------------------
