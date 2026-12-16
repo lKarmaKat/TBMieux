@@ -10,6 +10,7 @@ import dev.karmakat.tbmieux.domain.ParisZone
 import java.time.Duration
 import java.time.Instant
 import java.time.format.DateTimeFormatter
+import java.time.temporal.ChronoUnit
 
 /** Textes des heures et durées des résultats de trajets (détail et widget), fuseau Europe/Paris, depuis `strings.xml`. */
 class TripResultTexts(private val resources: Resources) {
@@ -37,6 +38,13 @@ class TripResultTexts(private val resources: Resources) {
         return if (minutes < 1) resources.getString(R.string.trip_spoken_approaching) else resources.getString(R.string.trip_spoken_in_minutes, spokenMinutes(minutes.toInt()))
     }
 
+    /**
+     * Minutes entières entre deux instants, calculées sur les heures AFFICHÉES : chaque heure est tronquée à la minute comme
+     * « HH:mm » (18:14:50 → 18:14), donc 18:14 → 18:57 donne toujours 43 min, quelles que soient les secondes. Jamais négatif.
+     */
+    fun wholeMinutes(from: Instant, to: Instant): Int =
+        Duration.between(from.truncatedTo(ChronoUnit.MINUTES), to.truncatedTo(ChronoUnit.MINUTES)).toMinutes().coerceAtLeast(0).toInt()
+
     /** « 43 min ». */
     fun minutes(count: Int): String = resources.getString(R.string.trip_minutes, count)
 
@@ -58,7 +66,7 @@ class TripResultTexts(private val resources: Resources) {
                 resources.getString(
                     R.string.trip_footer_spoken_arrival,
                     spokenClock(chain.arrivalAt),
-                    spokenMinutes(chain.totalDuration.wholeMinutes()),
+                    spokenMinutes(wholeMinutes(chain.departureAt, chain.arrivalAt)),
                 ),
             )
         }
@@ -77,6 +85,3 @@ fun rememberTripResultTexts(): TripResultTexts {
     val context = LocalContext.current
     return remember(context) { TripResultTexts(context.resources) }
 }
-
-/** Minutes entières d'une durée, arrondies au-dessus de 30 s (durée affichée « 43 min »). */
-fun Duration.wholeMinutes(): Int = ((seconds + 30) / 60).toInt()

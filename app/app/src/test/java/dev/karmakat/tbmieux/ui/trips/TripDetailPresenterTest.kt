@@ -193,4 +193,49 @@ class TripDetailPresenterTest {
         assertNotNull(model.content)
         assertNull(model.footer)
     }
+
+    @Test
+    fun `arret non desservi - libelle dedie, distinct de la fin de service, mise en page intacte`() {
+        val sources = TripScenario.sources()
+        sources.timetables = listOf(timetable("L1", "0", journey("j1", "L1", "0", jc("A", at("08:10")), jc("B", at("08:14")))), TripScenario.tt2)
+        val model = present(compute(sources), tab = 1)
+        val content = model.content as DetailContent.StopNotServed
+        assertEquals("Arrêt non desservi", content.text)
+        assertTrue(content.hint.isNotBlank())
+        assertEquals("Itinéraire 2, arrêt non desservi", model.tabs[1].description)
+        assertTrue(model.tabs[1].dimmed)
+        assertNull(model.footer)
+        assertFalse(model.next.enabled)
+    }
+
+    @Test
+    fun `horaire incomplet - libelle dedie, distinct de la fin de service`() {
+        val sources = TripScenario.sources()
+        sources.timetables = listOf(timetable("L1", "0", journey("autre", "L1", "0", jc("A", at("07:00")), jc("C", at("07:20")))), TripScenario.tt2)
+        val model = present(compute(sources), tab = 1)
+        val content = model.content as DetailContent.IncompleteTimetable
+        assertEquals("Horaire incomplet", content.text)
+        assertEquals("Itinéraire 2, horaire incomplet", model.tabs[1].description)
+        assertFalse(model.content is DetailContent.NoDeparture)
+    }
+
+    @Test
+    fun `durees coherentes avec les heures HH mm affichees malgre les secondes`() {
+        // Montee 08:10:50Z (Paris 09:10), descente 08:25:10Z (09:25) : les heures affichees donnent 15 min, pas 14.
+        val sources = FakeTripSources(
+            byStop = mapOf("A" to listOf(boarding("L1", "0", "j1", expected = at("08:10", seconds = "50")))),
+            timetables = listOf(
+                timetable("L1", "0", journey("j1", "L1", "0", jc("A", at("08:10", seconds = "50")), jc("C", at("08:25", seconds = "10"), at("08:25", seconds = "10")))),
+            ),
+        )
+        val trip = TripScenario.trip().copy(itineraries = listOf(TripScenario.itinerary2))
+        val result = runBlocking { ComputeTripResults(sources, sources, TestClock(at("08:00")))(trip) }.upcoming(at("08:00"))
+        val model = presenter.present(trip, result, 0, emptyMap(), at("08:00"))
+        val step = ((model.content as DetailContent.Steps).rows.single() as DetailRow.Step).row
+        assertEquals("09:10", step.boardTime)
+        assertEquals("09:25", step.alightTime)
+        assertEquals("15 min", step.rideText)
+        assertTrue(model.footer!!.departureText.contains("trajet 15 min"))
+        assertTrue(model.footer!!.description.contains("15 minutes de trajet"))
+    }
 }

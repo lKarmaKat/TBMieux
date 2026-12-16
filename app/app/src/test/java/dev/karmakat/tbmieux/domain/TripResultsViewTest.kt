@@ -3,6 +3,9 @@ package dev.karmakat.tbmieux.domain
 import dev.karmakat.tbmieux.testutil.TestClock
 import dev.karmakat.tbmieux.testutil.TripScenario
 import dev.karmakat.tbmieux.testutil.at
+import dev.karmakat.tbmieux.testutil.jc
+import dev.karmakat.tbmieux.testutil.journey
+import dev.karmakat.tbmieux.testutil.timetable
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -64,5 +67,34 @@ class TripResultsViewTest {
         val failed = ComputeTripResults(sources, sources, TestClock(TripScenario.now))(changedTrip)
         val merged = mergeKeepingGood(good, failed)
         assertFalse(merged.degraded)
+    }
+
+    @Test
+    fun `statut - arret de descente non desservi n'est pas une fin de service`() = runTest {
+        val sources = TripScenario.sources()
+        sources.timetables = listOf(
+            timetable("L1", "0", journey("j1", "L1", "0", jc("A", at("08:10")), jc("B", at("08:14")))),
+            TripScenario.tt2,
+        )
+        val result = compute(sources)
+        assertEquals(ItineraryStatus.StopNotServed, result.itineraries[0].status)
+        assertEquals(ItineraryStatus.StopNotServed, result.itineraries[1].status)
+    }
+
+    @Test
+    fun `statut - course inconnue de l'horaire est un horaire incomplet et pas une fin de service`() = runTest {
+        val sources = TripScenario.sources()
+        // Passages j1..j3 mais l'horaire (limite a quelques courses) ne contient que d'autres courses.
+        sources.timetables = listOf(timetable("L1", "0", journey("autre", "L1", "0", jc("A", at("07:00")), jc("C", at("07:20")))), TripScenario.tt2)
+        val result = compute(sources)
+        assertEquals(ItineraryStatus.IncompleteTimetable, result.itineraries[1].status)
+        assertEquals(ItineraryStatus.IncompleteTimetable, result.upcoming(at("08:05")).itineraries[1].status)
+    }
+
+    @Test
+    fun `statut - sans aucun passage ou apres le dernier depart, c'est bien une fin de service`() = runTest {
+        val result = compute(TripScenario.sources().also { it.byStop = emptyMap() })
+        assertEquals(ItineraryStatus.NoDeparture, result.itineraries[1].status)
+        assertEquals(ItineraryStatus.NoDeparture, compute().upcoming(at("23:00")).itineraries[1].status)
     }
 }

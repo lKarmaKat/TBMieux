@@ -7,8 +7,17 @@ sealed interface ItineraryStatus {
     /** Au moins un départ utilisable. */
     data object Departures : ItineraryStatus
 
-    /** Aucun départ : fin de service ou horaire sans course (« Aucun départ »). */
+    /** Aucun départ : vraie fin de service ou horaire sans course (« Aucun départ »). */
     data object NoDeparture : ItineraryStatus
+
+    /** Un arrêt de montée ou de descente n'est pas desservi dans ce sens : erreur de saisie probable (« Arrêt non desservi »). */
+    data object StopNotServed : ItineraryStatus
+
+    /**
+     * Des passages existent mais leur course est absente de l'horaire (qui se limite à une dizaine de courses) : on ne peut pas
+     * conclure à une fin de service (« Horaire incomplet »).
+     */
+    data object IncompleteTimetable : ItineraryStatus
 
     /** La descente est avant la montée : l'itinéraire est incohérent. */
     data object Invalid : ItineraryStatus
@@ -24,8 +33,13 @@ val ItineraryResult.status: ItineraryStatus
         isInvalid -> ItineraryStatus.Invalid
         chains.any { it is ChainOutcome.Failed && it.reason == ChainFailure.TimetableUnavailable } ->
             ItineraryStatus.Unavailable(RefreshFailure.Server)
+        failedWith(ChainFailure.BoardStopNotServed, ChainFailure.AlightStopNotServed) -> ItineraryStatus.StopNotServed
+        failedWith(ChainFailure.JourneyUnknown) -> ItineraryStatus.IncompleteTimetable
         else -> ItineraryStatus.NoDeparture
     }
+
+private fun ItineraryResult.failedWith(vararg reasons: ChainFailure): Boolean =
+    chains.any { it is ChainOutcome.Failed && it.reason in reasons }
 
 /** Garde les chaînes dont le départ n'est pas passé à [now] (avec elles, « précédent » ne revient jamais sur un bus parti). */
 fun ItineraryResult.upcoming(now: Instant): ItineraryResult = copy(chains = chains.filter { !it.departureAt.isBefore(now) })

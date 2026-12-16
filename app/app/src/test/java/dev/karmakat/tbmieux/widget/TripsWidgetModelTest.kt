@@ -123,7 +123,7 @@ class TripsWidgetModelTest {
     fun `pas encore charge, puis donnees indisponibles apres un echec sans cache`() {
         val t = trip(1, "Aller travail", active)
         assertEquals("Non chargé", create(listOf(t), TripResultsSnapshot()).rows.single().message)
-        assertEquals("Données indisponibles", create(listOf(t), TripResultsSnapshot(lastFailed = true)).rows.single().message)
+        assertEquals("Données indisponibles", create(listOf(t), TripResultsSnapshot(failedTripIds = setOf(t.id))).rows.single().message)
         val offline = snapshot(t, sources = TripScenario.sources().also { it.failDepartures = true })
         assertEquals("Données indisponibles", create(listOf(t), offline).rows.single().message)
     }
@@ -172,5 +172,31 @@ class TripsWidgetModelTest {
         val loaded = create(listOf(t), snapshot(t))
         assertEquals("màj 09:00", loaded.updatedText)
         assertEquals("Ouvrir TBMieux, trajets mis à jour à 9 h 00", loaded.headerDescription)
+    }
+
+    @Test
+    fun `arret non desservi et horaire incomplet - messages courts distincts de Aucun depart`() {
+        val t = trip(1, "Aller travail", active)
+        val notServed = TripScenario.sources().also {
+            it.timetables = listOf(dev.karmakat.tbmieux.testutil.timetable("L1", "0", dev.karmakat.tbmieux.testutil.journey("j1", "L1", "0", dev.karmakat.tbmieux.testutil.jc("A", dev.karmakat.tbmieux.testutil.at("08:10")))), TripScenario.tt2)
+        }
+        val row = create(listOf(t), snapshot(t, sources = notServed)).rows.single()
+        assertEquals("Arrêt non desservi", row.message)
+        assertEquals("Aller travail, Arrêt non desservi. Touchez pour voir le détail.", row.description)
+
+        val incomplete = TripScenario.sources().also {
+            it.timetables = listOf(dev.karmakat.tbmieux.testutil.timetable("L1", "0", dev.karmakat.tbmieux.testutil.journey("autre", "L1", "0", dev.karmakat.tbmieux.testutil.jc("A", dev.karmakat.tbmieux.testutil.at("07:00")), dev.karmakat.tbmieux.testutil.jc("C", dev.karmakat.tbmieux.testutil.at("07:20")))), TripScenario.tt2)
+        }
+        assertEquals("Horaire incomplet", create(listOf(t), snapshot(t, sources = incomplete)).rows.single().message)
+    }
+
+    @Test
+    fun `echec par trajet - Donnees indisponibles seulement pour le trajet en echec`() {
+        val a = trip(1, "Aller travail", active)
+        val b = trip(2, "Retour maison", active)
+        val snap = TripResultsSnapshot(failedTripIds = setOf(a.id))
+        val rows = create(listOf(a, b), snap).rows
+        assertEquals("Données indisponibles", rows[0].message)
+        assertEquals("Non chargé", rows[1].message)
     }
 }

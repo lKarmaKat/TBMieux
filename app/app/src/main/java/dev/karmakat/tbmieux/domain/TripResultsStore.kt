@@ -6,11 +6,14 @@ import java.util.concurrent.atomic.AtomicReference
 /** Dernier résultat connu de chaque trajet actualisé, pour le widget (qui lit sans jamais appeler le réseau). */
 data class TripResultsSnapshot(
     val results: Map<Long, TripResult> = emptyMap(),
-    /** La dernière actualisation a échoué pour tous les trajets actifs (réseau, serveur) : « Données indisponibles » sans cache. */
-    val lastFailed: Boolean = false,
+    /** Trajets dont la dernière actualisation a échoué (réseau, serveur) : « Données indisponibles » s'ils n'ont pas de cache. */
+    val failedTripIds: Set<Long> = emptySet(),
     /** Début de la dernière tentative (plafond de fréquence) ; `null` si aucune. */
     val lastAttemptAt: Instant? = null,
-)
+) {
+    /** Au moins un trajet a échoué à la dernière actualisation. */
+    val lastFailed: Boolean get() = failedTripIds.isNotEmpty()
+}
 
 /**
  * Cache mémoire des résultats de trajets, partagé par les actualisations du widget. Une réponse en échec ne vide jamais
@@ -32,14 +35,16 @@ class TripResultsStore {
         state.updateAndGet { current ->
             val merged = current.results.toMutableMap()
             fresh.forEach { result -> merged[result.trip.id] = mergeKeepingGood(current.results[result.trip.id], result).result }
-            current.copy(results = merged, lastFailed = allFailed)
+            val freshIds = fresh.map { it.trip.id }.toSet()
+            val failed = current.failedTripIds - freshIds + fresh.filter { it.allUnavailable }.map { it.trip.id }
+            current.copy(results = merged, failedTripIds = failed)
         }
         return allFailed
     }
 
     /** Oublie les résultats des trajets qui n'existent plus ou ne sont plus actifs. */
     fun retainOnly(tripIds: Set<Long>) {
-        state.updateAndGet { it.copy(results = it.results.filterKeys { id -> id in tripIds }) }
+        state.updateAndGet { it.copy(results = it.results.filterKeys { id -> id in tripIds }, failedTripIds = it.failedTripIds.filterTo(HashSet()) { id -> id in tripIds }) }
     }
 
     fun clear() {

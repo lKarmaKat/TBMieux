@@ -50,6 +50,12 @@ sealed interface DetailContent {
     /** « Aucun départ » (fin de service). */
     data class NoDeparture(val text: String, val hint: String) : DetailContent
 
+    /** « Arrêt non desservi » : erreur de saisie probable, distincte de la fin de service. */
+    data class StopNotServed(val text: String, val hint: String) : DetailContent
+
+    /** « Horaire incomplet » : la course du passage est absente de l'horaire (limité à une dizaine de courses). */
+    data class IncompleteTimetable(val text: String, val hint: String) : DetailContent
+
     data class Invalid(val text: String) : DetailContent
 
     data class Unavailable(val text: String) : DetailContent
@@ -122,6 +128,8 @@ class TripDetailPresenter(resources: Resources) {
             r == null -> res.getString(R.string.trip_tab_description_none, number)
             status is ItineraryStatus.Unavailable -> res.getString(R.string.trip_tab_description_unavailable, number)
             status is ItineraryStatus.Invalid -> res.getString(R.string.trip_tab_description_invalid, number)
+            first == null && status == ItineraryStatus.StopNotServed -> res.getString(R.string.trip_tab_description_stop_not_served, number)
+            first == null && status == ItineraryStatus.IncompleteTimetable -> res.getString(R.string.trip_tab_description_incomplete, number)
             first == null -> res.getString(R.string.trip_tab_description_none, number)
             arrival != null -> res.getString(R.string.trip_tab_description, number, texts.spokenClock(first.arrivalAt))
             else -> res.getString(R.string.trip_tab_description_departure_only, number, texts.spokenClock(first.departureAt))
@@ -136,14 +144,18 @@ class TripDetailPresenter(resources: Resources) {
         return when (r.status) {
             is ItineraryStatus.Unavailable -> DetailContent.Unavailable(res.getString(R.string.trip_unavailable_itinerary))
             ItineraryStatus.Invalid -> DetailContent.Invalid(res.getString(R.string.trip_invalid_itinerary))
+            ItineraryStatus.StopNotServed ->
+                DetailContent.StopNotServed(res.getString(R.string.trip_stop_not_served), res.getString(R.string.trip_stop_not_served_hint))
+            ItineraryStatus.IncompleteTimetable ->
+                DetailContent.IncompleteTimetable(res.getString(R.string.trip_timetable_incomplete), res.getString(R.string.trip_timetable_incomplete_hint))
             else -> DetailContent.NoDeparture(res.getString(R.string.trip_none_departure), res.getString(R.string.trip_none_departure_hint))
         }
     }
 
     private fun rows(chain: ChainOutcome.Complete): List<DetailRow> = buildList {
-        chain.legs.forEach { leg ->
-            leg.waitBefore?.let { wait ->
-                val minutes = wait.wholeMinutes()
+        chain.legs.forEachIndexed { legIndex, leg ->
+            leg.waitBefore?.let {
+                val minutes = texts.wholeMinutes(chain.legs[legIndex - 1].alightAt, leg.boardAt)
                 val text = if (leg.marginMinutes > 0) {
                     res.getString(R.string.trip_transfer, minutes, leg.marginMinutes)
                 } else {
@@ -162,7 +174,7 @@ class TripDetailPresenter(resources: Resources) {
 
     private fun stepRow(leg: StepLeg): DetailStepRow {
         val step = leg.step
-        val rideMinutes = leg.rideDuration.wholeMinutes()
+        val rideMinutes = texts.wholeMinutes(leg.boardAt, leg.alightAt)
         val spoken = buildString {
             append(res.getString(R.string.trip_step_spoken, leg.stepIndex + 1, step.lineCode, step.boardStopName, texts.spokenClock(leg.boardAt)))
             if (leg.hasArrival) {
@@ -186,7 +198,7 @@ class TripDetailPresenter(resources: Resources) {
 
     private fun footer(trip: Trip, itineraryIndex: Int, chain: ChainOutcome.Complete, fastest: Boolean, now: Instant): DetailFooter {
         val inText = texts.inMinutes(chain.departureAt, now)
-        val duration = chain.totalDuration.wholeMinutes()
+        val duration = texts.wholeMinutes(chain.departureAt, chain.arrivalAt)
         val departure = res.getString(R.string.trip_footer_departure, texts.clock(chain.departureAt), inText) +
             if (chain.hasArrival) res.getString(R.string.trip_footer_duration, texts.minutes(duration)) else ""
         val arrival = if (chain.hasArrival) res.getString(R.string.trip_footer_arrival, texts.clock(chain.arrivalAt)) else null

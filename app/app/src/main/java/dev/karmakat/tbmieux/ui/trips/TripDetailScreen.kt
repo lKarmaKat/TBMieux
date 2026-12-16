@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
@@ -130,7 +131,7 @@ fun TripDetailScreen(
                             Text(
                                 stringResource(R.string.trip_detail_stale),
                                 style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.error,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
                             )
                         }
@@ -150,7 +151,7 @@ private fun CenteredMessage(modifier: Modifier, text: String) {
 @Composable
 private fun DetailBody(model: TripDetailModel, onSelectItinerary: (Int) -> Unit, onPrevious: () -> Unit, onNext: () -> Unit) {
     val tabsLabel = stringResource(R.string.trip_detail_tabs_label)
-    Row(Modifier.fillMaxWidth().semantics { contentDescription = tabsLabel }, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+    Row(Modifier.fillMaxWidth().selectableGroup().semantics { contentDescription = tabsLabel }, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         model.tabs.forEachIndexed { index, tab -> TabItem(tab, Modifier.weight(1f)) { onSelectItinerary(index) } }
     }
     when (val content = model.content) {
@@ -170,6 +171,8 @@ private fun DetailBody(model: TripDetailModel, onSelectItinerary: (Int) -> Unit,
             }
         }
         is DetailContent.NoDeparture -> MutedCard(content.text, content.hint)
+        is DetailContent.StopNotServed -> MutedCard(content.text, content.hint)
+        is DetailContent.IncompleteTimetable -> MutedCard(content.text, content.hint)
         is DetailContent.Invalid -> MutedCard(content.text, null)
         is DetailContent.Unavailable -> MutedCard(content.text, null)
     }
@@ -199,8 +202,8 @@ private fun TabItem(tab: DetailTab, modifier: Modifier, onClick: () -> Unit) {
         tab.selected -> MaterialTheme.colorScheme.primaryContainer
         else -> MaterialTheme.colorScheme.surfaceVariant
     }
-    val stateText = stringResource(if (tab.selected) R.string.trip_tab_selected else R.string.trip_tab_not_selected)
-    val description = "${tab.description}, $stateText"
+    // L'état « sélectionné » n'est annoncé que par `selected` (TalkBack) : pas répété dans la description.
+    val description = tab.description
     Column(
         modifier = modifier
             .testTag(tripTabTag(tab.number))

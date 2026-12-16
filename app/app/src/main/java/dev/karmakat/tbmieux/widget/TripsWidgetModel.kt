@@ -12,7 +12,6 @@ import dev.karmakat.tbmieux.domain.isActive
 import dev.karmakat.tbmieux.domain.status
 import dev.karmakat.tbmieux.domain.upcoming
 import dev.karmakat.tbmieux.ui.trips.TripResultTexts
-import dev.karmakat.tbmieux.ui.trips.wholeMinutes
 import java.time.Instant
 
 /** Une ligne d'itinéraire d'un trajet actif : pastilles, départ + « dans N min », durée, arrivée ; ou un message grisé. */
@@ -102,9 +101,11 @@ class TripsWidgetModelFactory(private val resources: Resources) {
         val statuses = trip.itineraries.indices.map { result?.itineraries?.getOrNull(it)?.status }
         if (statuses.none { it == ItineraryStatus.Departures }) {
             val message = when {
-                result == null -> resources.getString(if (snapshot.lastFailed) R.string.trip_unavailable_itinerary else R.string.trip_not_loaded)
+                result == null -> resources.getString(if (trip.id in snapshot.failedTripIds) R.string.trip_unavailable_itinerary else R.string.trip_not_loaded)
                 statuses.any { it is ItineraryStatus.Unavailable } -> resources.getString(R.string.trip_unavailable_itinerary)
                 statuses.any { it == ItineraryStatus.Invalid } -> resources.getString(R.string.widget_trips_invalid)
+                statuses.any { it == ItineraryStatus.StopNotServed } -> resources.getString(R.string.trip_stop_not_served)
+                statuses.any { it == ItineraryStatus.IncompleteTimetable } -> resources.getString(R.string.trip_timetable_incomplete)
                 else -> resources.getString(R.string.trip_none_departure)
             }
             return TripWidgetRow(
@@ -128,11 +129,15 @@ class TripsWidgetModelFactory(private val resources: Resources) {
             val message = when (itinerary?.status) {
                 is ItineraryStatus.Unavailable -> resources.getString(R.string.trip_unavailable_itinerary)
                 ItineraryStatus.Invalid -> resources.getString(R.string.widget_trips_invalid)
+                ItineraryStatus.StopNotServed -> resources.getString(R.string.trip_stop_not_served)
+                ItineraryStatus.IncompleteTimetable -> resources.getString(R.string.trip_timetable_incomplete)
                 else -> resources.getString(R.string.trip_none_departure)
             }
             val description = when (itinerary?.status) {
                 is ItineraryStatus.Unavailable -> resources.getString(R.string.trip_spoken_row_unavailable, trip.name, number)
                 ItineraryStatus.Invalid -> resources.getString(R.string.widget_trips_row_invalid, trip.name, number)
+                ItineraryStatus.StopNotServed -> resources.getString(R.string.trip_spoken_row_stop_not_served, trip.name, number)
+                ItineraryStatus.IncompleteTimetable -> resources.getString(R.string.trip_spoken_row_incomplete, trip.name, number)
                 else -> resources.getString(R.string.trip_spoken_row_none, trip.name, number)
             }
             return TripWidgetItineraryLine(number, codes, null, null, null, null, fastest = false, theoretical = false, message = message, description = description)
@@ -143,7 +148,7 @@ class TripsWidgetModelFactory(private val resources: Resources) {
             lineCodes = codes,
             departureText = texts.clock(chain.departureAt),
             inText = texts.inMinutes(chain.departureAt, now),
-            durationText = texts.minutes(chain.totalDuration.wholeMinutes()).takeIf { chain.hasArrival },
+            durationText = texts.minutes(texts.wholeMinutes(chain.departureAt, chain.arrivalAt)).takeIf { chain.hasArrival },
             arrivalText = resources.getString(R.string.widget_trips_arrival, texts.clock(chain.arrivalAt)).takeIf { chain.hasArrival },
             fastest = fastest,
             theoretical = chain.hasTheoreticalTimes,

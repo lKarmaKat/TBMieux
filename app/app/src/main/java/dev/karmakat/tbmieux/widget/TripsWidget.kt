@@ -178,7 +178,7 @@ private fun TripLine(line: WidgetLine) {
             val row = line.row
             val nameColor = if (row.dimmed) colors.onSurfaceVariant else colors.onSurface
             Row(
-                modifier = base.height(if (row.dimmed) 40.dp else RowMinHeight).padding(horizontal = 12.dp),
+                modifier = base.height(RowMinHeight).padding(horizontal = 12.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Text(
