@@ -46,11 +46,11 @@ class EstimatedTimetableMapperTest {
     }
 
     @Test
-    fun `vrai fixture - arrivee prevue aberrante retombe sur l'heure theorique`() {
+    fun `vrai fixture - arrivee prevue aberrante retombe sur le depart prevu du meme appel`() {
         val first = real.journeys[0].calls.first()
         assertEquals(Instant.parse("2026-12-15T22:13:45Z"), first.arrival!!.expected)
-        assertEquals(Instant.parse("2026-12-15T22:33:00Z"), first.arrival!!.at)
-        assertFalse(first.arrival!!.isRealtime)
+        assertEquals(Instant.parse("2026-12-15T22:32:55Z"), first.arrival!!.at)
+        assertTrue(first.arrival!!.isRealtime)
         // Le départ de ce même arrêt est plausible : temps réel.
         assertEquals(Instant.parse("2026-12-15T22:32:55Z"), first.departure!!.at)
         assertTrue(first.departure!!.isRealtime)
@@ -122,8 +122,6 @@ class EstimatedTimetableMapperTest {
         val invalids = listOf(
             "{}",
             """{"Siri":{"ServiceDelivery":{"ResponseTimestamp":"2026-12-15T12:00:00Z","EstimatedTimetableDelivery":[]}}}""",
-            // livraison sans cadre
-            response(""),
             // ErrorCondition
             response(""","EstimatedJourneyVersionFrame":[{"EstimatedVehicleJourney":[${journeyJson("v:LOC", calls = oneCall)}]}]""", extra = ""","ErrorCondition":{"Description":"x"}"""),
             // sans horodatage
@@ -134,5 +132,53 @@ class EstimatedTimetableMapperTest {
         invalids.forEachIndexed { i, json ->
             assertThrows("cas $i", TbmApiException::class.java) { parse(json, "L", "0") }
         }
+    }
+
+    @Test
+    fun `livraison valide sans cadre de courses - horaire vide et non reponse cassee`() {
+        val t = parse(response(""), "L", "0")
+        assertTrue(t.journeys.isEmpty())
+        assertEquals(Instant.parse("2026-12-15T12:00:00Z"), t.responseAt)
+    }
+
+    @Test
+    fun `livraison sans cadre mais avec ErrorCondition reste une reponse cassee`() {
+        assertThrows(TbmApiException::class.java) { parse(response("", extra = ""","ErrorCondition":{"Description":"x"}"""), "L", "0") }
+    }
+
+    @Test
+    fun `courses d'une autre ligne ou d'un autre sens - journalisees et horaire vide`() {
+        val frame = ""","EstimatedJourneyVersionFrame":[{"EstimatedVehicleJourney":[${journeyJson("v:LOC", calls = oneCall)}]}]"""
+        val warnings = mutableListOf<String>()
+        val other = TbmJson.decodeFromString<EstimatedTimetableResponse>(response(frame)).toDomain("AUTRE", "0") { warnings += it }
+        assertTrue(other.journeys.isEmpty())
+        assertEquals(1, warnings.size)
+        val wrongDirection = TbmJson.decodeFromString<EstimatedTimetableResponse>(response(frame)).toDomain("L", "1") { warnings += it }
+        assertTrue(wrongDirection.journeys.isEmpty())
+        assertEquals(2, warnings.size)
+        val same = TbmJson.decodeFromString<EstimatedTimetableResponse>(response(frame)).toDomain("L", "0") { warnings += it }
+        assertEquals(1, same.journeys.size)
+        assertEquals(2, warnings.size)
+    }
+
+    @Test
+    fun `arrivee aberrante et depart aussi aberrant - theorique`() {
+        val aberrant = """{"StopPointRef":{"value":"S1"},"AimedArrivalTime":"2026-12-15T12:30:00Z","ExpectedArrivalTime":"2026-12-15T12:10:00Z",
+            "AimedDepartureTime":"2026-12-15T12:31:00Z","ExpectedDepartureTime":"2026-12-15T12:11:00Z"}"""
+        val call = parse(response(""","EstimatedJourneyVersionFrame":[{"EstimatedVehicleJourney":[${journeyJson("v:LOC", calls = aberrant)}]}]"""), "L", "0")
+            .journeys.single().calls.single()
+        assertEquals(Instant.parse("2026-12-15T12:30:00Z"), call.arrival!!.at)
+        assertFalse(call.arrival!!.isRealtime)
+        assertFalse(call.departure!!.isRealtime)
+    }
+
+    @Test
+    fun `arrivee aberrante avec depart prevu exploitable - le depart prevu`() {
+        val c = """{"StopPointRef":{"value":"S1"},"AimedArrivalTime":"2026-12-15T12:30:00Z","ExpectedArrivalTime":"2026-12-15T12:10:00Z",
+            "AimedDepartureTime":"2026-12-15T12:31:00Z","ExpectedDepartureTime":"2026-12-15T12:33:00Z"}"""
+        val call = parse(response(""","EstimatedJourneyVersionFrame":[{"EstimatedVehicleJourney":[${journeyJson("v:LOC", calls = c)}]}]"""), "L", "0")
+            .journeys.single().calls.single()
+        assertEquals(Instant.parse("2026-12-15T12:33:00Z"), call.arrival!!.at)
+        assertTrue(call.arrival!!.isRealtime)
     }
 }

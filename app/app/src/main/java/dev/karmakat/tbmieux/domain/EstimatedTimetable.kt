@@ -9,16 +9,19 @@ import java.time.Instant
  * Une heure prévue **aberrante** est ignorée : plus de [MAX_EARLY] avant ou plus de [MAX_LATE] après la théorique (constaté
  * dans la vraie réponse : arrivée prévue 19 min avant la théorique à l'arrêt de départ). On retombe alors sur la théorique,
  * et [isRealtime] est faux : l'appelant doit la signaler comme « heure théorique ».
+ *
+ * [fallbackExpected] : heure prévue d'un autre champ du MÊME appel (le départ, pour une arrivée aberrante), déjà jugée
+ * exploitable par l'appelant ; elle est préférée à la théorique quand [expected] est aberrante ou absente.
  */
-data class CallTime(val aimed: Instant?, val expected: Instant?) {
+data class CallTime(val aimed: Instant?, val expected: Instant?, val fallbackExpected: Instant? = null) {
     init {
         require(aimed != null || expected != null) { "CallTime sans aucune heure" }
     }
 
+    private fun plausible(e: Instant): Boolean = aimed == null || (e >= aimed.minus(MAX_EARLY) && e <= aimed.plus(MAX_LATE))
+
     private val usableExpected: Instant?
-        get() = expected?.takeIf { e ->
-            aimed == null || (e >= aimed.minus(MAX_EARLY) && e <= aimed.plus(MAX_LATE))
-        }
+        get() = expected?.takeIf(::plausible) ?: fallbackExpected?.takeIf(::plausible)
 
     /** Heure retenue : prévue si exploitable, sinon théorique. */
     val at: Instant get() = usableExpected ?: aimed ?: expected!!
