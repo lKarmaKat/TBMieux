@@ -261,6 +261,20 @@ class TripMapViewModelTest {
     }
 
     @Test
+    fun `traces illisibles - Reessayer relit aussi les traces echoues`() = runTest {
+        gtfs.shapeError = IOException("base illisible")
+        val v = vm()
+        inVm(v) {
+            idle()
+            val straight = v.uiState.value.overlay!!.segments.sumOf { it.points.size }
+            gtfs.shapeError = null
+            v.retryMap()
+            idle()
+            assertTrue(v.uiState.value.overlay!!.segments.sumOf { it.points.size } > straight)
+        }
+    }
+
+    @Test
     fun `tracs GTFS illisibles - droites entre les arrets, la carte reste utilisable`() = runTest {
         gtfs.shapes = emptyMap()
         val v = vm()

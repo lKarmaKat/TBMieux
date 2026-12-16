@@ -38,7 +38,13 @@ class FakeGtfs(
     var wheelchairs: Map<String, Wheelchair> = emptyMap(),
 ) : GtfsLookup {
     override suspend fun routeColors() = colors
-    override suspend fun shape(lineRef: String, directionRef: String) = shapes[lineRef to directionRef].orEmpty()
+    /** Si posée, la lecture d'un tracé échoue. */
+    var shapeError: Exception? = null
+
+    override suspend fun shape(lineRef: String, directionRef: String): List<GeoPoint> {
+        shapeError?.let { throw it }
+        return shapes[lineRef to directionRef].orEmpty()
+    }
     override suspend fun headsign(lineRef: String, directionRef: String) = headsigns[lineRef to directionRef]
     override suspend fun wheelchair(stopPointRef: String) = wheelchairs[stopPointRef] ?: Wheelchair.Unknown
 }

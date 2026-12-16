@@ -79,6 +79,8 @@ class TripMapViewModel(
     private var positions: Map<String, GeoPoint>? = null
     private var colors: Map<String, RouteColors>? = null
     private val shapes = HashMap<Pair<String, String>, List<GeoPoint>>()
+    /** Tracés dont la lecture a échoué (stockés vides) : relus par « Réessayer ». */
+    private val failedShapes = HashSet<Pair<String, String>>()
     private var overlayJob: Job? = null
     private var fetchJob: Job? = null
     private var cameraId = 0L
@@ -125,6 +127,8 @@ class TripMapViewModel(
     /** « Réessayer » la lecture des tracés et des positions. */
     fun retryMap() {
         positions = null
+        failedShapes.forEach { shapes.remove(it) }
+        failedShapes.clear()
         val (trip, index) = lastTrip ?: return
         overlayJob?.cancel()
         overlayJob = viewModelScope.launch { rebuild(trip, index) }
@@ -157,6 +161,7 @@ class TripMapViewModel(
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
+                failedShapes += key
                 emptyList()
             }
         }
