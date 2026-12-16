@@ -491,7 +491,7 @@ private fun BottomPanel(
     ) {
         if (sheet == null) {
             if (state.userFix != null) {
-                UserNearbyContent(state.userNearby, onStopTapped)
+                UserNearbyContent(state.userNearby, state.stopsAvailable, state.ready, onStopTapped)
             } else {
                 NearbyContent(state.nearby, state.ready, onStopTapped)
             }
@@ -774,6 +774,7 @@ const val MAP_LOCATE_RETRY_TAG = "map_locate_retry"
 const val MAP_LOCATE_SETTINGS_TAG = "map_locate_settings"
 const val MAP_USER_NEARBY_TAG = "map_user_nearby"
 const val MAP_USER_NEARBY_EMPTY_TAG = "map_user_nearby_empty"
+const val MAP_USER_NEARBY_UNAVAILABLE_TAG = "map_user_nearby_unavailable"
 const val MAP_ADD_TRIP_TAG = "map_add_trip"
 
 fun mapUserNearbyTag(stopPointRef: String) = "map_user_nearby_$stopPointRef"
@@ -862,7 +863,7 @@ private fun LocateIcon(color: Color) {
  * distance à vol d'oiseau et ses lignes ; le toucher ouvre la fiche du quai le plus proche.
  */
 @Composable
-private fun UserNearbyContent(nearby: List<NearbyGroup>, onStopTapped: (String) -> Unit) {
+private fun UserNearbyContent(nearby: List<NearbyGroup>, stopsAvailable: Boolean, ready: Boolean, onStopTapped: (String) -> Unit) {
     Column(Modifier.testTag(MAP_USER_NEARBY_TAG)) {
         Text(
             stringResource(R.string.map_user_nearby_title),
@@ -870,7 +871,14 @@ private fun UserNearbyContent(nearby: List<NearbyGroup>, onStopTapped: (String) 
             style = MaterialTheme.typography.titleMedium,
             fontWeight = FontWeight.Bold,
         )
-        if (nearby.isEmpty()) {
+        if (nearby.isEmpty() && !stopsAvailable) {
+            // Arrêts pas (encore) lus : on ne dit pas qu'il n'y en a aucun à proximité.
+            Text(
+                stringResource(if (ready) R.string.map_user_nearby_unavailable else R.string.map_user_nearby_loading),
+                Modifier.padding(horizontal = 16.dp, vertical = 12.dp).testTag(MAP_USER_NEARBY_UNAVAILABLE_TAG).semantics { liveRegion = LiveRegionMode.Polite },
+                style = MaterialTheme.typography.bodyMedium,
+            )
+        } else if (nearby.isEmpty()) {
             Text(
                 stringResource(R.string.map_user_nearby_empty, NearbyDefaults.RADIUS_METERS),
                 Modifier.padding(horizontal = 16.dp, vertical = 12.dp).testTag(MAP_USER_NEARBY_EMPTY_TAG),

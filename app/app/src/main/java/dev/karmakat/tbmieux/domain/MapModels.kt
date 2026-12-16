@@ -148,6 +148,9 @@ data class MapUiState(
     val userNearby: List<NearbyGroup> = emptyList(),
     val locate: LocateStatus = LocateStatus.Idle,
 ) {
+    /** Faux tant que les arrêts ne sont pas lus (chargement, échec, référentiel vide) : « aucun arrêt proche » n'est alors pas une réponse. */
+    val stopsAvailable: Boolean get() = ready && !loadFailed && stops.isNotEmpty()
+
     val showZoomHint: Boolean get() = zoom < MapDefaults.MIN_STOP_ZOOM
 
     /** Jour courant (Europe/Paris) selon l'horloge de l'application. */

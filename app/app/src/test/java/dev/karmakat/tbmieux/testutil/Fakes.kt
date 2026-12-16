@@ -122,7 +122,11 @@ class FakeStopCatalog(
     var mapStopList: List<dev.karmakat.tbmieux.domain.MapStop> = emptyList()
     var mapStopsError: Exception? = null
 
+    /** Si posée, `mapStops` attend (chargement des arrêts « en cours »). */
+    var mapStopsGate: kotlinx.coroutines.CompletableDeferred<Unit>? = null
+
     override suspend fun mapStops(): List<dev.karmakat.tbmieux.domain.MapStop> {
+        mapStopsGate?.await()
         mapStopsError?.let { throw it }
         return mapStopList
     }

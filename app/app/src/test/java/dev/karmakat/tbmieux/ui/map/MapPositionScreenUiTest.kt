@@ -169,6 +169,20 @@ class MapPositionScreenUiTest {
     }
 
     @Test
+    fun `arrets pas encore lus ou en echec - jamais Aucun arret a moins de 600 m`() {
+        show(base.copy(ready = false, stops = emptyList(), userFix = here))
+        compose.onNodeWithText("Chargement des arrêts", substring = true).assertExists()
+        compose.onNode(hasTestTag(MAP_USER_NEARBY_EMPTY_TAG)).assertDoesNotExist()
+    }
+
+    @Test
+    fun `chargement des arrets en echec - message d'indisponibilite et pas de faux aucun arret`() {
+        show(base.copy(stops = emptyList(), loadFailed = true, userFix = here))
+        compose.onNode(hasTestTag(MAP_USER_NEARBY_UNAVAILABLE_TAG)).assertExists()
+        compose.onNodeWithText("Aucun arrêt à moins de", substring = true).assertDoesNotExist()
+    }
+
+    @Test
     fun `fiche ouverte - la liste proches de vous est remplacee par la fiche`() {
         show(base.copy(userFix = here, userNearby = listOf(nearby("Manège", manege.stopPointRef, 12)), sheet = StopSheet(manege)))
         compose.onNode(hasTestTag(MAP_USER_NEARBY_TAG)).assertDoesNotExist()

@@ -176,7 +176,9 @@ class MapViewModel(
                 null
             }
             _state.update { state ->
-                val camera = if (!state.ready && last != null) CameraRequest(++cameraId, last.position, MapDefaults.STOP_ZOOM) else state.camera
+                // Jamais après une caméra déjà posée (« Ma position » trouvée avant la fin du chargement).
+                val cameraFree = state.camera.id == 0L && state.userFix == null
+                val camera = if (!state.ready && cameraFree && last != null) CameraRequest(++cameraId, last.position, MapDefaults.STOP_ZOOM) else state.camera
                 val center = if (!state.ready) camera.target else state.center
                 val zoom = if (!state.ready) camera.zoom else state.zoom
                 state.copy(

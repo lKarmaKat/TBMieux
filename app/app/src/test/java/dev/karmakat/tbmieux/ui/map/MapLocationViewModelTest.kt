@@ -43,7 +43,7 @@ class MapLocationViewModelTest {
     private val provider = FakeLocationProvider()
     private val here = UserFix(GeoPoint(44.8402, -0.6401), 25f)
 
-    private fun viewModel(withProvider: Boolean = true, timeout: Long = MapViewModel.LOCATE_TIMEOUT_MILLIS) = MapViewModel(
+    private fun viewModel(withProvider: Boolean = true, timeout: Long = MapViewModel.LOCATE_TIMEOUT_MILLIS, lastStop: FakeLastStopStore = FakeLastStopStore()) = MapViewModel(
         pickMode = false,
         catalog = catalog,
         directions = DirectionResolver(
@@ -54,7 +54,7 @@ class MapLocationViewModelTest {
         gtfs = MapScenario.gtfs(),
         departures = DepartureSource { stop, _ -> MapScenario.batch(stop) },
         favorites = FakeFavoriteRepository(),
-        lastStop = FakeLastStopStore(),
+        lastStop = lastStop,
         clock = TestClock(MapScenario.now),
         tickMillis = 0,
         locationProvider = provider.takeIf { withProvider },
@@ -194,6 +194,34 @@ class MapLocationViewModelTest {
         runCurrent()
         assertTrue("l'annulation atteint le fournisseur", provider.cancelled)
         assertFalse(vm.uiState.value.locate is LocateStatus.Failed)
+    }
+
+    @Test
+    fun `chargement des arrets termine apres Ma position - la camera posee par la position n'est pas ecrasee`() = runTest(main.dispatcher) {
+        catalog.mapStopsGate = CompletableDeferred()
+        provider.result = LocationResult.Found(here)
+        val lastStop = FakeLastStopStore(manege.stopPointRef)
+        val vm = viewModel(lastStop = lastStop)
+        runCurrent()
+        vm.locate()
+        runCurrent()
+        val cameraAfterLocate = vm.uiState.value.camera
+        assertEquals(here.point, cameraAfterLocate.target)
+        assertTrue(vm.uiState.value.userNearby.isEmpty())
+        catalog.mapStopsGate!!.complete(Unit)
+        runCurrent()
+        val state = vm.uiState.value
+        assertTrue(state.ready)
+        assertEquals("la caméra n'a pas bougé vers le dernier arrêt vu", cameraAfterLocate, state.camera)
+        assertEquals(here.point, state.center)
+        assertEquals("les arrêts proches sont calculés dès que les arrêts sont lus", listOf("Manège"), state.userNearby.map { it.name })
+    }
+
+    @Test
+    fun `sans position, le dernier arret vu centre toujours la carte au premier chargement`() = runTest(main.dispatcher) {
+        val vm = viewModel(lastStop = FakeLastStopStore(manege.stopPointRef))
+        runCurrent()
+        assertEquals(manege.position, vm.uiState.value.camera.target)
     }
 
     @Test
