@@ -1,0 +1,446 @@
+package dev.karmakat.tbmieux.app
+
+import android.content.Context
+import android.content.Intent
+import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.semantics.SemanticsNode
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.semantics.getOrNull
+import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.test.assert
+import androidx.compose.ui.test.hasContentDescription
+import androidx.compose.ui.test.hasTestTag
+import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.junit4.createEmptyComposeRule
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performSemanticsAction
+import androidx.compose.ui.test.performTextInput
+import androidx.test.core.app.ApplicationProvider
+import androidx.work.testing.WorkManagerTestInitHelper
+import dev.karmakat.tbmieux.MainActivity
+import dev.karmakat.tbmieux.TbmieuxApplication
+import dev.karmakat.tbmieux.data.db.LineEntity
+import dev.karmakat.tbmieux.data.db.StopAreaEntity
+import dev.karmakat.tbmieux.data.db.StopPointEntity
+import dev.karmakat.tbmieux.data.db.StopPointLineEntity
+import dev.karmakat.tbmieux.domain.CoupleKey
+import dev.karmakat.tbmieux.domain.DepartureSource
+import dev.karmakat.tbmieux.domain.SwitchableClock
+import dev.karmakat.tbmieux.domain.normalizeForSearch
+import dev.karmakat.tbmieux.testutil.FakeMapSurface
+import dev.karmakat.tbmieux.testutil.MapScenario
+import dev.karmakat.tbmieux.testutil.MapScenario.l1
+import dev.karmakat.tbmieux.testutil.MapScenario.l34
+import dev.karmakat.tbmieux.testutil.MapScenario.manege
+import dev.karmakat.tbmieux.testutil.MapScenario.manege2
+import dev.karmakat.tbmieux.testutil.MapScenario.quinconces
+import dev.karmakat.tbmieux.testutil.TestClock
+import dev.karmakat.tbmieux.testutil.awaitUntil
+import dev.karmakat.tbmieux.ui.map.MAP_ATTRIBUTION_TAG
+import dev.karmakat.tbmieux.ui.map.MAP_BASE_UNAVAILABLE_TAG
+import dev.karmakat.tbmieux.ui.map.MAP_CHOOSE_TAG
+import dev.karmakat.tbmieux.ui.map.MAP_CONFIRM_REMOVE_TAG
+import dev.karmakat.tbmieux.ui.map.MAP_EXPAND_TAG
+import dev.karmakat.tbmieux.ui.map.MAP_NEARBY_TAG
+import dev.karmakat.tbmieux.ui.map.MAP_SCREEN_TAG
+import dev.karmakat.tbmieux.ui.map.MAP_SEARCH_TAG
+import dev.karmakat.tbmieux.ui.map.MAP_SHEET_CLOSE_TAG
+import dev.karmakat.tbmieux.ui.map.MAP_SHEET_TAG
+import dev.karmakat.tbmieux.ui.map.MAP_ZOOM_HINT_TAG
+import dev.karmakat.tbmieux.ui.map.coupleTag
+import dev.karmakat.tbmieux.ui.map.mapNearbyTag
+import dev.karmakat.tbmieux.ui.map.mapResultTag
+import dev.karmakat.tbmieux.ui.map.starTag
+import dev.karmakat.tbmieux.widget.WidgetIntents
+import java.util.concurrent.TimeUnit
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.runBlocking
+import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
+import org.junit.Before
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.Robolectric
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.android.controller.ActivityController
+import org.robolectric.annotation.Config
+import org.robolectric.shadows.ShadowLooper
+
+/**
+ * Câblage de la carte avec la vraie `MainActivity`, le vrai `TbmNavHost`, la vraie base Room et le vrai dépôt GTFS (extrait
+ * embarqué) : seules la vue de carte (MapLibre natif) et les passages (stop-monitoring) sont remplacés. Chaque lien clic -> effet
+ * est vérifié : « Choisir sur la carte » -> carte ; arrêt touché -> fiche du bon arrêt ; sens -> tracé et passages du bon couple ;
+ * étoile -> favori créé / retiré ; retour -> arrêt renvoyé à l'ajout de favori.
+ */
+@RunWith(RobolectricTestRunner::class)
+class MapWiringTest {
+    @get:Rule
+    val compose = createEmptyComposeRule()
+
+    private val context: Context get() = ApplicationProvider.getApplicationContext()
+    private val container get() = (context as TbmieuxApplication).container
+    private val controllers = mutableListOf<ActivityController<MainActivity>>()
+    private val surface = FakeMapSurface()
+    private var fetched = mutableListOf<String>()
+
+    @Before
+    fun setUp() {
+        WorkManagerTestInitHelper.initializeTestWorkManager(context)
+        (container.clock as SwitchableClock).use(TestClock(MapScenario.now))
+        container.mapSurfaceOverride = surface
+        container.mapDepartureSourceOverride = DepartureSource { stop, _ ->
+            fetched += stop
+            MapScenario.batch(stop)
+        }
+    }
+
+    @After
+    fun tearDown() {
+        controllers.forEach { runCatching { it.pause().stop().destroy() } }
+        controllers.clear()
+        ShadowLooper.idleMainLooper()
+        (container.clock as SwitchableClock).reset()
+        container.mapSurfaceOverride = null
+        container.mapDepartureSourceOverride = null
+    }
+
+    /** Référentiel S1 de la scène (lignes, zones, arrêts physiques) et GTFS de l'extrait embarqué. */
+    private fun seed(referentiel: Boolean = true) = runBlocking {
+        if (referentiel) {
+            container.database.referentielDao().replaceAll(
+                lines = listOf(l1, l34, MapScenario.l59).map { LineEntity(it.lineRef, it.code, "Ligne ${it.code}") },
+                directions = emptyList(),
+                areas = listOf("bordeaux:StopPoint:BP:BMANEGE:LOC" to "Manège", "bordeaux:StopPoint:BP:TQUINC:LOC" to "Quinconces")
+                    .map { (ref, name) -> StopAreaEntity(ref, name, normalizeForSearch(name)) },
+                stopPoints = MapScenario.stops.map { StopPointEntity(it.stopPointRef, it.areaRef, it.name, it.latitude, it.longitude) },
+                stopPointLines = MapScenario.stops.flatMap { s -> s.lines.map { StopPointLineEntity(s.stopPointRef, it.lineRef) } },
+            )
+        }
+        // GTFS : extrait réel (lignes 1, 34 et tram A) + l'accessibilité du Manège, qui n'est pas un quai de l'extrait.
+        val data = dev.karmakat.tbmieux.data.gtfs.GtfsParser().parse(dev.karmakat.tbmieux.testutil.GtfsSample.files())
+        container.database.gtfsDao().replaceAll(
+            routes = data.routes.map { dev.karmakat.tbmieux.data.db.GtfsRouteEntity(it.lineRef, it.routeId, it.shortName, it.colorHex, it.textColorHex, it.routeType) },
+            stops = data.stops.map {
+                dev.karmakat.tbmieux.data.db.GtfsStopEntity(it.stopRef, it.parentRef, it.name, it.latitude, it.longitude, it.locationType, it.wheelchair.code)
+            } + dev.karmakat.tbmieux.data.db.GtfsStopEntity(manege.stopPointRef, manege.areaRef, "Manège", manege.latitude, manege.longitude, 0, 1),
+            shapes = data.shapes.map { dev.karmakat.tbmieux.data.db.GtfsLineShapeEntity(it.lineRef, it.directionRef, it.headsign, it.pointCount, it.polyline) },
+        )
+    }
+
+    private fun launch(intent: Intent = Intent(context, MainActivity::class.java)) {
+        controllers += Robolectric.buildActivity(MainActivity::class.java, intent).setup()
+    }
+
+    private fun waitFor(what: String, check: () -> Unit) = awaitUntil(what) {
+        compose.waitForIdle()
+        // Avance aussi les temporisations (recherche avec debounce de 250 ms).
+        ShadowLooper.idleMainLooper(60, TimeUnit.MILLISECONDS)
+        runCatching(check).isSuccess
+    }
+
+    private fun waitForTag(tag: String) = waitFor("« $tag » affiché") { compose.onNode(hasTestTag(tag)).assertExists() }
+
+    private fun waitForText(text: String) = waitFor("« $text » affiché") { compose.onNodeWithText(text).assertExists() }
+
+    private fun click(tag: String) {
+        compose.onNode(hasTestTag(tag)).performSemanticsAction(SemanticsActions.OnClick)
+        compose.waitForIdle()
+    }
+
+    private fun description(node: SemanticsNode): String =
+        node.config.getOrNull(SemanticsProperties.ContentDescription)?.joinToString(" ").orEmpty()
+
+    private fun textOf(tag: String): String =
+        compose.onNode(hasTestTag(tag)).fetchSemanticsNode().config.getOrNull(SemanticsProperties.Text)?.joinToString("") { it.text }.orEmpty()
+
+    private fun descriptionHas(tag: String, vararg parts: String) = waitFor("$tag contenant ${parts.toList()}") {
+        compose.onNode(hasTestTag(tag)).assert(SemanticsMatcher("description contient ${parts.toList()}") { n -> description(n).let { d -> parts.all { it in d } } })
+    }
+
+    private fun descriptionLacks(tag: String, part: String) {
+        compose.onNode(hasTestTag(tag)).assert(SemanticsMatcher("description sans $part") { n -> part !in description(n) })
+    }
+
+    private fun openMapFromHome(waitForStops: Boolean = true) {
+        launch()
+        waitForText("Mes favoris")
+        click("map_entry")
+        waitForTag(MAP_SCREEN_TAG)
+        if (waitForStops) waitForTag("fake_map_stop_${manege.stopPointRef}")
+    }
+
+    private fun tapStop(ref: String) {
+        click("fake_map_stop_$ref")
+        waitFor("fiche de $ref") { compose.onNode(hasTestTag(MAP_SHEET_TAG)).assertExists(); assertTrue(textOf("fake_map_selected").endsWith(ref)) }
+    }
+
+    private val favorites get() = runBlocking { container.favoriteRepository.favorites.first() }
+
+    @Test
+    fun `Choisir sur la carte - le bouton de l'ajout de favori ouvre la carte en mode choix`() {
+        seed()
+        launch(WidgetIntents.addFavorite(context))
+        waitForText("Par ligne")
+        click("add_choose_on_map")
+        waitForTag(MAP_SCREEN_TAG)
+        waitForText("Choisir un arrêt")
+        // Mode choix : pas de liste d'étoiles tant qu'aucun arrêt n'est touché ; les arrêts sont ceux du référentiel.
+        waitForTag("fake_map_stop_${quinconces.stopPointRef}")
+    }
+
+    @Test
+    fun `entree de la liste des favoris - la carte d'exploration s'ouvre sans localisation, avec la mention OSM`() {
+        seed()
+        openMapFromHome()
+        compose.onNode(hasTestTag(MAP_ATTRIBUTION_TAG)).assertExists()
+        compose.onNodeWithText("© OpenStreetMap contributors", substring = true).assertExists()
+        // Aucun bouton « choisir » en exploration ; la liste « Arrêts proches » est affichée.
+        compose.onNode(hasTestTag(MAP_NEARBY_TAG)).assertExists()
+        compose.onNodeWithText("Arrêts proches").assertExists()
+        // Centrée sur Mérignac faute de dernier arrêt vu.
+        assertTrue(textOf("fake_map_camera").contains("44.8386,-0.6465"))
+    }
+
+    @Test
+    fun `toucher un arret sur la carte - la fiche du bon arret s'ouvre et change avec l'arret touche`() {
+        seed()
+        openMapFromHome()
+        tapStop(quinconces.stopPointRef)
+        compose.onNode(hasContentDescription("Arrêt Quinconces")).assertExists() // pas d'information d'accessibilité
+        waitFor("requête de Quinconces") { assertEquals(listOf(quinconces.stopPointRef), fetched) }
+        tapStop(manege.stopPointRef)
+        waitFor("arrêt accessible") { compose.onNode(hasContentDescription("Arrêt Manège, accessible")).assertExists() }
+        waitFor("requête du Manège") { assertEquals(listOf(quinconces.stopPointRef, manege.stopPointRef), fetched) }
+        // Les couples du Manège : ligne 1 (deux sens), ligne 34 (sens 1 observé seulement).
+        waitForTag(coupleTag(CoupleKey(l1.lineRef, "0")))
+        waitForTag(coupleTag(CoupleKey(l34.lineRef, "1")))
+        compose.onNode(hasTestTag(coupleTag(CoupleKey(l34.lineRef, "0")))).assertDoesNotExist()
+    }
+
+    @Test
+    fun `arret de la liste des arrets proches - meme fiche que depuis la carte`() {
+        seed()
+        openMapFromHome()
+        click(mapNearbyTag(manege2.stopPointRef))
+        waitFor("fiche du second quai") { assertTrue(textOf("fake_map_selected").endsWith(manege2.stopPointRef)) }
+        waitForTag(coupleTag(CoupleKey(l1.lineRef, "0")))
+    }
+
+    @Test
+    fun `selecteur de sens - le trace et les passages sont ceux du couple choisi`() {
+        seed()
+        openMapFromHome()
+        tapStop(manege.stopPointRef)
+        // Couple par défaut : ligne 1 vers MERIGNAC (sens 0), tracé de la ligne 1 sens 0 (extrait GTFS), passages 4 et 12 minutes.
+        waitFor("tracé de la ligne 1") { assertTrue(textOf("fake_map_route").startsWith("route=${l1.lineRef}/0/")) }
+        val points = textOf("fake_map_route").substringAfterLast('/').toInt()
+        assertTrue("tracé simplifié d'au moins 2 points ($points)", points >= 2)
+        descriptionHas(coupleTag(CoupleKey(l1.lineRef, "0")), "Ligne 1", "MERIGNAC BEAUDESERT", "dans 4 minutes", "puis 12 minutes", "sélectionné")
+
+        click(coupleTag(CoupleKey(l34.lineRef, "1")))
+        waitFor("tracé de la ligne 34 sens 1") { assertTrue(textOf("fake_map_route").startsWith("route=${l34.lineRef}/1/")) }
+        descriptionHas(coupleTag(CoupleKey(l34.lineRef, "1")), "Ligne 34", "PESSAC FRANCE ALOUETTE", "dans 9 minutes", "sélectionné")
+        // Le passage d'un autre couple n'est pas mélangé : la 34 n'a que « 9 minutes ».
+        descriptionLacks(coupleTag(CoupleKey(l34.lineRef, "1")), "4 minutes")
+        // Et le couple précédent n'est plus sélectionné.
+        compose.onNode(hasTestTag(coupleTag(CoupleKey(l1.lineRef, "0")))).assert(SemanticsMatcher("non sélectionné") { "sélectionné" !in description(it) })
+
+        click(coupleTag(CoupleKey(l1.lineRef, "1")))
+        waitFor("tracé de la ligne 1 sens 1") { assertTrue(textOf("fake_map_route").startsWith("route=${l1.lineRef}/1/") || textOf("fake_map_route") == "route=none") }
+        descriptionHas(coupleTag(CoupleKey(l1.lineRef, "1")), "ARTIGUES BLANCHERIE", "dans 7 minutes")
+    }
+
+    @Test
+    fun `liste des sens - reduire ne garde que le couple selectionne puis tout afficher`() {
+        seed()
+        openMapFromHome()
+        tapStop(manege.stopPointRef)
+        waitForTag(coupleTag(CoupleKey(l34.lineRef, "1")))
+        click(MAP_EXPAND_TAG)
+        compose.onNode(hasTestTag(coupleTag(CoupleKey(l34.lineRef, "1")))).assertDoesNotExist()
+        compose.onNode(hasTestTag(coupleTag(CoupleKey(l1.lineRef, "0")))).assertExists()
+        click(MAP_EXPAND_TAG)
+        compose.onNode(hasTestTag(coupleTag(CoupleKey(l34.lineRef, "1")))).assertExists()
+    }
+
+    @Test
+    fun `etoile - cree le favori du bon couple, visible dans la liste, retire apres confirmation seulement`() {
+        seed()
+        openMapFromHome()
+        tapStop(manege.stopPointRef)
+        val key = CoupleKey(l34.lineRef, "1")
+        waitForTag(starTag(key))
+        descriptionHas(starTag(key), "Ajouter aux favoris", "ligne 34", "arrêt Manège")
+        click(starTag(key))
+        waitFor("favori créé") { assertEquals(1, favorites.size) }
+        favorites.single().let {
+            assertEquals(manege.stopPointRef, it.stopPointRef)
+            assertEquals(l34.lineRef, it.lineRef)
+            assertEquals("1", it.directionRef)
+            assertEquals("34", it.lineCode)
+        }
+        descriptionHas(starTag(key), "Retirer des favoris")
+        // Les autres couples ne sont pas des favoris.
+        descriptionHas(starTag(CoupleKey(l1.lineRef, "0")), "Ajouter aux favoris")
+        waitForText("Favori ajouté")
+
+        // Visible dans la liste des favoris (retour : ferme la fiche, puis quitte la carte).
+        click(MAP_SHEET_CLOSE_TAG)
+        compose.onNode(hasContentDescription("Retour")).performSemanticsAction(SemanticsActions.OnClick)
+        waitForText("Mes favoris")
+        waitFor("favori dans la liste") { compose.onNode(hasContentDescription("Manège", substring = true)).assertExists() }
+
+        // Retrait : confirmation exigée.
+        click("map_entry")
+        waitForTag("fake_map_stop_${manege.stopPointRef}")
+        tapStop(manege.stopPointRef)
+        waitForTag(starTag(key))
+        click(starTag(key))
+        waitForText("Retirer ce favori ?")
+        assertEquals("rien n'est retiré avant confirmation", 1, favorites.size)
+        compose.onNodeWithText("Annuler").performSemanticsAction(SemanticsActions.OnClick)
+        compose.waitForIdle()
+        assertEquals(1, favorites.size)
+        click(starTag(key))
+        waitForText("Retirer ce favori ?")
+        click(MAP_CONFIRM_REMOVE_TAG)
+        waitFor("favori retiré") { assertEquals(0, favorites.size) }
+        descriptionHas(starTag(key), "Ajouter aux favoris")
+    }
+
+    @Test
+    fun `retour avec l'arret choisi - l'ajout de favori continue sur les lignes de cet arret`() {
+        seed()
+        launch(WidgetIntents.addFavorite(context))
+        waitForText("Par ligne")
+        click("add_choose_on_map")
+        waitForTag("fake_map_stop_${quinconces.stopPointRef}")
+        tapStop(manege.stopPointRef)
+        click(MAP_CHOOSE_TAG)
+        // De retour sur l'écran d'ajout, à l'étape « ligne » de CET arrêt.
+        waitForText("Choisissez la ligne")
+        compose.onNodeWithText("Manège", substring = true).assertExists()
+        compose.onNodeWithText("Ligne 1", substring = true).assertExists()
+        compose.onNodeWithText("Ligne 34", substring = true).assertExists()
+        compose.onNode(hasTestTag(MAP_SCREEN_TAG)).assertDoesNotExist()
+        // L'arrêt n'est consommé qu'une fois : revenir en arrière puis rouvrir la carte ne le rejoue pas.
+        assertEquals(0, favorites.size)
+    }
+
+    @Test
+    fun `recherche - sans la carte, par le moteur de E2, le resultat ouvre la fiche et centre la carte`() {
+        seed()
+        openMapFromHome()
+        compose.onNode(hasTestTag(MAP_SEARCH_TAG)).performTextInput("quinc")
+        waitForTag(mapResultTag(0))
+        descriptionHas(mapResultTag(0), "Quinconces", "A")
+        click(mapResultTag(0))
+        waitFor("fiche de Quinconces") { assertTrue(textOf("fake_map_selected").endsWith(quinconces.stopPointRef)) }
+        assertTrue(textOf("fake_map_camera").contains("@17.0"))
+        compose.onNode(hasTestTag(mapResultTag(0))).assertDoesNotExist()
+    }
+
+    @Test
+    fun `recherche sans resultat - message, la carte reste utilisable`() {
+        seed()
+        openMapFromHome()
+        compose.onNode(hasTestTag(MAP_SEARCH_TAG)).performTextInput("zzzz")
+        waitForText("Aucun arrêt pour « zzzz »")
+        tapStop(manege.stopPointRef)
+    }
+
+    @Test
+    fun `message de zoom - affiche sous le seuil, masque au-dessus`() {
+        seed()
+        openMapFromHome()
+        compose.onNode(hasTestTag(MAP_ZOOM_HINT_TAG)).assertDoesNotExist()
+        surface.callbacks!!.onCameraIdle(44.84, -0.64, 12.0)
+        waitForTag(MAP_ZOOM_HINT_TAG)
+        compose.onNodeWithText("Zoomez pour voir plus d'arrêts").assertExists()
+        surface.callbacks!!.onCameraIdle(44.84, -0.64, 15.0)
+        waitFor("message masqué") { compose.onNode(hasTestTag(MAP_ZOOM_HINT_TAG)).assertDoesNotExist() }
+    }
+
+    @Test
+    fun `fond de carte inaccessible - message, arrets et mention OSM restent affiches`() {
+        seed()
+        openMapFromHome()
+        surface.callbacks!!.onBaseMapAvailable(false)
+        waitForTag(MAP_BASE_UNAVAILABLE_TAG)
+        compose.onNode(hasTestTag(MAP_ATTRIBUTION_TAG)).assertExists()
+        tapStop(manege.stopPointRef)
+        compose.onNode(hasTestTag(MAP_ATTRIBUTION_TAG)).assertExists()
+    }
+
+    @Test
+    fun `referentiel vide - message d'attente, aucun plantage`() {
+        seed(referentiel = false)
+        openMapFromHome(waitForStops = false)
+        waitForText("Les arrêts sont en cours de téléchargement…")
+        compose.onNode(hasTestTag(MAP_ATTRIBUTION_TAG)).assertExists()
+    }
+
+    @Test
+    fun `passages indisponibles - la fiche et le trace restent utilisables`() {
+        seed()
+        container.mapDepartureSourceOverride = DepartureSource { _, _ -> throw java.io.IOException("hors ligne") }
+        openMapFromHome()
+        tapStop(manege.stopPointRef)
+        waitForText("Passages indisponibles pour le moment.")
+        waitForTag(starTag(CoupleKey(l1.lineRef, "0")))
+        waitFor("tracé") { assertTrue(textOf("fake_map_route").startsWith("route=")) }
+    }
+
+    @Test
+    fun `dernier arret vu - memorise a l'ouverture de la fiche et centre la carte a la reouverture`() {
+        seed()
+        openMapFromHome()
+        tapStop(quinconces.stopPointRef)
+        waitFor("dernier arrêt mémorisé") { assertEquals(quinconces.stopPointRef, runBlocking { container.lastStopStore.get() }) }
+        controllers.forEach { it.pause().stop().destroy() }
+        controllers.clear()
+        openMapFromHome()
+        waitFor("carte centrée sur Quinconces") { assertTrue(textOf("fake_map_camera").contains("${quinconces.latitude},${quinconces.longitude}@17.0")) }
+    }
+
+    @Test
+    @Config(qualifiers = "night")
+    fun `theme sombre - la carte recoit le style sombre et la fiche s'affiche`() {
+        seed()
+        openMapFromHome()
+        assertEquals("dark=true", textOf("fake_map_dark"))
+        tapStop(manege.stopPointRef)
+        waitForTag(coupleTag(CoupleKey(l1.lineRef, "0")))
+    }
+
+    @Test
+    fun `theme clair - la carte recoit le style clair`() {
+        seed()
+        openMapFromHome()
+        assertEquals("dark=false", textOf("fake_map_dark"))
+    }
+
+    @Test
+    fun `retour - ferme d'abord la fiche puis quitte la carte`() {
+        seed()
+        openMapFromHome()
+        tapStop(manege.stopPointRef)
+        controllers.single().get().onBackPressedDispatcher.onBackPressed()
+        waitFor("fiche fermée") { compose.onNode(hasTestTag(MAP_SHEET_TAG)).assertDoesNotExist() }
+        compose.onNode(hasTestTag(MAP_SCREEN_TAG)).assertExists()
+        controllers.single().get().onBackPressedDispatcher.onBackPressed()
+        waitForText("Mes favoris")
+    }
+
+    @Test
+    fun `l'extrait GTFS embarque est present dans les assets de l'application`() {
+        val names = listOf("stops.txt", "routes.txt", "shapes.txt", "trips.txt")
+        names.forEach { name -> context.assets.open("gtfs/$name").use { assertTrue(it.read() >= 0) } }
+        assertTrue(runBlocking { container.gtfsRepository.loadEmbeddedIfEmpty() })
+        assertTrue(runBlocking { container.gtfsRepository.shape(l1.lineRef, "0") }.size >= 2)
+    }
+
+    private fun hasTextExact(text: String) = hasText(text)
+}

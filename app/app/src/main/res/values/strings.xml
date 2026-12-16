@@ -574,6 +574,7 @@
     <string name="sheet_close">Fermer la fiche de l\'arrêt</string>
     <string name="sheet_title_description">Arrêt %1$s</string>
     <string name="sheet_accessible">Arrêt accessible</string>
+    <string name="sheet_title_accessible_description">Arrêt %1$s, accessible</string>
     <string name="sheet_choose">Choisir cet arrêt</string>
     <string name="sheet_choose_description">Choisir l\'arrêt %1$s</string>
     <string name="sheet_refresh">Actualiser</string>

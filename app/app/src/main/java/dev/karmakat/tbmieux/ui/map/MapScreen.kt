@@ -418,7 +418,10 @@ private fun StopSheetContent(
 ) {
     val presenter = remember { DeparturePresenter() }
     val formatter = rememberDepartureTextFormatter()
-    val titleDescription = stringResource(R.string.sheet_title_description, sheet.stop.name)
+    val titleDescription = stringResource(
+        if (sheet.wheelchair == Wheelchair.Accessible) R.string.sheet_title_accessible_description else R.string.sheet_title_description,
+        sheet.stop.name,
+    )
     Column(Modifier.fillMaxWidth().testTag(MAP_SHEET_TAG).verticalScroll(rememberScrollState()).padding(bottom = 12.dp)) {
         Row(Modifier.fillMaxWidth().padding(start = 16.dp, top = 8.dp, end = 4.dp), verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f).clearAndSetSemantics { contentDescription = titleDescription; heading() }) {
@@ -513,7 +516,9 @@ private fun CoupleRow(
     val direction = couple.label
     val spokenDirection = couple.spokenLabel ?: couple.label
     val passagesSpoken = when {
-        passages.isNotEmpty() -> passages.mapIndexed { i, p -> formatter.spoken(p, first = i == 0) }.joinToString(", ")
+        // « dans 4 minutes, puis 12 minutes » (même tournure que les favoris).
+        passages.isNotEmpty() -> passages.mapIndexed { i, p -> formatter.spoken(p, first = i == 0) }
+            .let { spoken -> if (spoken.size == 1) spoken.single() else spoken.first() + ", puis " + spoken.drop(1).joinToString(", ") }
         status is SheetPassages.Loaded -> stringResource(R.string.sheet_passages_none)
         status is SheetPassages.Failed -> stringResource(R.string.sheet_passages_failed)
         else -> stringResource(R.string.sheet_passages_loading)
