@@ -28,8 +28,11 @@ interface WidgetWorkScheduler {
     /** Actualisation sans `force` (plafonds habituels) : onUpdate, validation de la configuration. */
     fun refreshSoon()
 
-    /** Redessine les widgets depuis le cache dans [delay] (remplace la demande précédente). */
-    fun scheduleRedraw(delay: Duration)
+    /**
+     * Redessine les widgets depuis le cache dans [delay] (remplace la demande précédente). Avec [refresh] (borne de plage d'un
+     * trajet), le travail actualise aussi les données (sans `force`) avant de redessiner.
+     */
+    fun scheduleRedraw(delay: Duration, refresh: Boolean = false)
 
     fun cancelRedraw()
 }
@@ -86,8 +89,9 @@ class WidgetScheduler(private val workManager: WorkManager) : WidgetWorkSchedule
     }
 
     /** Redessine les widgets depuis le cache dans [delay] (remplace la demande précédente). */
-    override fun scheduleRedraw(delay: Duration) {
+    override fun scheduleRedraw(delay: Duration, refresh: Boolean) {
         val request = OneTimeWorkRequestBuilder<WidgetRedrawWorker>()
+            .setInputData(Data.Builder().putBoolean(WidgetRedrawWorker.KEY_REFRESH, refresh).build())
             .setInitialDelay(delay.toMillis().coerceAtLeast(1_000), TimeUnit.MILLISECONDS)
             .build()
         workManager.enqueueUniqueWork(REDRAW_NAME, ExistingWorkPolicy.REPLACE, request)

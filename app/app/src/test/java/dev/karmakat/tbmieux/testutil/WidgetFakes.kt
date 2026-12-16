@@ -112,9 +112,12 @@ class RecordingWidgetScheduler : WidgetWorkScheduler {
         calls += "refreshSoon"
     }
 
-    override fun scheduleRedraw(delay: Duration) {
+    var redrawRefresh = false
+
+    override fun scheduleRedraw(delay: Duration, refresh: Boolean) {
         calls += "scheduleRedraw"
         redrawDelay = delay
+        redrawRefresh = refresh
     }
 
     override fun cancelRedraw() {

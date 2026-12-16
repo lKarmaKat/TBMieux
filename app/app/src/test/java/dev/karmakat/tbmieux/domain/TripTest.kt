@@ -157,4 +157,46 @@ class TripTest {
         assertEquals(0, normalized.itineraries[0].steps[0].walkMarginMinutes)
         assertEquals(5, normalized.itineraries[0].steps[1].walkMarginMinutes)
     }
+
+    // --- Prochaine borne de plage -------------------------------------------------------------------------------------
+
+    @Test
+    fun `prochaine borne - debut puis fin le meme jour, heure de Paris`() {
+        val t = trip(range(setOf(DayOfWeek.MONDAY), "16:30", "20:00"))
+        assertEquals(paris("2026-12-14", "16:30"), nextRangeBoundary(listOf(t), paris("2026-12-14", "10:00")))
+        assertEquals(paris("2026-12-14", "20:00"), nextRangeBoundary(listOf(t), paris("2026-12-14", "17:00")))
+        // Strictement apres : a la borne elle-meme, la suivante.
+        assertEquals(paris("2026-12-14", "20:00"), nextRangeBoundary(listOf(t), paris("2026-12-14", "16:30")))
+    }
+
+    @Test
+    fun `prochaine borne - apres la fin, le meme jour de la semaine suivante`() {
+        val t = trip(range(setOf(DayOfWeek.MONDAY), "16:30", "20:00"))
+        assertEquals(paris("2026-12-21", "16:30"), nextRangeBoundary(listOf(t), paris("2026-12-14", "21:00")))
+    }
+
+    @Test
+    fun `prochaine borne - plus proche de plusieurs trajets, sans plage ignore, aucune plage donne null`() {
+        val morning = trip(range(setOf(DayOfWeek.MONDAY, DayOfWeek.TUESDAY), "06:30", "12:00"))
+        val evening = trip(range(setOf(DayOfWeek.MONDAY), "16:30", "20:00"))
+        val none = trip(range = null)
+        assertEquals(paris("2026-12-14", "12:00"), nextRangeBoundary(listOf(evening, none, morning), paris("2026-12-14", "09:00")))
+        assertEquals(paris("2026-12-14", "16:30"), nextRangeBoundary(listOf(evening, none, morning), paris("2026-12-14", "13:00")))
+        assertEquals(null, nextRangeBoundary(listOf(none), paris("2026-12-14", "09:00")))
+        assertEquals(null, nextRangeBoundary(emptyList(), paris("2026-12-14", "09:00")))
+    }
+
+    @Test
+    fun `prochaine borne - une fin a 24h00 tombe a minuit et le changement d'heure reste en heure de Paris`() {
+        val allDay = trip(ActivationRange(setOf(DayOfWeek.SUNDAY), LocalTime.MIN, END_OF_DAY))
+        // Dimanche 2026-03-29 : passage a l'heure d'ete ; minuit local = 22:00Z la veille.
+        assertEquals(paris("2026-03-30", "00:00"), nextRangeBoundary(listOf(allDay), paris("2026-03-29", "10:00")))
+        assertEquals(Instant.parse("2026-03-29T22:00:00Z"), nextRangeBoundary(listOf(allDay), paris("2026-03-29", "10:00")))
+    }
+
+    @Test
+    fun `prochaine borne - plage invalide ignoree`() {
+        val bad = trip(ActivationRange(emptySet(), LocalTime.of(8, 0), LocalTime.of(9, 0)))
+        assertEquals(null, nextRangeBoundary(listOf(bad), paris("2026-12-14", "07:00")))
+    }
 }

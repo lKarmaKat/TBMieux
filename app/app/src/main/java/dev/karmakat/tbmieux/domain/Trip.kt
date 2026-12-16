@@ -139,6 +139,29 @@ fun isActive(trip: Trip, now: Instant): Boolean {
 
 fun isActive(trip: Trip, clock: Clock): Boolean = isActive(trip, clock.instant())
 
+/**
+ * Prochaine borne de plage (début ou fin d'un trajet, fuseau Europe/Paris, jours de la semaine de la plage) strictement après
+ * [now] ; `null` si aucun trajet n'a de plage utilisable. Une fin à 24:00 ([END_OF_DAY]) tombe à minuit. Cherche sur 8 jours
+ * (une semaine de plage + le jour courant).
+ */
+fun nextRangeBoundary(trips: List<Trip>, now: Instant): Instant? {
+    val today = now.atZone(ParisZone).toLocalDate()
+    var best: Instant? = null
+    for (trip in trips) {
+        val range = trip.range?.takeIf { it.isValid } ?: continue
+        for (offset in 0L..8L) {
+            val date = today.plusDays(offset)
+            if (date.dayOfWeek !in range.days) continue
+            val start = date.atTime(range.start).atZone(ParisZone).toInstant()
+            val end = (if (range.end == END_OF_DAY) date.plusDays(1).atStartOfDay() else date.atTime(range.end)).atZone(ParisZone).toInstant()
+            for (candidate in listOf(start, end)) {
+                if (candidate.isAfter(now) && (best == null || candidate.isBefore(best))) best = candidate
+            }
+        }
+    }
+    return best
+}
+
 interface TripRepository {
     /** Trajets dans l'ordre fixe choisi par l'utilisateur. */
     val trips: kotlinx.coroutines.flow.Flow<List<Trip>>

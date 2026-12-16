@@ -33,13 +33,21 @@ class WidgetRefreshWorker(
     }
 }
 
-/** Redessine les widgets depuis le cache à l'heure d'une bascule minutes vers heures ; aucun réseau. */
+/**
+ * Redessine les widgets depuis le cache à l'heure d'une bascule minutes vers heures (aucun réseau) ; à une borne de plage d'un
+ * trajet ([KEY_REFRESH]), actualise aussi les données (sans `force`).
+ */
 class WidgetRedrawWorker(
     context: Context,
     params: WorkerParameters,
 ) : CoroutineWorker(context, params) {
     override suspend fun doWork(): Result {
-        applicationContext.widgetDependencies().widgetRefresher.redraw()
+        val refresher = applicationContext.widgetDependencies().widgetRefresher
+        if (inputData.getBoolean(KEY_REFRESH, false)) refresher.refresh(force = false) else refresher.redraw()
         return Result.success()
+    }
+
+    companion object {
+        const val KEY_REFRESH = "refresh"
     }
 }

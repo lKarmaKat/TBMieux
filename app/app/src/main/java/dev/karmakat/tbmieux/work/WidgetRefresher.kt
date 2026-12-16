@@ -5,6 +5,7 @@ import dev.karmakat.tbmieux.domain.AlertRefreshResult
 import dev.karmakat.tbmieux.domain.RefreshFailure
 import dev.karmakat.tbmieux.domain.RefreshResult
 import dev.karmakat.tbmieux.domain.isActive
+import dev.karmakat.tbmieux.domain.nextRangeBoundary
 import dev.karmakat.tbmieux.widget.WidgetDependencies
 import dev.karmakat.tbmieux.widget.WidgetStateLoader
 import java.time.Duration
@@ -128,8 +129,11 @@ class WidgetRefresher(
             val active = trips.filter { isActive(it, now) }
             tw.results.retainOnly(trips.map { it.id }.toSet())
             if (active.isEmpty()) return false
-            val last = tw.results.snapshot.lastAttemptAt
-            if (!force && last != null && last <= now && Duration.between(last, now) < TRIPS_MIN_INTERVAL) return false
+            val snapshot = tw.results.snapshot
+            val last = snapshot.lastAttemptAt
+            // Un trajet jamais calculé (« Non chargé », par ex. devenu actif à l'instant) n'attend pas le plancher.
+            val neverComputed = active.any { it.id !in snapshot.results }
+            if (!force && !neverComputed && last != null && last <= now && Duration.between(last, now) < TRIPS_MIN_INTERVAL) return false
             tw.results.markAttempt(now)
             tw.results.update(tw.compute(active))
         } catch (e: CancellationException) {
@@ -149,20 +153,38 @@ class WidgetRefresher(
         if (clearIndicator) quietly { deps.widgetRefreshState.clear() }
         quietly { deps.widgetUpdater.updateAll() }
         quietly {
-            val delay = listOfNotNull(WidgetStateLoader(deps).nextRedrawDelay(), tripsRedrawDelay()).minOrNull()
-            if (delay != null) deps.widgetScheduler.scheduleRedraw(delay) else deps.widgetScheduler.cancelRedraw()
+            val favorites = WidgetStateLoader(deps).nextRedrawDelay()
+            val trips = tripsRedraw()
+            // L'actualisation n'est demandée que si la borne de plage est l'échéance la plus proche.
+            when {
+                trips != null && (favorites == null || trips.delay <= favorites) ->
+                    deps.widgetScheduler.scheduleRedraw(trips.delay, refresh = trips.refresh)
+                favorites != null -> deps.widgetScheduler.scheduleRedraw(favorites)
+                else -> deps.widgetScheduler.cancelRedraw()
+            }
         }
     }
 
+    /** Prochain réveil du widget des trajets : [delay], avec [refresh] si c'est une borne de plage (redessin ET actualisation). */
+    private data class TripsRedraw(val delay: Duration, val refresh: Boolean)
+
     /**
-     * Les « dans N min » du widget des trajets avancent avec l'horloge : tant qu'un widget de trajets est posé et qu'un trajet est
-     * actif, redessin local (sans réseau) toutes les [TRIPS_REDRAW_INTERVAL].
+     * Widget des trajets posé : (1) tant qu'un trajet est actif, redessin local (sans réseau) toutes les [TRIPS_REDRAW_INTERVAL]
+     * pour les « dans N min » ; (2) à la prochaine borne de plage (début ou fin d'un trajet, Europe/Paris), redessin ET
+     * actualisation, pour que le trajet qui devient actif soit affiché (et calculé) à l'heure.
      */
-    private suspend fun tripsRedrawDelay(): Duration? {
+    private suspend fun tripsRedraw(): TripsRedraw? {
         val tw = deps.tripWidget ?: return null
         if (tw.liveTripWidgetIds.get().isEmpty()) return null
         val now = deps.clock.instant()
-        return if (tw.tripRepository.trips.first().any { isActive(it, now) }) TRIPS_REDRAW_INTERVAL else null
+        val trips = tw.tripRepository.trips.first()
+        val interval = if (trips.any { isActive(it, now) }) TRIPS_REDRAW_INTERVAL else null
+        val boundary = nextRangeBoundary(trips, now)?.let { Duration.between(now, it).plus(BOUNDARY_PAD) }
+        return when {
+            boundary != null && (interval == null || boundary <= interval) -> TripsRedraw(boundary, refresh = true)
+            interval != null -> TripsRedraw(interval, refresh = false)
+            else -> null
+        }
     }
 
     @Synchronized
@@ -195,5 +217,8 @@ class WidgetRefresher(
 
         /** Redessin local des « dans N min » du widget des trajets. */
         val TRIPS_REDRAW_INTERVAL: Duration = Duration.ofMinutes(5)
+
+        /** Marge après une borne de plage : le réveil tombe toujours juste après le changement d'état du trajet. */
+        val BOUNDARY_PAD: Duration = Duration.ofSeconds(1)
     }
 }
