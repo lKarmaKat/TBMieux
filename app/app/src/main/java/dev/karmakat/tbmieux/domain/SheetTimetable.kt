@@ -19,6 +19,13 @@ enum class SheetDetent {
         Full -> Full
     }
 
+    /** Bouton ▲/▼ du volet des arrêts proches : réduit -> mi-hauteur -> plein écran -> réduit. */
+    fun cycle(): SheetDetent = when (this) {
+        Collapsed -> Half
+        Half -> Full
+        Full -> Collapsed
+    }
+
     /** Cran au-dessous (tirer vers le bas) ; le plus bas reste en place. */
     fun down(): SheetDetent = when (this) {
         Full -> Half

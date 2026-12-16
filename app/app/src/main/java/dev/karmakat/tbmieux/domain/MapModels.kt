@@ -79,7 +79,17 @@ data class Couple(
 )
 
 /** Demande de déplacement de la caméra ; l'[id] change à chaque demande (même cible redemandée = nouveau déplacement). */
-data class CameraRequest(val id: Long, val target: GeoPoint, val zoom: Double)
+data class CameraRequest(val id: Long, val target: GeoPoint, val zoom: Double, val padding: CameraPadding = CameraPadding.None)
+
+/**
+ * Zone de la carte masquée par des éléments d'interface (dp) : la cible de la caméra est centrée dans la zone restante (C6, specs/09 §20).
+ * [bottomDp] = hauteur du volet (et de la barre de navigation) ; [topDp] = barre d'état et recherche.
+ */
+data class CameraPadding(val topDp: Float = 0f, val bottomDp: Float = 0f) {
+    companion object {
+        val None = CameraPadding()
+    }
+}
 
 /** Tracé du couple sélectionné, déjà coloré pour les deux thèmes (ARGB). */
 data class RouteOverlay(val key: CoupleKey, val points: List<GeoPoint>, val colorLight: Int, val colorDark: Int)
@@ -180,6 +190,12 @@ data class MapUiState(
     val pickOrderUnknown: Boolean = false,
     /** La montée est le terminus du sens : l'ordre est connu, aucun arrêt ne suit. */
     val pickNoStopAfter: Boolean = false,
+    /** Cran du volet « arrêts proches » (C6) : réduit à l'ouverture, ne disparaît jamais. Sans rapport avec le cran de la fiche d'un arrêt. */
+    val nearbyDetent: SheetDetent = SheetDetent.Collapsed,
+    /** Zone masquée de la carte (volet en bas, recherche en haut), rapportée par l'écran ; sert de marge de caméra. */
+    val cover: CameraPadding = CameraPadding.None,
+    /** « Ma position » actif : la caméra recentre la position dans la zone visible quand le volet change de cran, jusqu'à un geste sur la carte. */
+    val following: Boolean = false,
 ) {
     /** Faux tant que les arrêts ne sont pas lus (chargement, échec, référentiel vide) : « aucun arrêt proche » n'est alors pas une réponse. */
     val stopsAvailable: Boolean get() = ready && !loadFailed && stops.isNotEmpty()

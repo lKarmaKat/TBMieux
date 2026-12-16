@@ -4,6 +4,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import dev.karmakat.tbmieux.domain.AlertCache
 import dev.karmakat.tbmieux.domain.AlertRefreshLauncher
+import dev.karmakat.tbmieux.domain.CameraPadding
 import dev.karmakat.tbmieux.domain.CameraRequest
 import dev.karmakat.tbmieux.domain.CourseView
 import dev.karmakat.tbmieux.domain.DayTimetable
@@ -298,8 +299,41 @@ class MapViewModel(
         }
     }
 
-    private fun moveCamera(target: GeoPoint, zoom: Double) {
-        _state.update { it.copy(camera = CameraRequest(++cameraId, target, zoom)) }
+    /** Déplace la caméra ; sauf [follow], tout déplacement voulu ailleurs met fin au suivi de « Ma position ». */
+    private fun moveCamera(target: GeoPoint, zoom: Double, padding: CameraPadding = CameraPadding.None, follow: Boolean = false) {
+        _state.update { it.copy(camera = CameraRequest(++cameraId, target, zoom, padding), following = follow) }
+    }
+
+    // --- Volet des arrêts proches (C6) ---------------------------------------------------------------------------
+
+    /** Passe le volet au cran voulu (il ne se ferme jamais : réduit, mi-hauteur ou plein écran). */
+    fun setNearbyDetent(detent: SheetDetent) {
+        if (_state.value.nearbyDetent == detent) return
+        _state.update { it.copy(nearbyDetent = detent) }
+    }
+
+    fun nearbyUp() = setNearbyDetent(_state.value.nearbyDetent.up())
+
+    fun nearbyDown() = setNearbyDetent(_state.value.nearbyDetent.down())
+
+    /** Bouton ▲/▼ : réduit -> mi-hauteur -> plein écran, puis retour au cran réduit. */
+    fun toggleNearby() = setNearbyDetent(_state.value.nearbyDetent.cycle())
+
+    /**
+     * L'écran rapporte la zone masquée de la carte (hauteur du volet en bas, recherche en haut). Si « Ma position » est actif, la
+     * position est recentrée dans la zone visible avec la nouvelle marge (le zoom courant est conservé).
+     */
+    fun onCoverChanged(cover: CameraPadding) {
+        val before = _state.value
+        if (before.cover == cover) return
+        _state.update { it.copy(cover = cover) }
+        val fix = before.userFix
+        if (before.following && fix != null) moveCamera(fix.point, before.zoom, cover, follow = true)
+    }
+
+    /** Geste de l'utilisateur sur la carte : le suivi de « Ma position » s'arrête. */
+    fun onUserMovedMap() {
+        if (_state.value.following) _state.update { it.copy(following = false) }
     }
 
     // --- Ma position (C3) ----------------------------------------------------------------------------------------
@@ -330,7 +364,7 @@ class MapViewModel(
             when (result) {
                 is LocationResult.Found -> {
                     _state.update { it.copy(locate = LocateStatus.Idle, userFix = result.fix, userNearby = nearbyGroups(it.stops, result.fix.point)) }
-                    moveCamera(result.fix.point, USER_ZOOM)
+                    moveCamera(result.fix.point, USER_ZOOM, _state.value.cover, follow = true)
                 }
                 LocationResult.Disabled -> fail(LocateFailure.Disabled)
                 LocationResult.Unavailable -> fail(LocateFailure.Unavailable)
@@ -348,7 +382,7 @@ class MapViewModel(
      */
     fun clearLocation() {
         locateJob?.cancel()
-        _state.update { it.copy(userFix = null, userNearby = emptyList(), locate = LocateStatus.Idle) }
+        _state.update { it.copy(userFix = null, userNearby = emptyList(), locate = LocateStatus.Idle, following = false) }
     }
 
     /** Message de position fermé. */
@@ -435,7 +469,7 @@ class MapViewModel(
         fetchJob?.cancel()
         timetableJob?.cancel()
         courseJob?.cancel()
-        _state.update { it.copy(sheet = StopSheet(stop), route = null, severalQuays = false, now = clock.instant()) }
+        _state.update { it.copy(sheet = StopSheet(stop), route = null, severalQuays = false, now = clock.instant(), following = false) }
         startTicker()
         sheetJob = viewModelScope.launch {
             try {
