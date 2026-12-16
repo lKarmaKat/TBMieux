@@ -62,6 +62,7 @@ import androidx.compose.ui.semantics.disabled
 import androidx.compose.ui.semantics.onClick
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.invisibleToUser
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
@@ -458,6 +459,7 @@ private fun StepFormCard(form: StepForm, isFirstStep: Boolean, actions: TripEdit
                 lines = form.lines.orEmpty(),
                 colors = form.routeColors,
                 served = form.served,
+                servedLoading = form.servedLoading,
                 onPick = { line -> actions.selectLine(line); picker = null },
                 onDismiss = { picker = null },
             )
@@ -590,6 +592,7 @@ private fun FormField(
  * Champ « Ligne » : « Choisir » tant que rien n'est choisi, ensuite la pastille, « Ligne 34 · Bus » et « Changer ». Toute la zone est
  * le bouton qui ouvre la grille (specs/10).
  */
+@OptIn(androidx.compose.ui.ExperimentalComposeUiApi::class)
 @Composable
 private fun LineField(form: StepForm, placeholder: String, onClick: () -> Unit) {
     val line = form.line
@@ -597,7 +600,12 @@ private fun LineField(form: StepForm, placeholder: String, onClick: () -> Unit) 
         modifier = Modifier
             .fillMaxWidth()
             .defaultMinSize(minHeight = 56.dp)
-            .clickable(enabled = form.lines != null, role = Role.Button, onClick = onClick),
+            .clickable(
+                enabled = form.lines != null,
+                onClickLabel = if (line != null) stringResource(R.string.trip_form_line_change_action) else null,
+                role = Role.Button,
+                onClick = onClick,
+            ),
         shape = MaterialTheme.shapes.small,
         color = MaterialTheme.colorScheme.surface,
         tonalElevation = 1.dp,
@@ -607,6 +615,8 @@ private fun LineField(form: StepForm, placeholder: String, onClick: () -> Unit) 
             if (line == null) {
                 Text(placeholder, style = MaterialTheme.typography.bodyLarge, maxLines = 2, overflow = TextOverflow.Ellipsis)
             } else {
+                // TalkBack : « Ligne, Ligne 34 · Bus, Changer de ligne, bouton » ; la pastille est déjà muette et le mot « Changer »
+                // (visuel) est remplacé par l'étiquette d'action du bouton, pour ne pas être lu deux fois.
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                     LineBadge(line.code, name = line.name, official = form.routeColors[line.lineRef])
                     Text(
@@ -616,7 +626,12 @@ private fun LineField(form: StepForm, placeholder: String, onClick: () -> Unit) 
                         maxLines = 2,
                         overflow = TextOverflow.Ellipsis,
                     )
-                    Text(stringResource(R.string.trip_form_line_change), style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
+                    Text(
+                        stringResource(R.string.trip_form_line_change),
+                        style = MaterialTheme.typography.labelLarge,
+                        color = MaterialTheme.colorScheme.primary,
+                        modifier = Modifier.semantics { invisibleToUser() },
+                    )
                 }
             }
         }

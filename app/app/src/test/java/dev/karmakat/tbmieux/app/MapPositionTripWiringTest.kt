@@ -434,8 +434,8 @@ class MapPositionTripWiringTest {
         click("map_add_trip")
         waitForTag("step_form")
         assertFormValue("Monter à", "Manège")
-        waitForText("Changer")
-        compose.onNodeWithText("Changer").performSemanticsAction(SemanticsActions.OnClick)
+        waitForText("Ligne 1 · Bus")
+        compose.onNodeWithText("Ligne 1 · Bus").performSemanticsAction(SemanticsActions.OnClick)
         // Lignes de l'arrêt (1 et 34) d'office ; la ligne A (Quinconces) n'y est pas.
         waitForTag(lineGridCellTag(l1.lineRef))
         waitFor("filtre « Lignes de l'arrêt » choisi d'office") {

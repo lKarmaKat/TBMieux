@@ -270,7 +270,7 @@ class StepPickWiringTest {
         waitForTag("step_form")
         assertFormValue("Monter à", "Choisir")
         assertFormValue("Descendre à", "Choisir")
-        assertFormValue("Ligne", "Ligne L1 · Autre")
+        assertFormValue("Ligne", "Ligne L1 · Autre service")
     }
 
     @Test

@@ -4,7 +4,9 @@ import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assert
+import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.assertIsEnabled
+import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertWidthIsAtLeast
 import androidx.compose.ui.test.hasTestTag
@@ -28,6 +30,7 @@ import org.robolectric.RobolectricTestRunner
 
 /** Grille de lignes (specs/10) : ouverture depuis le champ, sélection, bouton, filtre, avertissement, fermeture. */
 @RunWith(RobolectricTestRunner::class)
+@OptIn(androidx.compose.ui.ExperimentalComposeUiApi::class)
 class TripLineGridUiTest {
     @get:Rule
     val compose = createAndroidComposeRule<androidx.activity.ComponentActivity>()
@@ -114,6 +117,66 @@ class TripLineGridUiTest {
         cell(n1).assert(SemanticsMatcher.expectValue(SemanticsProperties.ContentDescription, listOf("Ligne N1, bus de nuit")))
         clickCell(l34)
         cell(l34).assert(SemanticsMatcher.expectValue(SemanticsProperties.StateDescription, "sélectionnée"))
+        // Annonce complète « Ligne 34, bus, sélectionnée, bouton » : description + état + rôle, une seule cible.
+        val node = cell(l34).fetchSemanticsNode().config
+        val spoken = listOf(
+            node[SemanticsProperties.ContentDescription].joinToString(),
+            node[SemanticsProperties.StateDescription],
+            if (node[SemanticsProperties.Role] == androidx.compose.ui.semantics.Role.Button) "bouton" else "?",
+        ).joinToString(", ")
+        assertEquals("Ligne 34, bus, sélectionnée, bouton", spoken)
+    }
+
+    @Test
+    fun `la pastille choisie porte une coche et son anneau ne change pas sa taille`() {
+        show(baseForm(), Calls())
+        open()
+        val before = cell(l34).fetchSemanticsNode().size
+        assertEquals(0, compose.onAllNodes(hasTestTag(LINE_GRID_CHECK_TAG), useUnmergedTree = true).fetchSemanticsNodes().size)
+        clickCell(l34)
+        // Coche visible sur la pastille choisie seulement (pas la couleur seule).
+        assertEquals(1, compose.onAllNodes(hasTestTag(LINE_GRID_CHECK_TAG), useUnmergedTree = true).fetchSemanticsNodes().size)
+        assertEquals(before, cell(l34).fetchSemanticsNode().size)
+        clickCell(tramA)
+        assertEquals(1, compose.onAllNodes(hasTestTag(LINE_GRID_CHECK_TAG), useUnmergedTree = true).fetchSemanticsNodes().size)
+        assertEquals(before, cell(l34).fetchSemanticsNode().size)
+    }
+
+    @Test
+    fun `une pastille estompee reste touchable, bouton de fermeture d'au moins 48 dp`() {
+        val calls = Calls()
+        show(baseForm(served = ServedLines(manege, setOf(l34.lineRef))), calls)
+        open()
+        clickTag(LINE_GRID_FILTER_ALL_TAG)
+        // Estompée (alpha) mais ni désactivée ni bloquante : elle garde son action de clic et se sélectionne comme les autres.
+        // (L'injection de toucher réel ne passe pas la fenêtre de la feuille sous Robolectric : on passe par l'action sémantique.)
+        cell(l1).assertIsEnabled().assert(SemanticsMatcher.keyIsDefined(SemanticsActions.OnClick))
+        clickCell(l1)
+        compose.onNode(hasTestTag(LINE_GRID_CONFIRM_TAG)).assertIsEnabled().assert(hasText("Choisir la ligne 1"))
+        compose.onNode(hasTestTag(LINE_GRID_CLOSE_TAG)).assertWidthIsAtLeast(48.dp).assertHeightIsAtLeast(48.dp)
+    }
+
+    @Test
+    fun `la sélection masquée par le filtre est abandonnée`() {
+        show(baseForm(served = ServedLines(manege, setOf(l34.lineRef))), Calls())
+        open()
+        clickTag(LINE_GRID_FILTER_ALL_TAG)
+        clickCell(l1)
+        compose.onNode(hasTestTag(LINE_GRID_CONFIRM_TAG)).assertIsEnabled()
+        clickTag(LINE_GRID_FILTER_SERVED_TAG)
+        compose.waitForIdle()
+        compose.onNode(hasTestTag(LINE_GRID_CONFIRM_TAG)).assertIsNotEnabled().assert(hasText("Choisir une ligne"))
+        compose.onNode(hasTestTag(LINE_GRID_WARNING_TAG)).assertDoesNotExist()
+    }
+
+    @Test
+    fun `pendant la lecture des lignes de l'arret la grille attend au lieu de montrer toutes les lignes`() {
+        val form = baseForm().copy(board = manege, servedLoading = true)
+        show(form, Calls())
+        open()
+        compose.onNode(hasTestTag(LINE_GRID_LOADING_TAG)).assertExists()
+        compose.onNode(hasTestTag(LINE_GRID_TAG)).assertDoesNotExist()
+        compose.onNode(hasTestTag(LINE_GRID_FILTER_ALL_TAG)).assertDoesNotExist()
     }
 
     @Test
@@ -203,9 +266,14 @@ class TripLineGridUiTest {
     fun `apres le choix le champ montre la pastille, Ligne 34 Bus et Changer, et rouvre la grille`() {
         val calls = Calls()
         show(baseForm(line = l34), calls)
-        compose.onNodeWithText("Ligne 34 · Bus").assertExists()
-        compose.onNodeWithText("Changer").assertExists()
-        click("Changer")
+        val field = compose.onNode(hasText("Ligne 34 · Bus") and hasClickAction())
+        field.assertExists()
+        // Une seule annonce : l'action « Changer de ligne » remplace le mot « Changer », qui n'est pas lu en plus.
+        field.assert(SemanticsMatcher("onClickLabel") {
+            (if (SemanticsActions.OnClick in it.config) it.config[SemanticsActions.OnClick].label else null) == "Changer de ligne"
+        })
+        compose.onNode(hasText("Changer"), useUnmergedTree = true).assert(SemanticsMatcher.keyIsDefined(SemanticsProperties.InvisibleToUser))
+        field.performSemanticsAction(SemanticsActions.OnClick)
         compose.waitForIdle()
         compose.onNode(hasTestTag(LINE_GRID_TAG)).assertExists()
         assertEquals(1, calls.refreshServed)

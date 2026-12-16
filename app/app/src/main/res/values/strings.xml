@@ -428,7 +428,7 @@
     <string name="line_kind_tram">Tram</string>
     <string name="line_kind_bus">Bus</string>
     <string name="line_kind_night">Bus de nuit</string>
-    <string name="line_kind_other">Autre</string>
+    <string name="line_kind_other">Autre service</string>
     <string name="line_grid_filter_served">Lignes de l\'arrêt</string>
     <string name="line_grid_filter_all">Toutes les lignes</string>
     <string name="line_grid_empty">Aucune ligne à proposer.</string>
@@ -440,6 +440,7 @@
     <string name="line_grid_cell_selected">sélectionnée</string>
     <string name="trip_form_line_value">Ligne %1$s · %2$s</string>
     <string name="trip_form_line_change">Changer</string>
+    <string name="trip_form_line_change_action">Changer de ligne</string>
     <string name="trip_picker_board">Choisir l\'arrêt de montée</string>
     <string name="trip_picker_alight">Choisir l\'arrêt de descente</string>
     <string name="trip_picker_direction">Choisir le sens</string>

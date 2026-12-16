@@ -13,7 +13,9 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.requiredSizeIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.grid.GridCells
@@ -29,12 +31,14 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -73,6 +77,7 @@ import dev.karmakat.tbmieux.domain.ServedLines
 import dev.karmakat.tbmieux.domain.buildLineGrid
 import dev.karmakat.tbmieux.domain.defaultLineFilter
 import dev.karmakat.tbmieux.domain.lineBadgeColors
+import java.util.Locale
 
 /** Colonnes de la grille (specs/10) : ~67 dp par pastille sur 400 dp, jamais moins de 48 dp jusqu'à 320 dp. */
 const val LINE_GRID_COLUMNS = 5
@@ -84,6 +89,8 @@ const val LINE_GRID_FILTER_ALL_TAG = "line_grid_filter_all"
 const val LINE_GRID_CONFIRM_TAG = "line_grid_confirm"
 const val LINE_GRID_WARNING_TAG = "line_grid_warning"
 const val LINE_GRID_CLOSE_TAG = "line_grid_close"
+const val LINE_GRID_CHECK_TAG = "line_grid_check"
+const val LINE_GRID_LOADING_TAG = "line_grid_loading"
 fun lineGridCellTag(lineRef: String) = "line_cell_$lineRef"
 
 /** Part de la hauteur de l'écran occupée par la feuille (specs/10 : ~86 %). */
@@ -103,7 +110,7 @@ fun lineKindLabel(section: LineSection): String = stringResource(
 /**
  * Choix de la ligne en grille de pastilles (specs/10), dans une feuille modale ouverte depuis le champ « Ligne » : sections Tram,
  * Bus, Bus de nuit, Autres ; filtre « Lignes de l'arrêt » / « Toutes les lignes » quand l'arrêt de montée est déjà choisi
- * ([served]) ; un choix en deux temps (toucher une pastille, puis le bouton) : [onPick] n'est appelé que par le bouton.
+ * ([served] ; pendant sa lecture, [servedLoading], un indicateur remplace la grille pour qu'elle n'affiche pas « toutes » puis saute) ; un choix en deux temps (toucher une pastille, puis le bouton) : [onPick] n'est appelé que par le bouton.
  * Fermeture : ✕, toucher le fond, Retour ([onDismiss]).
  */
 @OptIn(ExperimentalMaterial3Api::class)
@@ -112,6 +119,7 @@ fun LineGridSheet(
     lines: List<LineSummary>,
     colors: Map<String, RouteColors>,
     served: ServedLines?,
+    servedLoading: Boolean = false,
     onPick: (LineSummary) -> Unit,
     onDismiss: () -> Unit,
 ) {
@@ -123,6 +131,10 @@ fun LineGridSheet(
     val sections = remember(lines, colors, served, filter) { buildLineGrid(lines, colors, served, filter) }
     val selected = remember(selectedRef, sections) {
         sections.asSequence().flatMap { it.items }.firstOrNull { it.line.lineRef == selectedRef }
+    }
+    // Le filtre masque la ligne sélectionnée : la sélection est abandonnée (le bouton redevient « Choisir une ligne »), pas gardée cachée.
+    LaunchedEffect(selected, selectedRef, servedLoading) {
+        if (!servedLoading && selectedRef != null && selected == null) selectedRef = null
     }
     ModalBottomSheet(onDismissRequest = onDismiss, sheetState = sheetState) {
         Column(Modifier.fillMaxHeight(SHEET_HEIGHT_FRACTION).padding(horizontal = 16.dp)) {
@@ -136,7 +148,7 @@ fun LineGridSheet(
                     Icon(Icons.Default.Close, contentDescription = stringResource(R.string.line_grid_close))
                 }
             }
-            if (served != null && served.lineRefs.isNotEmpty()) {
+            if (!servedLoading && served != null && served.lineRefs.isNotEmpty()) {
                 Row(Modifier.padding(vertical = 4.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     FilterChip(
                         selected = filter == LineGridFilter.Served,
@@ -152,7 +164,11 @@ fun LineGridSheet(
                     )
                 }
             }
-            if (sections.isEmpty()) {
+            if (servedLoading) {
+                Box(Modifier.weight(1f).fillMaxWidth().testTag(LINE_GRID_LOADING_TAG), contentAlignment = Alignment.Center) {
+                    CircularProgressIndicator()
+                }
+            } else if (sections.isEmpty()) {
                 Text(stringResource(R.string.line_grid_empty), modifier = Modifier.padding(vertical = 16.dp).weight(1f))
             } else {
                 LazyVerticalGrid(
@@ -176,7 +192,7 @@ fun LineGridSheet(
                     }
                 }
             }
-            val warning = selected?.takeIf { it.dimmed && served != null }
+            val warning = selected?.takeIf { it.dimmed && served != null && !servedLoading }
             if (warning != null && served != null) {
                 Text(
                     stringResource(R.string.line_grid_warning, warning.line.code, served.stop.name),
@@ -215,17 +231,18 @@ private fun LineCell(item: LineGridItem, selected: Boolean, onClick: () -> Unit)
     val code = item.line.code
     val colors = remember(item) { lineBadgeColors(item.official, code, item.line.name) }.forTheme(isSystemInDarkTheme())
     val shape = if (item.section == LineSection.Tram) CircleShape else RoundedCornerShape(10.dp)
-    val kind = lineKindLabel(item.section).lowercase()
+    val kind = lineKindLabel(item.section).lowercase(Locale.ROOT)
     val description = stringResource(if (item.dimmed) R.string.line_grid_cell_not_served else R.string.line_grid_cell, code, kind)
     val selectedState = stringResource(R.string.line_grid_cell_selected)
+    val ringColor = MaterialTheme.colorScheme.primary
     Box(
         modifier = Modifier
             .fillMaxWidth()
             .aspectRatio(1f)
-            .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+            // Toujours une cible de 48 dp, quelle que soit la largeur de la colonne (requiredSizeIn passe outre les contraintes du parent).
+            .requiredSizeIn(minWidth = 48.dp, minHeight = 48.dp)
             .alpha(if (item.dimmed) 0.4f else 1f)
             .clip(shape)
-            .then(if (selected) Modifier.border(BorderStroke(4.dp, MaterialTheme.colorScheme.primary), shape) else Modifier)
             .clickable(role = Role.Button, onClick = onClick)
             .clearAndSetSemantics {
                 testTag = lineGridCellTag(item.line.lineRef)
@@ -236,7 +253,7 @@ private fun LineCell(item: LineGridItem, selected: Boolean, onClick: () -> Unit)
             },
         contentAlignment = Alignment.Center,
     ) {
-        Box(Modifier.fillMaxWidth().aspectRatio(1f).padding(if (selected) 6.dp else 0.dp).clip(shape).background(Color(colors.background)), contentAlignment = Alignment.Center) {
+        Box(Modifier.fillMaxSize().background(Color(colors.background)), contentAlignment = Alignment.Center) {
             Text(
                 text = code,
                 color = Color(colors.text),
@@ -252,12 +269,14 @@ private fun LineCell(item: LineGridItem, selected: Boolean, onClick: () -> Unit)
                 modifier = Modifier.padding(2.dp),
             )
         }
+        // L'anneau est dessiné par-dessus la pastille : sa taille ne change pas à la sélection.
+        if (selected) Box(Modifier.matchParentSize().border(BorderStroke(4.dp, ringColor), shape))
         if (selected) {
             Icon(
                 Icons.Default.Check,
                 contentDescription = null,
                 tint = Color(colors.text),
-                modifier = Modifier.align(Alignment.TopEnd).padding(6.dp).size(16.dp),
+                modifier = Modifier.align(Alignment.TopEnd).padding(6.dp).size(16.dp).testTag(LINE_GRID_CHECK_TAG),
             )
         }
     }
