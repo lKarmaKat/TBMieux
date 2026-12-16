@@ -391,6 +391,95 @@ class TripEditViewModelTest {
         assertFalse(vm.state.value.loadFailed)
         assertEquals("Aller travail", vm.state.value.name)
     }
+
+    // --- Entrée préremplie depuis la carte (C3) ---------------------------------------------------------------------
+
+    private fun prefilled(line: String = "L1", direction: String = "1", board: String = "S2") =
+        TripEditViewModel(null, repo, catalog, resolver, prefill = dev.karmakat.tbmieux.domain.TripPrefill(board, line, direction))
+
+    @Test
+    fun `entree preremplie - formulaire ouvert, ligne, sens et montee deja remplis, il ne reste que la descente`() = runTest {
+        val vm = prefilled()
+        testScheduler.advanceUntilIdle()
+        val state = vm.state.value
+        assertTrue(state.isNew)
+        assertEquals(1, state.itineraries.size)
+        val form = checkNotNull(state.form)
+        assertEquals(0, form.itineraryIndex)
+        assertEquals(l1, form.line)
+        assertEquals("1", form.direction?.directionRef)
+        assertEquals(quinconces, form.board)
+        assertNull(form.alight)
+        // L'utilisateur choisit la descente puis valide : l'étape est celle de la carte.
+        vm.selectAlight(manege)
+        vm.confirmStep()
+        val step = vm.state.value.itineraries.single().single()
+        assertEquals("L1", step.lineRef)
+        assertEquals("1", step.directionRef)
+        assertEquals("S2", step.boardStopRef)
+        assertEquals("Quinconces", step.boardStopName)
+        assertEquals("S1", step.alightStopRef)
+        assertNull(vm.state.value.form)
+    }
+
+    @Test
+    fun `entree preremplie - le sens 0 est choisi comme le sens 1 (jamais le premier par defaut)`() = runTest {
+        val vm = prefilled(direction = "0", board = "S3")
+        testScheduler.advanceUntilIdle()
+        assertEquals("0", vm.state.value.form?.direction?.directionRef)
+        assertEquals(gambetta, vm.state.value.form?.board)
+    }
+
+    @Test
+    fun `entree preremplie - ligne disparue ou arret hors ligne - formulaire ouvert sans valeur incoherente`() = runTest {
+        val unknownLine = prefilled(line = "L9")
+        testScheduler.advanceUntilIdle()
+        assertNull(unknownLine.state.value.form?.line)
+        assertNull(unknownLine.state.value.form?.board)
+        val strayStop = prefilled(board = "S404")
+        testScheduler.advanceUntilIdle()
+        assertEquals(l1, strayStop.state.value.form?.line)
+        assertNull(strayStop.state.value.form?.board)
+    }
+
+    @Test
+    fun `entree preremplie - choisir une autre ligne abandonne le prefill, un retour a la premiere ligne ne le rejoue pas`() = runTest {
+        val vm = prefilled()
+        testScheduler.advanceUntilIdle()
+        vm.selectLine(l2)
+        testScheduler.advanceUntilIdle()
+        assertEquals(l2, vm.state.value.form?.line)
+        assertNull(vm.state.value.form?.direction)
+        vm.selectLine(l1)
+        testScheduler.advanceUntilIdle()
+        assertNull("le prefill n'est appliqué qu'une fois", vm.state.value.form?.direction)
+    }
+
+    @Test
+    fun `entree preremplie - lignes illisibles puis Reessayer - le prefill s'applique a la reprise`() = runTest {
+        catalog.linesError = IOException("réseau")
+        val vm = prefilled()
+        testScheduler.advanceUntilIdle()
+        assertTrue(vm.state.value.form?.linesFailed == true)
+        catalog.linesError = null
+        vm.retryLines()
+        testScheduler.advanceUntilIdle()
+        assertEquals(l1, vm.state.value.form?.line)
+        assertEquals("1", vm.state.value.form?.direction?.directionRef)
+        assertEquals(quinconces, vm.state.value.form?.board)
+    }
+
+    @Test
+    fun `le prefill est ignore pour la modification d'un trajet existant et sans prefill rien ne change`() = runTest {
+        repo.save(existing().copy(id = 0))
+        val edited = TripEditViewModel(1, repo, catalog, resolver, prefill = dev.karmakat.tbmieux.domain.TripPrefill("S2", "L1", "1"))
+        testScheduler.advanceUntilIdle()
+        assertNull(edited.state.value.form)
+        assertFalse(edited.state.value.isNew)
+        val plain = vm()
+        testScheduler.advanceUntilIdle()
+        assertNull(plain.state.value.form)
+    }
 }
 
 private typealias TestScopeAlias = kotlinx.coroutines.test.TestScope

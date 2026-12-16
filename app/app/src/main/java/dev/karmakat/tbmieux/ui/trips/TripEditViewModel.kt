@@ -13,6 +13,7 @@ import dev.karmakat.tbmieux.domain.MAX_ITINERARIES
 import dev.karmakat.tbmieux.domain.StopCatalog
 import dev.karmakat.tbmieux.domain.Step
 import dev.karmakat.tbmieux.domain.Trip
+import dev.karmakat.tbmieux.domain.TripPrefill
 import dev.karmakat.tbmieux.domain.TripError
 import dev.karmakat.tbmieux.domain.TripRepository
 import dev.karmakat.tbmieux.domain.WALK_MARGIN_CHOICES
@@ -92,6 +93,11 @@ class TripEditViewModel(
     private val trips: TripRepository,
     private val catalog: StopCatalog,
     private val directions: DirectionResolver,
+    /**
+     * Création depuis la carte (« + Trajet », « Ajouter à un trajet ») : le formulaire d'étape du premier itinéraire s'ouvre avec la
+     * ligne, le sens et l'arrêt de montée déjà remplis ; il ne reste qu'à choisir « Descendre à ». Ignoré pour une modification.
+     */
+    prefill: TripPrefill? = null,
 ) : ViewModel() {
 
     private val _state = MutableStateFlow(TripEditUiState(loading = tripId != null, isNew = tripId == null))
@@ -106,8 +112,12 @@ class TripEditViewModel(
     private var operationJob: Job? = null
     private var cachedLines: List<LineSummary>? = null
 
+    /** Préremplissage encore à appliquer : retiré une fois la ligne choisie et ses arrêts lus, ou dès qu'une autre ligne est choisie. */
+    private var pendingPrefill: TripPrefill? = prefill?.takeIf { tripId == null }
+
     init {
         load()
+        pendingPrefill?.let { openStepForm(0) }
     }
 
     private fun load() {
@@ -179,7 +189,9 @@ class TripEditViewModel(
         val steps = state.itineraries.getOrNull(itineraryIndex) ?: return
         formJob?.cancel()
         val previous = steps.lastOrNull()
-        val board = previous?.let { LineStop(it.alightStopRef, it.alightStopName) }
+        // Formulaire ouvert par la carte : montée = l'arrêt de la fiche (son nom est complété à la lecture des arrêts de la ligne).
+        val board = pendingPrefill?.takeIf { steps.isEmpty() }?.let { LineStop(it.boardStopRef, "") }
+            ?: previous?.let { LineStop(it.alightStopRef, it.alightStopName) }
         _state.update { it.copy(form = StepForm(itineraryIndex, lines = cachedLines, board = board)) }
         if (cachedLines == null) loadLines()
     }
@@ -207,12 +219,30 @@ class TripEditViewModel(
             }
             cachedLines = lines
             _state.update { state -> state.copy(form = state.form?.copy(lines = lines, linesFailed = false)) }
+            applyPrefillLine(lines)
+        }
+    }
+
+    /** Ligne du préremplissage : choisie d'office dès que la liste des lignes est connue (si elle n'existe plus, rien n'est choisi). */
+    private fun applyPrefillLine(lines: List<LineSummary>) {
+        val prefill = pendingPrefill ?: return
+        val form = _state.value.form ?: return
+        if (form.line != null) return
+        val line = lines.firstOrNull { it.lineRef == prefill.lineRef }
+        if (line == null) {
+            // Ligne disparue du référentiel : le formulaire s'ouvre vide, sans montée à nom vide.
+            pendingPrefill = null
+            _state.update { it.copy(form = it.form?.copy(board = null)) }
+        } else {
+            selectLine(line)
         }
     }
 
     fun selectLine(line: LineSummary) {
         val form = _state.value.form ?: return
         if (form.lines?.none { it.lineRef == line.lineRef } != false) return
+        if (pendingPrefill?.lineRef != line.lineRef) pendingPrefill = null
+        val preferredDirection = pendingPrefill?.directionRef
         formJob?.cancel()
         _state.update {
             it.copy(
@@ -225,7 +255,8 @@ class TripEditViewModel(
         formJob = viewModelScope.launch {
             val options = directions.optionsForLine(line.lineRef)
             _state.update { state ->
-                state.copy(form = state.form?.takeIf { it.line == line }?.copy(directions = options, direction = options.singleOrNull()))
+                val direction = options.firstOrNull { it.directionRef == preferredDirection } ?: options.singleOrNull()
+                state.copy(form = state.form?.takeIf { it.line == line }?.copy(directions = options, direction = direction))
             }
             val stops = try {
                 catalog.stopsOfLine(line.lineRef)
@@ -238,6 +269,7 @@ class TripEditViewModel(
             _state.update { state ->
                 state.copy(form = state.form?.takeIf { it.line == line }?.let { it.copy(stops = stops, board = reconcileBoard(it.board, stops)) })
             }
+            pendingPrefill = null
         }
     }
 
