@@ -73,6 +73,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
@@ -778,6 +779,7 @@ const val MAP_LOCATE_MESSAGE_TAG = "map_locate_message"
 const val MAP_LOCATE_RETRY_TAG = "map_locate_retry"
 const val MAP_LOCATE_SETTINGS_TAG = "map_locate_settings"
 const val MAP_USER_NEARBY_TAG = "map_user_nearby"
+const val MAP_USER_FOUND_TAG = "map_user_found"
 const val MAP_CLEAR_LOCATION_TAG = "map_clear_location"
 const val MAP_USER_NEARBY_EMPTY_TAG = "map_user_nearby_empty"
 const val MAP_USER_NEARBY_UNAVAILABLE_TAG = "map_user_nearby_unavailable"
@@ -892,10 +894,17 @@ private fun UserNearbyContent(nearby: List<NearbyGroup>, stopsAvailable: Boolean
         } else if (nearby.isEmpty()) {
             Text(
                 stringResource(R.string.map_user_nearby_empty, NearbyDefaults.RADIUS_METERS),
-                Modifier.padding(horizontal = 16.dp, vertical = 12.dp).testTag(MAP_USER_NEARBY_EMPTY_TAG),
+                Modifier.padding(horizontal = 16.dp, vertical = 12.dp).testTag(MAP_USER_NEARBY_EMPTY_TAG).semantics { liveRegion = LiveRegionMode.Polite },
                 style = MaterialTheme.typography.bodyMedium,
             )
         } else {
+            // Annonce TalkBack de la position trouvée (zone vive) : la carte ne dit rien à un lecteur d'écran.
+            Text(
+                pluralStringResource(R.plurals.map_user_found, nearby.size, nearby.size, NearbyDefaults.RADIUS_METERS),
+                Modifier.padding(horizontal = 16.dp).testTag(MAP_USER_FOUND_TAG).semantics { liveRegion = LiveRegionMode.Polite },
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
             LazyColumn {
                 items(nearby, key = { it.stopPointRef }) { item ->
                     val lines = item.lines.joinToString(", ") { it.code }

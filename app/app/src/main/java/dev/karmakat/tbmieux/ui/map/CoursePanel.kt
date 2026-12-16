@@ -92,7 +92,7 @@ fun CoursePanel(state: MapUiState, sheet: StopSheet, course: CourseView, maxHeig
                 }
             }
             if (onAddToTrip != null && couple != null) {
-                val addDescription = stringResource(R.string.sheet_add_trip_description, couple.line.code, couple.spokenLabel ?: couple.label)
+                val addDescription = stringResource(R.string.course_add_trip_description, couple.line.code, couple.spokenLabel ?: couple.label)
                 OutlinedButton(
                     onClick = onAddToTrip,
                     modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp).defaultMinSize(minHeight = 48.dp).testTag(COURSE_ADD_TRIP_TAG)

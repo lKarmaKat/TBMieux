@@ -204,6 +204,22 @@ class MapPositionScreenUiTest {
         compose.onNode(hasTestTag(MAP_SHEET_TAG)).assertExists()
     }
 
+    /** Texte visible d'un bouton (ce que l'utilisateur voit et peut dire à Voice Access). */
+    private fun visibleLabel(tag: String): String =
+        compose.onNode(hasTestTag(tag), useUnmergedTree = true).fetchSemanticsNode().let { node ->
+            fun texts(n: androidx.compose.ui.semantics.SemanticsNode): List<String> =
+                n.config.getOrNull(SemanticsProperties.Text)?.map { it.text }.orEmpty() + n.children.flatMap(::texts)
+            texts(node).joinToString(" ")
+        }
+
+    @Test
+    fun `position trouvee - annoncee a TalkBack par une zone vive polie, avec le nombre d'arrets`() {
+        show(base.copy(userFix = here, userNearby = listOf(nearby("Manège", manege.stopPointRef, 12), nearby("Quinconces", MapScenario.quinconces.stopPointRef, 340))))
+        val node = compose.onNode(hasTestTag(MAP_USER_FOUND_TAG)).fetchSemanticsNode()
+        assertEquals(androidx.compose.ui.semantics.LiveRegionMode.Polite, node.config.getOrNull(SemanticsProperties.LiveRegion))
+        assertEquals("Position trouvée : 2 arrêts à moins de 600 m.", node.config.getOrNull(SemanticsProperties.Text)!!.joinToString("") { it.text })
+    }
+
     private fun sheetWithCouple() = StopSheet(
         stop = manege,
         couples = listOf(dev.karmakat.tbmieux.domain.Couple(dev.karmakat.tbmieux.domain.CoupleKey(l1.lineRef, "0"), l1, "Beaudésert")),
@@ -217,7 +233,9 @@ class MapPositionScreenUiTest {
         compose.onNode(hasTestTag(MAP_ADD_TRIP_TAG)).assertIsEnabled().performSemanticsAction(SemanticsActions.OnClick)
         assertEquals(listOf("add-trip"), calls)
         val description = compose.onNode(hasTestTag(MAP_ADD_TRIP_TAG)).fetchSemanticsNode().config.getOrNull(SemanticsProperties.ContentDescription)!!.first()
-        assertEquals("Ajouter cet arrêt à un nouveau trajet : ligne 1, direction Beaudésert", description)
+        assertEquals("+ Trajet : ajouter cet arrêt à un nouveau trajet, ligne 1, direction Beaudésert", description)
+        // Voice Access : le nom accessible contient le libellé visible.
+        assertTrue(description.contains(visibleLabel(MAP_ADD_TRIP_TAG)))
     }
 
     @Test
@@ -226,8 +244,30 @@ class MapPositionScreenUiTest {
         compose.onNode(hasTestTag(MAP_ADD_TRIP_TAG)).assertIsNotEnabled()
         compose.onNodeWithText("Choisissez d'abord un sens", substring = true).assertExists()
         val description = compose.onNode(hasTestTag(MAP_ADD_TRIP_TAG)).fetchSemanticsNode().config.getOrNull(SemanticsProperties.ContentDescription)!!.first()
-        assertEquals("Ajouter cet arrêt à un nouveau trajet", description)
+        assertEquals("+ Trajet : ajouter cet arrêt à un nouveau trajet", description)
+        assertTrue(description.contains(visibleLabel(MAP_ADD_TRIP_TAG)))
         assertTrue(calls.isEmpty())
+    }
+
+    private fun courseState() = base.copy(
+        sheet = sheetWithCouple().copy(course = dev.karmakat.tbmieux.domain.CourseView(dev.karmakat.tbmieux.domain.ScheduledPassage(1, 0, 8 * 3600, "Beaudésert"), loading = false, unavailable = true)),
+    )
+
+    @Test
+    fun `Ajouter a un trajet - dans le detail d'une course, nom accessible commencant par le libelle visible`() {
+        show(courseState())
+        compose.onNode(hasTestTag(COURSE_ADD_TRIP_TAG)).assertIsEnabled().performSemanticsAction(SemanticsActions.OnClick)
+        assertEquals(listOf("add-trip"), calls)
+        val description = compose.onNode(hasTestTag(COURSE_ADD_TRIP_TAG)).fetchSemanticsNode().config.getOrNull(SemanticsProperties.ContentDescription)!!.first()
+        assertEquals("Ajouter à un trajet : cet arrêt, ligne 1, direction Beaudésert", description)
+        assertTrue(description.contains(visibleLabel(COURSE_ADD_TRIP_TAG)))
+    }
+
+    @Test
+    fun `Ajouter a un trajet - absent du detail d'une course en mode choisir un arret`() {
+        show(courseState(), pick = true)
+        compose.onNode(hasTestTag(COURSE_PANEL_TAG)).assertExists()
+        compose.onNode(hasTestTag(COURSE_ADD_TRIP_TAG)).assertDoesNotExist()
     }
 
     @Test

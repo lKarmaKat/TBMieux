@@ -670,13 +670,18 @@
     <string name="map_locate_settings_location">Réglages de localisation</string>
     <string name="map_locate_settings_failed">Impossible d\'ouvrir les réglages.</string>
     <string name="map_user_nearby_title">Arrêts proches de vous</string>
+    <plurals name="map_user_found">
+        <item quantity="one">Position trouvée : %1$d arrêt à moins de %2$d m.</item>
+        <item quantity="other">Position trouvée : %1$d arrêts à moins de %2$d m.</item>
+    </plurals>
     <string name="map_user_clear">Effacer ma position</string>
     <string name="map_user_nearby_loading">Chargement des arrêts…</string>
     <string name="map_user_nearby_unavailable">Les arrêts ne sont pas disponibles pour le moment. Réessayez, ou cherchez un arrêt par son nom.</string>
     <string name="map_user_nearby_empty">Aucun arrêt à moins de %1$d m de votre position. Cherchez un arrêt par son nom.</string>
     <string name="sheet_add_trip">+ Trajet</string>
-    <string name="sheet_add_trip_description">Ajouter cet arrêt à un nouveau trajet : ligne %1$s, direction %2$s</string>
-    <string name="sheet_add_trip_disabled_description">Ajouter cet arrêt à un nouveau trajet</string>
+    <string name="sheet_add_trip_description">+ Trajet : ajouter cet arrêt à un nouveau trajet, ligne %1$s, direction %2$s</string>
+    <string name="sheet_add_trip_disabled_description">+ Trajet : ajouter cet arrêt à un nouveau trajet</string>
     <string name="sheet_add_trip_disabled">Choisissez d\'abord un sens pour ajouter l\'arrêt à un trajet.</string>
     <string name="course_add_trip">Ajouter à un trajet</string>
+    <string name="course_add_trip_description">Ajouter à un trajet : cet arrêt, ligne %1$s, direction %2$s</string>
 </resources>
