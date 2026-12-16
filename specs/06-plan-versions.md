@@ -178,3 +178,9 @@ Chaque escalade est **signalée explicitement** dans la PR (raison, tâche conce
 - Fait : socle carte (MapLibre + OpenFreeMap, clair/sombre, repli sans fond), import GTFS statique (Room 7, `MIGRATION_6_7` testée, schéma exporté), écran carte, fiche d'arrêt à mi-hauteur avec sélecteur de sens et étoile favori, bouton « Choisir sur la carte » dans l'ajout de favori, entrée carte depuis E1. Aucune permission de position. Choix détaillés : `specs/09-carte-arrets.md` section 16 et `app/README.md`.
 - Écarts : MapLibre épinglé à 13.0.2 (Kotlin 2.0.21) ; permissions MapLibre retirées du manifeste fusionné.
 - Reste : C2 à C5 ; vérification sur appareil de la couche native de la carte.
+
+## Constats de C2 (16/12/2026) — v0.12.0
+
+- Fait : GTFS `stop_times` compact (Room 8, 6,2 Mo, import environ 22 s), fiche d'arrêt à trois crans, « Tous les horaires » (date, heures, passages, pastille temps réel), info trafic par ligne, lien Infos pratiques, détail d'une course, APK debug 93,8 Mo vers 51,0 Mo (arm64-v8a seul), version 0.12.0. Choix : `specs/09-carte-arrets.md` section 17.
+- Écarts : « Ajouter à un trajet » omis (S9a sans entrée préremplie) ; heures en `HH:mm` ; dates limitées à 30 jours.
+- Reste : C3 à C5 ; vérification sur appareil (crans, TalkBack, rendu natif).

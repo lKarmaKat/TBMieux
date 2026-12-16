@@ -215,6 +215,18 @@ Choix faits en autonomie (specs/08, option recommandée) et leurs raisons.
 - **Tests** : 1 035 au total, 0 échec, 3 ignorés ; `MapWiringTest` (19, via le vrai `TbmNavHost`), `MapViewModelTest` (22). `TripsFlowUiTest` reste intermittent.
 - **À vérifier sur appareil** : rendu MapLibre (clair/sombre, grappes, toucher), TalkBack de la fiche, coût de données du GTFS (~23 Mo par jour au plus).
 
+## Constats de C2 (16/12/2026) — v0.12.0, fiche complète
+
+- **Paquets** : `data/gtfs` (`TimeProfileCodec`, `GtfsTimetableBuilder`, `GtfsParser` en accès direct `ZipFile`), `data/db` (6 tables d'horaires, Room 8, `MIGRATION_7_8`, schéma `8.json`), `data/repository/GtfsTimetableRepository` (port `ScheduleSource` du domaine, `NoSchedule` par défaut), `domain/GtfsTimetable.kt` et `domain/SheetTimetable.kt` (crans, jour, pastilles, rapprochement du temps réel), `ui/map` (`StopSheetFull`, `SheetDetents`, `CoursePanel`).
+- **Données** : horaires compacts (505 séquences, 12 284 profils, 68 377 courses) ; heures de service au-delà de 24:00 gérées ; jeu d'exemple étendu (`stop_times.txt`, `calendar.txt`, `calendar_dates.txt`, 62 courses). Mesures sur l'archive réelle : analyse 4,1 s, import environ 22 s, base 6,2 Mo, 68 passages lus en 35 ms.
+- **Ré-import** : une base de C1 (sans horaires) est rafraîchie au démarrage, favoris conservés ; une réponse invalide ne vide jamais le cache.
+- **Crans** : bandeau / mi-hauteur / plein écran ; tirer, toucher, actions TalkBack ; retour système en cascade (détail, plein écran, fiche, carte).
+- **Tests de câblage** : `MapSheetWiringTest` (20, via la vraie `MainActivity` et `TbmNavHost`), `MapSheetC2ViewModelTest`, `SheetTimetableTest`, `DetentDragTest` (geste de tirer), tests de données (`TimeProfileCodecTest`, `GtfsTimetableBuilderTest`, `ServiceCalendarTest`, `GtfsTimetableRepositoryTest`, `MigrationTest`).
+- **Leçons de test** : le texte d'un nœud en `clearAndSetSemantics` se teste par sa description (`hasContentDescription`) ; sous Robolectric le geste tactile réel n'atteint pas le panneau du bas (actions sémantiques à la place) ; le nom d'un test ne contient ni accent ni « ; ».
+- **APK** : `abiFilters` arm64-v8a seul ; debug 93,8 Mo vers 51,0 Mo, release 21,4 Mo ; `./gradlew assembleDebug -PtbmAllAbis` pour les autres ABI.
+- **Tests** : 1 131 au total, 0 échec, 3 ignorés (`TripsFlowUiTest` a échoué une fois sous charge dans la suite complète, vert relancé seul) ; lint : 0 erreur, 82 avertissements.
+- **Écarts** : voir `specs/09-carte-arrets.md` section 17 (« Ajouter à un trajet » omis, heures `HH:mm`, dates sur 30 jours).
+
 ## Corrections de relecture de C1 (16/12/2026)
 
 - **GTFS, un téléchargement par jour, échecs compris** : chaque *tentative* (réussie, 304, échec réseau, HTTP, réponse invalide, coupure) est horodatée (`gtfs_last_check_epoch_ms`, ETag et Last-Modified conservés) ; `needsRefresh()` et `refresh()` sont faux / `Skipped` moins de 24 h après une tentative. Une annulation de coroutine n'est pas comptée. Choix : **sans aucune donnée** (ni réseau ni extrait), 4 tentatives au plus par fenêtre de 24 h (`MAX_EMPTY_ATTEMPTS_PER_DAY`), puis plus rien jusqu'à la fenêtre suivante. Avec l'extrait embarqué seul, la règle « une tentative par jour » s'applique. `LAST_SUCCESS_KEY` supprimée (inutilisée). `force = true` (action explicite) ignore le plafond.

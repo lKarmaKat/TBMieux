@@ -216,3 +216,26 @@ Réponses prises sans question, selon l'option recommandée en section 14.
 - **Couples ligne+sens de la fiche** : après un stop-monitoring réussi, un couple n'est masqué que si la ligne a des départs observés dans l'autre sens mais aucun dans celui-ci ; sans départ observé, les deux sens restent. Libellé : sens observé, puis découverte des lignes, puis headsign GTFS, puis Aller/Retour.
 - **Import** : au plus un téléchargement par jour (ETag / Last-Modified), WorkManager (réseau + batterie non faible), validation avant remplacement, remplacement transactionnel, réponse invalide jamais destructive, contrôle de plausibilité (≥ 50 %) si la source actuelle est le réseau, jeu d'exemple embarqué (`specs/exemples/gtfs/`) en repli.
 - **Non testé automatiquement** : la partie native MapLibre (couches, correspondance toucher → arrêt) ; isolée derrière `MapSurface`, simulée par `FakeMapSurface`. À vérifier sur appareil.
+
+## 17. Choix retenus pour C2 (16/12/2026, v0.12.0)
+
+Réponses prises sans question, selon l'option recommandée en section 14.
+
+- **Q2 GTFS (suite)** : `stop_times` est désormais lu, sous forme **compacte** : 505 séquences d'arrêts (patterns) dédupliquées, 12 284 profils de temps (décalages en secondes depuis le départ du premier arrêt, encodés en varint de deltas) et 68 377 courses (pattern, profil, service, départ). L'heure d'un passage est `départ de la course + décalage de l'arrêt`. Les heures de service dépassent 24:00 : le jour D montre les courses du service de D avant 24:00 et celles du service de D-1 au-delà de 24:00, ramenées de 24 h. Les heures manquantes (créneaux non renseignés) sont interpolées. Une course sans service connu est ignorée ; un arrêt inconnu de `stops.txt` est toléré.
+- **Mesures (archive réelle, un seul téléchargement, `RealGtfsImportTest`)** : analyse 4,1 s, import complet environ 22 s sous Robolectric (cibles : moins de 60 s), base de 6,2 Mo (cible : moins de 40 Mo), 68 passages d'une ligne et d'un sens pour un jour lus en 35 ms.
+- **Base** : Room 8, migration 7 vers 8 additive (6 tables `gtfs_service`, `gtfs_service_date`, `gtfs_pattern`, `gtfs_pattern_stop`, `gtfs_time_profile`, `gtfs_trip`), schéma `8.json` exporté, `MigrationTest` (favoris conservés). Une base de C1 sans horaires est traitée comme « à rafraîchir » au démarrage (sans requête conditionnelle, avec le plafond de 4 tentatives par jour) ; une réponse GTFS invalide ou sans horaires ne vide jamais le cache.
+- **Crans** : cran bas (bandeau : badge, arrêt, étoile), cran moyen (C1), plein écran. Tirer la poignée ou le bandeau (seuil de 24 dp) ou la toucher change de cran ; actions personnalisées TalkBack « Agrandir / Réduire la fiche ». Le bouton « Carte » du plein écran, la flèche de retour et le retour système redescendent au cran moyen ; depuis le détail d'une course, le retour système revient d'abord au plein écran.
+- **Tous les horaires** : horaires théoriques du GTFS (jamais présentés comme du temps réel). Sélecteur de date `‹ jour ▾ ›` limité à aujourd'hui jusqu'à 30 jours après (menu déroulant), pastilles d'heures (heure courante présélectionnée), liste des passages de l'heure (terminus et heure). Quand l'heure affichée mêle du temps réel (règles de S3 : gras avec minutes), la pastille « Mis à jour : N s » apparaît ; le temps réel est rapproché du théorique à 3 minutes près, un à un.
+- **Info trafic** : messages du cache S4 (`alert_cache`, `AlertRules.displayable`) filtrés sur la ligne du couple affiché, perturbations d'abord ; message distinct si le cache n'a jamais été chargé.
+- **Q3 Infos pratiques** : simple lien vers `https://www.infotbm.com` (intent `ACTION_VIEW`, message de repli si aucun navigateur).
+- **Q4 Détail d'une course** : liste des arrêts avec heures, arrêt de montée marqué, tracé du couple (ligne brisée des arrêts en repli). Retour au plein écran avec le jour et l'heure conservés.
+- **APK** : `abiFilters` limités à arm64-v8a (MapLibre embarque 15 Mo de natif par ABI ; minSdk 31). `-PtbmAllAbis` rétablit armeabi-v7a, x86_64 et x86. APK debug 93,8 Mo puis 51,0 Mo ; release (R8 déjà actif) 21,4 Mo ; le build release passe, sans règle R8 supplémentaire (MapLibre fournit les siennes).
+
+Écarts et points non faits :
+- **« Ajouter à un trajet » omis** dans le détail d'une course : l'édition de trajet (S9a) n'a pas d'entrée préremplie (montée, ligne, sens) ; le câbler demanderait de modifier S9a. À reprendre avec C3.
+- **Format des heures** : `HH:mm` comme le reste de l'application (les captures montrent « 10h25 »).
+- **Cran moyen** : « Tous les horaires » est un bouton qui ouvre le plein écran, pas un extrait des prochains horaires.
+- **Plage de dates** : aujourd'hui à 30 jours (le GTFS en contient souvent davantage).
+- **Tracé de la course** : celui du couple, pas la sous-section exacte entre montée et terminus.
+- **Non testé automatiquement** : le rendu MapLibre natif (comme en C1) ; le geste tactile de la poignée est testé isolément (`DetentDragTest`) et le câblage de l'écran réel par les actions sémantiques de la poignée (le geste tactile réel n'atteint pas le panneau sous Robolectric, cause non élucidée).
+- **À vérifier sur appareil** : fluidité du tirage entre crans, TalkBack des crans et de la liste d'horaires, tailles de police agrandies.
