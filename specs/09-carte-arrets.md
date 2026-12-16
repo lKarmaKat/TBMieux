@@ -148,7 +148,7 @@ Hors ligne : MapLibre met en cache les tuiles vues ; un fichier PMTiles Bordeaux
 
 ## 7. Position et permissions
 
-Aujourd'hui : seule permission `INTERNET`, aucune collecte. Le point bleu demande `ACCESS_COARSE_LOCATION` ou `ACCESS_FINE_LOCATION`, **demandée à l'exécution au moment où l'utilisateur touche « Ma position »**, jamais au lancement ; position traitée sur l'appareil, jamais envoyée, jamais stockée, pas en arrière-plan. Un refus laisse la carte utilisable (démarrage sur Mérignac). Manifeste et spec de confidentialité à mettre à jour. **À confirmer par KarmaKat (Q1).**
+Depuis C3 (v0.13.0) : `INTERNET` plus `ACCESS_COARSE_LOCATION` et `ACCESS_FINE_LOCATION`, aucune collecte. Le point bleu demande `ACCESS_COARSE_LOCATION` ou `ACCESS_FINE_LOCATION`, **demandée à l'exécution au moment où l'utilisateur touche « Ma position »**, jamais au lancement ; position traitée sur l'appareil, jamais envoyée, jamais stockée, pas en arrière-plan. Un refus laisse la carte utilisable (démarrage sur Mérignac). Manifeste et spec de confidentialité à mettre à jour. **À confirmer par KarmaKat (Q1).**
 
 ## 8. Thèmes (clair et sombre)
 
@@ -238,13 +238,23 @@ Réponses prises sans question, selon l'option recommandée en section 14.
 - **Changement d'heure** : les heures du service de la veille (au-delà de 24:00) sont mesurées depuis « midi moins 12 h » du jour de service (spécification GTFS) avec `ZonedDateTime` Europe/Paris, donc en durée écoulée. Comportement réel, testé sur le 29 mars et le 25 octobre 2026 : le 29 mars (jour de 23 h) un passage « 27:10 » du service du 28 s'affiche à 04:10 ; le 25 octobre (jour de 25 h) un « 27:10 » du 24 s'affiche à 02:10, et le service du 25 (origine 01:00) donne 03:10 le 26. **Les heures du jour lui-même (avant 24:00) sont prises telles quelles** : un passage entre 00:00 et 02:00 d'un jour de changement d'heure peut donc différer d'une heure de l'horloge murale. Non corrigé.
 
 Écarts et points non faits :
-- **Bouton « + Trajet » absent** de la fiche (§3.3, cran moyen) : même cause que « Ajouter à un trajet », l'édition de trajet n'a pas d'entrée préremplie.
+- ~~Bouton « + Trajet » absent~~ : fait en C3 (§18).
 - **Info trafic** : filtrée sur **la ligne seulement**, pas sur la ligne et l'arrêt (§3.3 demandait les deux) : le cache S4 des messages est par ligne.
 - **Cran bas** : un bouton fermer (✕) a été ajouté au bandeau (sans lui, seul le retour système fermait la fiche à ce cran).
-- **ABI** : `abiFilters` arm64-v8a seul ; un appareil 32 bits ou x86 ne peut pas installer cet APK (`-PtbmAllAbis` pour les autres). Si MapLibre ne se charge quand même pas, la carte passe au repli « sans fond de carte » au lieu de planter.- **« Ajouter à un trajet » omis** dans le détail d'une course : l'édition de trajet (S9a) n'a pas d'entrée préremplie (montée, ligne, sens) ; le câbler demanderait de modifier S9a. À reprendre avec C3.
+- **ABI** : `abiFilters` arm64-v8a seul ; un appareil 32 bits ou x86 ne peut pas installer cet APK (`-PtbmAllAbis` pour les autres). Si MapLibre ne se charge quand même pas, la carte passe au repli « sans fond de carte » au lieu de planter.- ~~« Ajouter à un trajet » omis~~ (fait en C3, §18) dans le détail d'une course : l'édition de trajet (S9a) n'a pas d'entrée préremplie (montée, ligne, sens) ; le câbler demanderait de modifier S9a. À reprendre avec C3.
 - **Format des heures** : `HH:mm` comme le reste de l'application (les captures montrent « 10h25 »).
 - **Cran moyen** : « Tous les horaires » est un bouton qui ouvre le plein écran, pas un extrait des prochains horaires.
 - **Plage de dates** : aujourd'hui à 30 jours (le GTFS en contient souvent davantage).
 - **Tracé de la course** : celui du couple, pas la sous-section exacte entre montée et terminus.
 - **Non testé automatiquement** : le rendu MapLibre natif (comme en C1) ; le geste tactile de la poignée est testé isolément (`DetentDragTest`) et le câblage de l'écran réel par les actions sémantiques de la poignée (le geste tactile réel n'atteint pas le panneau sous Robolectric, cause non élucidée).
 - **À vérifier sur appareil** : fluidité du tirage entre crans, TalkBack des crans et de la liste d'horaires, tailles de police agrandies.
+
+## 18. Choix retenus pour C3 (16/12/2026, v0.13.0)
+
+- **Q1 Position (révisé)** : permission d'exécution (COARSE + FINE) demandée **uniquement** au toucher de « Ma position » ; jamais à l'ouverture. Pas de BACKGROUND_LOCATION, `uses-feature` location non obligatoire, `ACCESS_WIFI_STATE` toujours retiré (`ManifestTest`). Position ponctuelle via `LocationManager.getCurrentLocation` (sans Play Services), délai 20 s, partagé entre fournisseurs fusionné/réseau/GPS ; gardée en mémoire du modèle de vue seulement, jamais stockée, loguée ni envoyée ; « Effacer ma position » la retire.
+- **Refus** : message non bloquant, carte utilisable ; « Réessayer » (refus simple), lien vers les réglages de l'appli (refus définitif) ou de la localisation (désactivée) ; une demande interrompue n'est pas un refus.
+- **Point bleu** avec cercle de précision, caméra au zoom 16. **« Arrêts proches de vous »** : 12 groupes de même nom au plus dans 600 m (haversine), distance et lignes ; remplace la liste du centre de la carte tant qu'une position existe et qu'aucune fiche n'est ouverte.
+- **« + Trajet »** (cran moyen seulement, absent en mode choisir) et **« Ajouter à un trajet »** (détail de course) : route `trip-new-from-stop?board=&line=&dir=` qui ouvre un **nouveau** trajet (pas de choix d'un trajet existant) avec formulaire d'étape ouvert, ligne, sens et montée préremplis. Descente non préremplie.
+- **Écarts** : la carte ne se centre pas sur la position à l'ouverture (§3.2), seulement au toucher ; pas de suivi continu ; « + Trajet » est sous le titre, pas à côté d'une étoile (étoiles par couple) ; en mode choisir « Tous les horaires » est masqué donc le détail de course aussi.
+- **À vérifier sur appareil** : rendu du point bleu et du cercle, délai GPS en intérieur (≈ 6,6 s par fournisseur si les trois sont actifs), boîte de permission HyperOS, TalkBack de la liste, retour sur la carte après enregistrement d'un trajet (aucune confirmation).
+- **Tests** : 1 240 au total, `TripsFlowUiTest` et `TripsNavigationWiringTest` intermittents sous charge (passent seuls).

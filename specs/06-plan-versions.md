@@ -184,3 +184,9 @@ Chaque escalade est **signalée explicitement** dans la PR (raison, tâche conce
 - Fait : GTFS `stop_times` compact (Room 8, 6,2 Mo, import environ 22 s), fiche d'arrêt à trois crans, « Tous les horaires » (date, heures, passages, pastille temps réel), info trafic par ligne, lien Infos pratiques, détail d'une course, APK debug 93,8 Mo vers 51,0 Mo (arm64-v8a seul), version 0.12.0. Choix : `specs/09-carte-arrets.md` section 17.
 - Écarts : « Ajouter à un trajet » omis (S9a sans entrée préremplie) ; heures en `HH:mm` ; dates limitées à 30 jours.
 - Reste : C3 à C5 ; vérification sur appareil (crans, TalkBack, rendu natif).
+
+## Constats de C3 (16/12/2026) — v0.13.0
+
+- Fait : « Ma position » (permission au toucher), point bleu, arrêts proches de vous, « Effacer ma position », « + Trajet » et « Ajouter à un trajet » (nouveau trajet prérempli). 1 240 tests, lint 0 erreur. Choix : `specs/09-carte-arrets.md` section 18.
+- Écarts : pas de centrage automatique sur la position ; descente non préremplie.
+- Reste : C4 (carte des trajets : « Voir sur la carte », « Sur la carte » dans une étape), C5 ; vérification sur appareil.
