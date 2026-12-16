@@ -47,7 +47,7 @@ class CsvTable private constructor(private val reader: BufferedReader, private v
             var headerLine: String? = reader.readLine()
             while (headerLine != null && headerLine.isBlank()) headerLine = reader.readLine()
             if (headerLine == null) return null
-            val names = parseLine(headerLine.removePrefix("﻿"), reader).map { it.trim() }
+            val names = parseLine(headerLine.removePrefix("\uFEFF"), reader).map { it.trim() }
             return CsvTable(reader, names.withIndex().associate { (i, n) -> n to i })
         }
 
