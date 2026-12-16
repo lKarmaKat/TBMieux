@@ -139,6 +139,7 @@ class FakeMapSurface : MapSurface {
                 )
             }
             Text("camera=${model.camera.id}:${model.camera.target.latitude},${model.camera.target.longitude}@${model.camera.zoom}", Modifier.testTag("fake_map_camera"))
+            Text("padding=${model.camera.padding.topDp}:${model.camera.padding.bottomDp}", Modifier.testTag("fake_map_padding"))
             Text("dark=${model.dark}", Modifier.testTag("fake_map_dark"))
             Text(
                 model.userPosition?.let { "user=${it.point.latitude},${it.point.longitude}±${it.accuracyMeters}" } ?: "user=none",

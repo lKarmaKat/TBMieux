@@ -18,6 +18,7 @@ import dev.karmakat.tbmieux.domain.LocateFailure
 import dev.karmakat.tbmieux.domain.LocateStatus
 import dev.karmakat.tbmieux.domain.MapUiState
 import dev.karmakat.tbmieux.domain.NearbyGroup
+import dev.karmakat.tbmieux.domain.SheetDetent
 import dev.karmakat.tbmieux.domain.StopSheet
 import dev.karmakat.tbmieux.domain.UserFix
 import dev.karmakat.tbmieux.testutil.FakeMapSurface
@@ -54,7 +55,7 @@ class MapPositionScreenUiTest {
     private fun show(state: MapUiState, pick: Boolean = false) {
         compose.setContent {
             MapScreen(
-                state = state.copy(pickMode = pick),
+                state = state.copy(pickMode = pick, nearbyDetent = SheetDetent.Full),
                 surface = surface,
                 snackbarHostState = SnackbarHostState(),
                 onBack = {},

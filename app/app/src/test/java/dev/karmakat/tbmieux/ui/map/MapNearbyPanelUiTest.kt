@@ -1,0 +1,245 @@
+package dev.karmakat.tbmieux.ui.map
+
+import androidx.compose.material3.SnackbarHostState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.unit.dp
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.clickable
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.semantics.getOrNull
+import androidx.compose.ui.test.hasTestTag
+import androidx.compose.ui.test.onRoot
+import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performSemanticsAction
+import androidx.compose.ui.test.performTouchInput
+import dev.karmakat.tbmieux.domain.CameraPadding
+import dev.karmakat.tbmieux.domain.GeoPoint
+import dev.karmakat.tbmieux.domain.MapUiState
+import dev.karmakat.tbmieux.domain.NearbyGroup
+import dev.karmakat.tbmieux.domain.SheetDetent
+import dev.karmakat.tbmieux.domain.UserFix
+import dev.karmakat.tbmieux.testutil.FakeMapSurface
+import dev.karmakat.tbmieux.testutil.MapScenario
+import dev.karmakat.tbmieux.testutil.MapScenario.l1
+import dev.karmakat.tbmieux.testutil.MapScenario.manege
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertTrue
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+
+/**
+ * Volet des arrêts proches (C6) : l'écran de la carte seul, l'état vit dans le test (les rappels le modifient comme le fait le modèle
+ * de vue). Câblage complet avec la vraie activité : `MapNearbyPanelWiringTest`.
+ */
+@RunWith(RobolectricTestRunner::class)
+class MapNearbyPanelUiTest {
+    @get:Rule
+    val compose = createComposeRule()
+
+    private val surface = FakeMapSurface()
+    private val here = UserFix(GeoPoint(44.8401, -0.6402), 25f)
+    private val covers = mutableListOf<CameraPadding>()
+    private val tapped = mutableListOf<String>()
+    private val locates = mutableListOf<String>()
+    private var state by mutableStateOf(MapUiState(ready = true, stops = MapScenario.stops, now = MapScenario.now))
+
+    private fun group(name: String, ref: String, meters: Int) = NearbyGroup(name, ref, meters, listOf(l1), 1)
+
+    private fun show(initial: MapUiState = state) {
+        state = initial
+        compose.setContent {
+            MapScreen(
+                state = state,
+                surface = surface,
+                snackbarHostState = SnackbarHostState(),
+                onBack = {},
+                onQueryChange = {},
+                onClearSearch = {},
+                onSelectGroup = {},
+                onStopTapped = { tapped += it },
+                onCameraIdle = { _, _, _ -> },
+                onCloseSheet = {},
+                onSelectCouple = {},
+                onToggleExpanded = {},
+                onStar = {},
+                onConfirmRemove = {},
+                onDismissRemove = {},
+                onRefresh = {},
+                onChoose = {},
+                onRetryLoad = {},
+                onSetDetent = {},
+                onDetentUp = {},
+                onDetentDown = {},
+                onToggleDetent = {},
+                onCloseCourse = {},
+                fullActions = FullSheetActions({}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}),
+                locateActions = LocateActions(onLocate = { locates += "locate" }),
+                nearbyActions = NearbyActions(
+                    onSetDetent = { state = state.copy(nearbyDetent = it) },
+                    onToggle = { state = state.copy(nearbyDetent = state.nearbyDetent.cycle()) },
+                    onCoverChanged = { covers += it },
+                ),
+            )
+        }
+        compose.waitForIdle()
+    }
+
+    private fun withNearby(n: Int) = state.copy(
+        userFix = here,
+        userNearby = (1..n).map { group("Arrêt $it", "ref$it", it * 50) },
+    )
+
+    private fun node(tag: String) = compose.onNode(hasTestTag(tag))
+
+    private fun bounds(tag: String) = node(tag).fetchSemanticsNode().boundsInRoot
+
+    private fun density() = androidx.test.core.app.ApplicationProvider.getApplicationContext<android.content.Context>().resources.displayMetrics.density
+
+    private fun screenDp() = node(MAP_SCREEN_TAG).fetchSemanticsNode().size.height / density()
+
+    private fun panelDp() = bounds(MAP_PANEL_TAG).height / density()
+
+    private fun description(tag: String) = node(tag).fetchSemanticsNode().config.getOrNull(SemanticsProperties.ContentDescription)!!.joinToString(" ")
+
+    private fun stateDescription(tag: String) = node(tag).fetchSemanticsNode().config.getOrNull(SemanticsProperties.StateDescription)
+
+    @Test
+    fun `ouverture au cran reduit - 88 dp, pastille et bouton, pas de liste`() {
+        show(withNearby(3))
+        assertEquals(88f, panelDp(), 0.5f)
+        node(MAP_PANEL_PILL_TAG).assertExists()
+        node(MAP_PANEL_TOGGLE_TAG).assertExists()
+        node(MAP_USER_NEARBY_TAG).assertDoesNotExist()
+        node(MAP_NEARBY_TAG).assertDoesNotExist()
+    }
+
+    @Test
+    fun `pastille - pluriel, singulier et zero, texte et description`() {
+        show(withNearby(3))
+        compose.onNodeWithText("3 arrêts proches ▲", useUnmergedTree = true).assertExists()
+        assertEquals("3 arrêts proches. Ouvrir la liste à mi-hauteur.", description(MAP_PANEL_PILL_TAG))
+        state = withNearby(1)
+        compose.waitForIdle()
+        compose.onNodeWithText("1 arrêt proche ▲", useUnmergedTree = true).assertExists()
+        state = withNearby(0)
+        compose.waitForIdle()
+        compose.onNodeWithText("Aucun arrêt proche ▲", useUnmergedTree = true).assertExists()
+        assertEquals("Aucun arrêt proche. Ouvrir le volet à mi-hauteur.", description(MAP_PANEL_PILL_TAG))
+        // Arrêts pas encore lus : jamais « Aucun arrêt proche ».
+        state = state.copy(ready = false, stops = emptyList(), userNearby = emptyList())
+        compose.waitForIdle()
+        compose.onNodeWithText("Arrêts proches ▲", useUnmergedTree = true).assertExists()
+    }
+
+    @Test
+    fun `sans position - la pastille compte les arrets autour du centre de la carte`() {
+        show(state.copy(nearby = dev.karmakat.tbmieux.domain.nearestStops(MapScenario.stops, GeoPoint(44.8401, -0.6402), 2)))
+        compose.onNodeWithText("2 arrêts proches ▲", useUnmergedTree = true).assertExists()
+    }
+
+    @Test
+    fun `toucher la pastille passe a mi-hauteur, la liste apparait`() {
+        show(withNearby(3))
+        node(MAP_PANEL_PILL_TAG).performSemanticsAction(SemanticsActions.OnClick)
+        compose.waitForIdle()
+        assertEquals(SheetDetent.Half, state.nearbyDetent)
+        assertEquals(screenDp() * 0.45f, panelDp(), 1f)
+        node(MAP_USER_NEARBY_TAG).assertExists()
+        node(MAP_PANEL_PILL_TAG).assertDoesNotExist()
+        compose.onNodeWithText("Arrêts proches de vous").assertExists()
+    }
+
+    @Test
+    fun `bouton haut-bas - enchaine les crans, TalkBack annonce l'action et l'etat`() {
+        show(withNearby(3))
+        assertEquals("Agrandir le volet des arrêts proches", description(MAP_PANEL_TOGGLE_TAG))
+        assertEquals("Volet réduit", stateDescription(MAP_PANEL_TOGGLE_TAG))
+        node(MAP_PANEL_TOGGLE_TAG).performSemanticsAction(SemanticsActions.OnClick)
+        compose.waitForIdle()
+        assertEquals(SheetDetent.Half, state.nearbyDetent)
+        assertEquals("Volet à mi-hauteur", stateDescription(MAP_PANEL_TOGGLE_TAG))
+        node(MAP_PANEL_TOGGLE_TAG).performSemanticsAction(SemanticsActions.OnClick)
+        compose.waitForIdle()
+        assertEquals(SheetDetent.Full, state.nearbyDetent)
+        assertEquals("Réduire le volet des arrêts proches", description(MAP_PANEL_TOGGLE_TAG))
+        assertEquals("Volet en plein écran", stateDescription(MAP_PANEL_TOGGLE_TAG))
+        assertTrue(panelDp() > screenDp() * 0.45f)
+        node(MAP_PANEL_TOGGLE_TAG).performSemanticsAction(SemanticsActions.OnClick)
+        compose.waitForIdle()
+        assertEquals(SheetDetent.Collapsed, state.nearbyDetent)
+        assertEquals(88f, panelDp(), 0.5f)
+        // Jamais fermé : le volet est toujours là.
+        node(MAP_PANEL_TAG).assertExists()
+    }
+
+    @Test
+    fun `le bouton et la pastille sont des cibles d'au moins 48 dp`() {
+        show(withNearby(3))
+        val d = density()
+        assertTrue(bounds(MAP_PANEL_TOGGLE_TAG).height / d >= 47.5f && bounds(MAP_PANEL_TOGGLE_TAG).width / d >= 47.5f)
+        assertTrue(bounds(MAP_PANEL_PILL_TAG).height / d >= 47.5f)
+    }
+
+    @Test
+    fun `Ma position flotte au-dessus du volet et suit sa hauteur`() {
+        show(withNearby(3))
+        val collapsedTop = bounds(MAP_PANEL_TAG).top
+        assertTrue("bouton au-dessus du volet", bounds(MAP_LOCATE_TAG).bottom <= collapsedTop + 0.5f)
+        val locateCollapsed = bounds(MAP_LOCATE_TAG).top
+        state = state.copy(nearbyDetent = SheetDetent.Half)
+        compose.waitForIdle()
+        assertTrue("monte avec le volet", bounds(MAP_LOCATE_TAG).top < locateCollapsed)
+        assertTrue(bounds(MAP_LOCATE_TAG).bottom <= bounds(MAP_PANEL_TAG).top + 0.5f)
+        // Toujours utilisable à chaque cran.
+        node(MAP_LOCATE_TAG).performSemanticsAction(SemanticsActions.OnClick)
+        assertEquals(listOf("locate"), locates)
+    }
+
+    @Test
+    fun `la marge de camera rapportee est la zone masquee - hauteur du volet, cran par cran`() {
+        show(withNearby(3))
+        val heights = PanelHeights.of(screenDp(), 0f)
+        assertEquals(heights.collapsed, covers.last().bottomDp, 0.5f)
+        assertEquals(NEARBY_TOP_COVER.value, covers.last().topDp, 0.5f)
+        state = state.copy(nearbyDetent = SheetDetent.Half)
+        compose.waitForIdle()
+        assertEquals(heights.half, covers.last().bottomDp, 0.5f)
+        assertEquals(panelDp(), covers.last().bottomDp, 1f)
+        state = state.copy(nearbyDetent = SheetDetent.Full)
+        compose.waitForIdle()
+        assertEquals(heights.full, covers.last().bottomDp, 0.5f)
+        assertEquals(panelDp(), covers.last().bottomDp, 1f)
+        // Une seule valeur par cran : pas de rafale pendant l'animation.
+        assertEquals(listOf(heights.collapsed, heights.half, heights.full), covers.map { it.bottomDp }.distinct().map { Math.round(it * 10) / 10f })
+    }
+
+    @Test
+    fun `liste toucher un arret ouvre sa fiche et le bouton Effacer reste atteignable`() {
+        show(withNearby(2).copy(nearbyDetent = SheetDetent.Half, userNearby = listOf(group("Manège", manege.stopPointRef, 12))))
+        node(mapUserNearbyTag(manege.stopPointRef)).performSemanticsAction(SemanticsActions.OnClick)
+        assertEquals(listOf(manege.stopPointRef), tapped)
+        node(MAP_CLEAR_LOCATION_TAG).assertExists()
+        assertFalse(node(MAP_CLEAR_LOCATION_TAG).fetchSemanticsNode().config.contains(SemanticsProperties.Disabled))
+    }
+
+    @Test
+    fun `Ma position actif - le bouton annonce l'etat, sinon pas d'etat`() {
+        show(withNearby(3))
+        assertEquals(null, stateDescription(MAP_LOCATE_TAG))
+        state = state.copy(following = true)
+        compose.waitForIdle()
+        assertEquals("Position centrée dans la zone visible", stateDescription(MAP_LOCATE_TAG))
+    }
+}

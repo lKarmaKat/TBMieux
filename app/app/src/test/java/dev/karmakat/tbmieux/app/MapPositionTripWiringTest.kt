@@ -54,6 +54,7 @@ import dev.karmakat.tbmieux.ui.map.MAP_LOCATE_RETRY_TAG
 import dev.karmakat.tbmieux.ui.map.MAP_LOCATE_SETTINGS_TAG
 import dev.karmakat.tbmieux.ui.map.MAP_LOCATE_TAG
 import dev.karmakat.tbmieux.ui.map.MAP_NEARBY_TAG
+import dev.karmakat.tbmieux.ui.map.MAP_PANEL_TOGGLE_TAG
 import dev.karmakat.tbmieux.ui.map.MAP_SCREEN_TAG
 import dev.karmakat.tbmieux.ui.map.MAP_SHEET_CLOSE_TAG
 import dev.karmakat.tbmieux.ui.map.MAP_SHEET_TAG
@@ -204,8 +205,10 @@ class MapPositionTripWiringTest {
         assertEquals(0, location.calls)
         assertEquals("user=none", textOf("fake_map_user"))
         compose.onNode(hasTestTag(MAP_USER_NEARBY_TAG)).assertDoesNotExist()
-        // La liste « Arrêts proches » du centre de la carte reste affichée (C1).
-        compose.onNode(hasTestTag(MAP_NEARBY_TAG)).assertExists()
+        // Le volet s'ouvre au cran réduit (C6) : la liste « Arrêts proches » du centre de la carte apparaît à mi-hauteur.
+        compose.onNode(hasTestTag(MAP_NEARBY_TAG)).assertDoesNotExist()
+        click(MAP_PANEL_TOGGLE_TAG)
+        waitForTag(MAP_NEARBY_TAG)
     }
 
     @Test
@@ -222,6 +225,7 @@ class MapPositionTripWiringTest {
         assertEquals(1, location.calls)
         // Caméra recentrée sur la position, liste des arrêts proches de l'utilisateur.
         waitFor("caméra recentrée") { assertTrue(textOf("fake_map_camera").contains("44.8401,-0.6402@16.0")) }
+        click(MAP_PANEL_TOGGLE_TAG)
         waitForTag(MAP_USER_NEARBY_TAG)
         waitForText("Arrêts proches de vous")
         waitForTag(mapUserNearbyTag(manege2.stopPointRef))
@@ -258,6 +262,7 @@ class MapPositionTripWiringTest {
         shadowOf(application).grantPermissions(fine)
         openMap()
         click(MAP_LOCATE_TAG)
+        click(MAP_PANEL_TOGGLE_TAG)
         waitForTag(mapUserNearbyTag(manege2.stopPointRef))
         click(mapUserNearbyTag(manege2.stopPointRef))
         waitFor("fiche du quai le plus proche") {
@@ -331,6 +336,7 @@ class MapPositionTripWiringTest {
         shadowOf(application).grantPermissions(coarse)
         openMap()
         click(MAP_LOCATE_TAG)
+        click(MAP_PANEL_TOGGLE_TAG)
         waitForTag(MAP_USER_FOUND_TAG)
         assertEquals(androidx.compose.ui.semantics.LiveRegionMode.Polite, compose.onNode(hasTestTag(MAP_USER_FOUND_TAG)).fetchSemanticsNode().config.getOrNull(SemanticsProperties.LiveRegion))
         click(MAP_CLEAR_LOCATION_TAG)
@@ -357,6 +363,7 @@ class MapPositionTripWiringTest {
         click(MAP_LOCATE_TAG)
         answerPermissionRequest(granted = true)
         waitFor("point bleu") { assertTrue(textOf("fake_map_user").startsWith("user=44.8401")) }
+        click(MAP_PANEL_TOGGLE_TAG)
         waitForTag(mapUserNearbyTag(manege2.stopPointRef))
         click(mapUserNearbyTag(manege2.stopPointRef))
         waitForTag(MAP_SHEET_TAG)

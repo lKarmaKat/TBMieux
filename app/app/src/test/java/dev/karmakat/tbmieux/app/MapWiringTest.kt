@@ -42,6 +42,8 @@ import dev.karmakat.tbmieux.ui.map.MAP_CHOOSE_TAG
 import dev.karmakat.tbmieux.ui.map.MAP_CONFIRM_REMOVE_TAG
 import dev.karmakat.tbmieux.ui.map.MAP_EXPAND_TAG
 import dev.karmakat.tbmieux.ui.map.MAP_NEARBY_TAG
+import dev.karmakat.tbmieux.ui.map.MAP_PANEL_TAG
+import dev.karmakat.tbmieux.ui.map.MAP_PANEL_TOGGLE_TAG
 import dev.karmakat.tbmieux.ui.map.MAP_SCREEN_TAG
 import dev.karmakat.tbmieux.ui.map.MAP_SEARCH_TAG
 import dev.karmakat.tbmieux.ui.map.MAP_SHEET_CLOSE_TAG
@@ -212,8 +214,11 @@ class MapWiringTest {
         openMapFromHome()
         compose.onNode(hasTestTag(MAP_ATTRIBUTION_TAG)).assertExists()
         compose.onNodeWithText("© OpenStreetMap contributors", substring = true).assertExists()
-        // Aucun bouton « choisir » en exploration ; la liste « Arrêts proches » est affichée.
-        compose.onNode(hasTestTag(MAP_NEARBY_TAG)).assertExists()
+        // Aucun bouton « choisir » en exploration ; le volet « Arrêts proches » s'ouvre au cran réduit (C6), la liste est à mi-hauteur.
+        compose.onNode(hasTestTag(MAP_PANEL_TAG)).assertExists()
+        compose.onNode(hasTestTag(MAP_NEARBY_TAG)).assertDoesNotExist()
+        click(MAP_PANEL_TOGGLE_TAG)
+        waitForTag(MAP_NEARBY_TAG)
         compose.onNodeWithText("Arrêts proches").assertExists()
         // Centrée sur Mérignac faute de dernier arrêt vu.
         assertTrue(textOf("fake_map_camera").contains("44.8386,-0.6465"))
@@ -239,6 +244,8 @@ class MapWiringTest {
     fun `arret de la liste des arrets proches - meme fiche que depuis la carte`() {
         seed()
         openMapFromHome()
+        click(MAP_PANEL_TOGGLE_TAG)
+        waitForTag(mapNearbyTag(manege2.stopPointRef))
         click(mapNearbyTag(manege2.stopPointRef))
         waitFor("fiche du second quai") { assertTrue(textOf("fake_map_selected").endsWith(manege2.stopPointRef)) }
         waitForTag(coupleTag(CoupleKey(l1.lineRef, "0")))
