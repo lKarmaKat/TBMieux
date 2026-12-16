@@ -22,8 +22,17 @@ android {
         applicationId = "dev.karmakat.tbmieux"
         minSdk = 31
         targetSdk = 35
-        versionCode = 10
-        versionName = "0.11.0"
+        versionCode = 11
+        versionName = "0.12.0"
+        ndk {
+            // MapLibre embarque ~15 Mo de natif par ABI : minSdk 31, quasi tous les appareils sont en arm64-v8a.
+            // `-PtbmAllAbis` ajoute les autres ABI (émulateur x86_64, appareil 32 bits).
+            abiFilters += if (providers.gradleProperty("tbmAllAbis").isPresent) {
+                listOf("arm64-v8a", "armeabi-v7a", "x86_64", "x86")
+            } else {
+                listOf("arm64-v8a")
+            }
+        }
     }
 
     signingConfigs {
