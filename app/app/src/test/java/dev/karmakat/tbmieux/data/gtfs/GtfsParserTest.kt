@@ -108,10 +108,26 @@ class GtfsParserTest {
         assertEquals(listOf("A", "E"), result.stops.map { it.stopRef.substringAfter("BP:").substringBefore(":LOC") })
         assertEquals("Avec, virgule", result.stops.last().name)
         assertNull("couleur invalide ignorée", result.routes.single().colorHex)
-        // Direction manquante et ligne inconnue écartées ; la forme à 2 points valides est conservée.
+        // Ligne inconnue écartée (la direction manquante vaut 0) ; la forme à 2 points valides est conservée.
         assertEquals(1, result.shapes.size)
         assertEquals(2, result.shapes.single().pointCount)
         assertNull(result.shapes.single().headsign)
+    }
+
+    @Test
+    fun `un trip sans direction_id n'est pas exclu - direction 0 par defaut`() {
+        // Colonne direction_id retirée de trips.txt (facultative dans le GTFS) : aucune course ne doit disparaître.
+        val trips = GtfsSample.text("trips.txt").lines().filter { it.isNotBlank() }.joinToString("\n") { line ->
+            line.split(',').filterIndexed { i, _ -> i != 4 }.joinToString(",")
+        }
+        val without = parser.parse(GtfsSample.files(mapOf("trips.txt" to trips)))
+        assertEquals(data.timetable.trips.size, without.timetable.trips.size)
+        assertTrue(without.timetable.trips.isNotEmpty())
+        assertTrue(without.timetable.patterns.all { it.directionRef == "0" })
+        assertTrue(without.shapes.all { it.directionRef == "0" })
+        // Une cellule vide est traitée comme l'absence : sens 0.
+        val empty = parser.parse(GtfsSample.files(mapOf("trips.txt" to "route_id,service_id,trip_id,direction_id\n01,ineobus:16,b_268435471_16,\n")))
+        assertEquals("0", empty.shapes.single().directionRef)
     }
 
     @Test

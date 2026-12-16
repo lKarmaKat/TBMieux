@@ -190,7 +190,8 @@ class GtfsParser(private val toleranceMeters: Double = DEFAULT_TOLERANCE_METERS)
             requireColumns("trips.txt", table, "route_id")
             table.forEachRow { row ->
                 val routeId = row["route_id"] ?: return@forEachRow
-                val direction = row["direction_id"] ?: return@forEachRow
+                // `direction_id` est facultatif dans le GTFS : une course sans sens est du sens 0 (jamais écartée).
+                val direction = row["direction_id"] ?: "0"
                 timetable.addTrip(row["trip_id"], routeId, direction, row["service_id"])
                 val pair = routeId to direction
                 knownPairs += pair
