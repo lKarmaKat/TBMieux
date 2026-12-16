@@ -45,6 +45,17 @@ import dev.karmakat.tbmieux.widget.WidgetIntents
 /** Clé du résultat de la carte en mode choix : identifiant de l'arrêt physique renvoyé à l'écran d'ajout d'un favori. */
 const val PICKED_STOP_KEY = "picked_stop_ref"
 
+/**
+ * L'arrêt choisi revient à l'écran d'ajout (même entrée de pile) puis la carte se ferme. **Idempotent** : seule l'entrée de la carte
+ * en mode choix est dépilée, donc un second événement (double toucher, rejeu) ne dépile jamais l'écran d'ajout.
+ * @return vrai si le choix a été transmis.
+ */
+internal fun finishPick(navController: NavController, stopPointRef: String): Boolean {
+    if (navController.currentBackStackEntry?.destination?.route != Routes.MAP_PICK) return false
+    navController.previousBackStackEntry?.savedStateHandle?.set(PICKED_STOP_KEY, stopPointRef)
+    return navController.popBackStack()
+}
+
 object Routes {
     const val FAVORITES = "favorites"
     const val ADD_FAVORITE = "add-favorite"
@@ -288,11 +299,7 @@ fun TbmNavHost(
                 container,
                 pickMode = true,
                 onBack = { navController.popBackStack() },
-                onPicked = { ref ->
-                    // L'arrêt choisi revient à l'écran d'ajout (même entrée de pile) puis la carte se ferme.
-                    navController.previousBackStackEntry?.savedStateHandle?.set(PICKED_STOP_KEY, ref)
-                    navController.popBackStack()
-                },
+                onPicked = { ref -> finishPick(navController, ref) },
             )
         }
         composable(Routes.ADD_FAVORITE) { entry ->
