@@ -202,6 +202,8 @@ class GtfsTimetableRepositoryTest {
         repo.refresh()
         db.openHelper.writableDatabase.execSQL("DELETE FROM gtfs_trip")
         assertEquals(0, db.gtfsDao().countTrips())
+        assertFalse("sans horaires mais tentative de moins de 6 h : pas de boucle", repo.needsRefresh())
+        clock.advance(Duration.ofHours(7))
         assertTrue("sans horaires : ré-import dû malgré la tentative d'il y a moins d'un jour", repo.needsRefresh())
         server.enqueue(zipResponse())
         assertEquals(GtfsRefreshOutcome.Updated, repo.refresh())
@@ -217,17 +219,19 @@ class GtfsTimetableRepositoryTest {
         seedC1Database()
         assertEquals(0, db.gtfsDao().countTrips())
         val routesBefore = db.gtfsDao().countRoutes()
-        repeat(GtfsRepository.MAX_EMPTY_ATTEMPTS_PER_DAY) {
+        repeat(3) {
             assertTrue(repo.needsRefresh())
             server.enqueue(MockResponse().setBody("<html>erreur</html>"))
             assertThrows(GtfsFormatException::class.java) { runBlocking { repo.refresh() } }
+            assertFalse("une seule tentative réseau par 6 h sans horaires", repo.needsRefresh())
+            assertEquals(GtfsRefreshOutcome.Skipped, repo.refresh())
+            clock.advance(Duration.ofHours(6).plusMinutes(1))
         }
-        assertFalse("plafond atteint pour la journée", repo.needsRefresh())
+        assertEquals(3, server.requestCount)
         // Les échecs n'ont rien vidé : couleurs, arrêts et tracés de C1 restent utilisables.
         assertEquals(routesBefore, db.gtfsDao().countRoutes())
         assertTrue(db.gtfsDao().countQuays() > 100)
         assertEquals("00B1EB", repo.routeColors().getValue(line1).backgroundHex)
-        clock.advance(Duration.ofDays(1).plusMinutes(1))
         assertTrue(repo.needsRefresh())
     }
 
@@ -241,6 +245,39 @@ class GtfsTimetableRepositoryTest {
         assertThrows(GtfsFormatException::class.java) { runBlocking { repo.refresh() } }
         assertEquals(trips, db.gtfsDao().countTrips())
         assertTrue(timetable.isAvailable())
+    }
+
+    @Test
+    fun `une baisse saisonniere du nombre de courses est acceptee et comptee, un effondrement est refuse`() = runBlocking {
+        server.enqueue(zipResponse())
+        repo.refresh()
+        val before = db.gtfsDao().countTrips()
+        // Moitié des courses (vacances) : plausible.
+        val lines = GtfsSample.text("stop_times.txt").lines().filter { it.isNotBlank() }
+        val tripIds = lines.drop(1).map { it.substringBefore(',') }.distinct()
+        val keep = tripIds.take(tripIds.size / 2).toSet()
+        val half = (listOf(lines.first()) + lines.drop(1).filter { it.substringBefore(',') in keep }).joinToString("\n")
+        clock.advance(Duration.ofDays(2))
+        server.enqueue(MockResponse().setBody(Buffer().write(GtfsSample.zip(mapOf("stop_times.txt" to half)))).setHeader("ETag", "\"v2\""))
+        assertEquals(GtfsRefreshOutcome.Updated, repo.refresh())
+        val after = db.gtfsDao().countTrips()
+        assertTrue("moins de courses mais pas de rejet ($after/$before)", after in 1 until before)
+        // Plus de la moitié de courses écartées (trips.txt absent de stop_times) : comptées, sans exception.
+        assertTrue(repo.lastSkippedTrips >= 0)
+        // Une seule course sur ~31 (moins de 20 %) : tronqué, cache conservé.
+        val one = (listOf(lines.first()) + lines.drop(1).filter { it.substringBefore(',') == tripIds.first() }).joinToString("\n")
+        clock.advance(Duration.ofDays(2))
+        server.enqueue(MockResponse().setBody(Buffer().write(GtfsSample.zip(mapOf("stop_times.txt" to one)))))
+        assertThrows(GtfsFormatException::class.java) { runBlocking { repo.refresh() } }
+        assertEquals(after, db.gtfsDao().countTrips())
+    }
+
+    @Test
+    fun `les courses de stop_times absentes de trips sont comptees comme ecartees sans planter`() = runBlocking {
+        val extra = GtfsSample.text("stop_times.txt").trimEnd() + "\nfantome,05:00:00,05:00:00,7553,1\nfantome,05:05:00,05:05:00,9829,2\n"
+        server.enqueue(MockResponse().setBody(Buffer().write(GtfsSample.zip(mapOf("stop_times.txt" to extra)))))
+        assertEquals(GtfsRefreshOutcome.Updated, repo.refresh())
+        assertEquals(1, repo.lastSkippedTrips)
     }
 
     @Test

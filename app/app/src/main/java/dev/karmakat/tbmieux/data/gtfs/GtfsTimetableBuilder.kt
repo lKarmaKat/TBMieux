@@ -191,7 +191,7 @@ internal class GtfsTimetableBuilder {
             }
             trips += GtfsTripRow(num, s.patternId, s.profileId, s.start)
         }
-        return GtfsTimetable(services, serviceDates, patterns, profiles, trips)
+        return GtfsTimetable(services, serviceDates, patterns, profiles, trips, skippedTrips)
     }
 
     companion object {

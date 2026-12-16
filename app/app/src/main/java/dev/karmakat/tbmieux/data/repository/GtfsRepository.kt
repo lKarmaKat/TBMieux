@@ -1,5 +1,6 @@
 package dev.karmakat.tbmieux.data.repository
 
+import android.util.Log
 import androidx.datastore.core.DataStore
 import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.edit
@@ -79,6 +80,11 @@ class GtfsRepository(
     /** Vrai si aucun GTFS n'est stocké. */
     suspend fun isEmpty(): Boolean = withContext(ioDispatcher) { dao.countRoutes() == 0 || dao.countQuays() == 0 }
 
+    /** Courses écartées (sans heure exploitable, sans service...) par le dernier import réseau : diagnostic, jamais bloquant. */
+    @Volatile
+    var lastSkippedTrips: Int = 0
+        private set
+
     /** Origine des données stockées : « network », « embedded » ou `null` si rien. */
     suspend fun source(): String? = dataStore.data.first()[SOURCE_KEY]
 
@@ -87,17 +93,18 @@ class GtfsRepository(
      * coupure) est horodatée, et une tentative de moins de 24 h la rend fausse. Seule exception : aucune donnée du tout, où l'on
      * réessaie, dans la limite de [MAX_EMPTY_ATTEMPTS_PER_DAY] tentatives par fenêtre de 24 h.
      */
-    suspend fun needsRefresh(): Boolean = attemptAllowed(dataStore.data.first(), isEmpty() || noTimetable(), clock.instant())
+    suspend fun needsRefresh(): Boolean = attemptAllowed(dataStore.data.first(), isEmpty(), noTimetable(), clock.instant())
 
     /**
-     * Vrai si le GTFS stocké n'a pas d'horaires : base de la version précédente (C1, migration 7 vers 8) ou extrait embarqué sans
-     * `stop_times`. Le GTFS doit alors être ré-importé même si la dernière tentative date de moins d'un jour et sans requête
-     * conditionnelle (un 304 laisserait les horaires absents), dans la limite de [MAX_EMPTY_ATTEMPTS_PER_DAY] tentatives par jour.
+     * Vrai si le GTFS stocké n'a pas d'horaires : base de la version précédente (C1, migration 7 vers 8) ou extrait sans `stop_times`.
+     * Le GTFS doit alors être ré-importé même si la dernière tentative date de moins d'un jour, sans requête conditionnelle (un 304
+     * laisserait les horaires absents), mais au plus une tentative réseau toutes les [NO_TIMETABLE_INTERVAL] (jamais de boucle).
      */
     private suspend fun noTimetable(): Boolean = dao.countTrips() == 0
 
-    private fun attemptAllowed(prefs: Preferences, empty: Boolean, now: Instant): Boolean {
+    private fun attemptAllowed(prefs: Preferences, empty: Boolean, noTimetable: Boolean, now: Instant): Boolean {
         val last = prefs[LAST_CHECK_KEY]?.let(Instant::ofEpochMilli)
+        if (!empty && noTimetable) return last == null || now < last || Duration.between(last, now) >= NO_TIMETABLE_INTERVAL
         if (empty) {
             val windowStart = prefs[WINDOW_START_KEY]?.let(Instant::ofEpochMilli) ?: return true
             if (Duration.between(windowStart, now) >= CHECK_INTERVAL) return true
@@ -131,9 +138,10 @@ class GtfsRepository(
     suspend fun refresh(force: Boolean = false): GtfsRefreshOutcome = withContext(ioDispatcher) {
         val prefs = dataStore.data.first()
         val empty = dao.countRoutes() == 0 || dao.countQuays() == 0
-        // Sans horaires (base de C1) : même traitement que « vide » pour le plafond et l'absence de requête conditionnelle.
-        val incomplete = empty || noTimetable()
-        if (!force && !attemptAllowed(prefs, incomplete, clock.instant())) return@withContext GtfsRefreshOutcome.Skipped
+        // Sans horaires (base de C1) : pas de requête conditionnelle (un 304 laisserait la base sans horaires) et une tentative par 6 h.
+        val noTimetable = !empty && noTimetable()
+        val incomplete = empty || noTimetable
+        if (!force && !attemptAllowed(prefs, empty, noTimetable, clock.instant())) return@withContext GtfsRefreshOutcome.Skipped
         val request = Request.Builder().url(url).header("Accept", "application/zip, */*").apply {
             // Requête conditionnelle seulement si on a déjà des données complètes issues du réseau (sinon un 304 laisserait la base vide).
             if (!incomplete && prefs[SOURCE_KEY] == SOURCE_NETWORK) {
@@ -160,6 +168,8 @@ class GtfsRepository(
             // Accès direct à l'archive locale : `stop_times.txt` (200 Mo) est lu en flux, jamais en entier en mémoire.
             val data = parser.parseZipFile(temp)
             GtfsParser.validate(data)
+            lastSkippedTrips = data.timetable.skippedTrips
+            if (lastSkippedTrips > 0) Log.w(TAG, "GTFS : ${lastSkippedTrips} course(s) écartée(s) de stop_times.txt")
             // Seuil de plausibilité : une archive tronquée mais non vide ne doit pas écraser un cache sain issu du réseau.
             if (!empty && prefs[SOURCE_KEY] == SOURCE_NETWORK) checkPlausible(data, checkTrips = !incomplete)
             currentCoroutineContext().ensureActive()
@@ -238,9 +248,11 @@ class GtfsRepository(
     }
 
     private suspend fun checkPlausible(data: GtfsData, checkTrips: Boolean) {
+        // Le nombre de courses varie avec les saisons (vacances, été) : seul un effondrement (moins de 20 % ou aucune course) est refusé.
         val trips = dao.countTrips()
-        if (checkTrips && !ReferentielRepository.isPlausibleUpdate(trips, data.timetable.trips.size)) {
-            throw GtfsFormatException("GTFS tronqué (courses ${data.timetable.trips.size}/$trips)")
+        val incomingTrips = data.timetable.trips.size
+        if (checkTrips && trips > 0 && (incomingTrips <= 0 || incomingTrips < trips * MIN_TRIPS_RATIO)) {
+            throw GtfsFormatException("GTFS tronqué (courses $incomingTrips/$trips)")
         }
         val routes = dao.countRoutes()
         val quays = dao.countQuays()
@@ -299,6 +311,12 @@ class GtfsRepository(
             )
         }
 
+        /** Une archive dont le nombre de courses tombe sous cette part du stock est tronquée (variation saisonnière tolérée). */
+        const val MIN_TRIPS_RATIO = 0.2
+
+        /** Base sans horaires (C1 ou extrait embarqué) : une tentative réseau au plus par cet intervalle. */
+        val NO_TIMETABLE_INTERVAL: Duration = Duration.ofHours(6)
+
         /** Sans aucune donnée stockée : tentatives permises par fenêtre de 24 h. */
         const val MAX_EMPTY_ATTEMPTS_PER_DAY = 4
 
@@ -307,6 +325,8 @@ class GtfsRepository(
 
         /** Garde-fou : le GTFS TBM pèse ~23 Mo ; au-delà de 150 Mo on abandonne. */
         const val MAX_DOWNLOAD_BYTES = 150L * 1024 * 1024
+
+        private const val TAG = "GtfsRepository"
 
         const val SOURCE_NETWORK = "network"
         const val SOURCE_EMBEDDED = "embedded"

@@ -44,6 +44,8 @@ class GtfsTimetable(
     val patterns: List<GtfsPattern>,
     val profiles: List<GtfsTimeProfile>,
     val trips: List<GtfsTripRow>,
+    /** Courses de `stop_times.txt` écartées à l'import (sans heure exploitable, sans service, doublons...) : comptées, jamais bloquantes. */
+    val skippedTrips: Int = 0,
 ) {
     val isEmpty: Boolean get() = trips.isEmpty()
 

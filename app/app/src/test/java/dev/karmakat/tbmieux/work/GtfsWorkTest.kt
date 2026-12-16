@@ -78,12 +78,17 @@ class GtfsWorkTest {
     }
 
     @Test
-    fun `worker - archive invalide ou erreur reseau - nouvel essai puis abandon a la 4e tentative`() = runBlocking {
-        app.behaviour = { throw GtfsFormatException("invalide") }
+    fun `worker - erreur reseau - nouvel essai puis abandon a la 4e tentative`() = runBlocking {
+        app.behaviour = { throw IOException("réseau") }
         for (attempt in 0..2) assertEquals(ListenableWorker.Result.retry(), worker(attempt).doWork())
         assertEquals(ListenableWorker.Result.failure(), worker(3).doWork())
-        app.behaviour = { throw IOException("réseau") }
-        assertEquals(ListenableWorker.Result.retry(), worker(0).doWork())
+    }
+
+    @Test
+    fun `worker - archive invalide - echec immediat sans nouvel essai`() = runBlocking {
+        app.behaviour = { throw GtfsFormatException("invalide") }
+        assertEquals(ListenableWorker.Result.failure(), worker(0).doWork())
+        assertEquals(1, app.calls)
     }
 
     @Test
