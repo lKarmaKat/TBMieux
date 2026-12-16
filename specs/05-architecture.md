@@ -68,7 +68,7 @@ Règles :
 
 ## Sécurité et confidentialité
 
-- Seule permission **demandée** par l'application : `INTERNET` (aucune localisation, aucun accès aux contacts/fichiers). Le manifeste fusionné contient en plus des permissions normales ajoutées par WorkManager/AndroidX (`ACCESS_NETWORK_STATE`, `WAKE_LOCK`, `RECEIVE_BOOT_COMPLETED`, `FOREGROUND_SERVICE`), sans demande à l'utilisateur.
+- Permissions de l'application : `INTERNET` (normale, sans demande) et, depuis C3 (v0.13.0), `ACCESS_COARSE_LOCATION` et `ACCESS_FINE_LOCATION`, **demandées à l'exécution seulement quand l'utilisateur touche « Ma position » sur la carte**, jamais au lancement ni à l'ouverture de la carte. Une seule position ponctuelle (`LocationManager`, sans Google Play Services), jamais de suivi continu, jamais en arrière-plan (`ACCESS_BACKGROUND_LOCATION` n'est jamais déclarée), gardée en mémoire le temps de l'écran de la carte, **jamais stockée ni envoyée**. Aucun accès aux contacts/fichiers. Le manifeste fusionné contient en plus des permissions normales ajoutées par WorkManager/AndroidX (`ACCESS_NETWORK_STATE`, `WAKE_LOCK`, `RECEIVE_BOOT_COMPLETED`, `FOREGROUND_SERVICE`), sans demande à l'utilisateur.
 - Trafic HTTPS uniquement (`cleartextTrafficPermitted=false`).
 - Aucun compte, aucune télémétrie, aucune bibliothèque de publicité ou d'analytique.
 - `allowBackup` : à décider (sauvegarder les favoris est utile, mais à valider côté confidentialité) ; par défaut, désactivé tant que non tranché.
