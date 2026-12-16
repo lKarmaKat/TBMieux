@@ -187,7 +187,7 @@ class AppContainer(
         retryGtfsImportOverride?.invoke() ?: (gtfsRepository.refresh(force = true) == GtfsRefreshOutcome.Updated)
     }
 
-    /** Dernier arrêt dont la fiche a été ouverte : centre de la carte (aucune localisation en C1). */
+    /** Dernier arrêt dont la fiche a été ouverte : centre de la carte tant que « Ma position » n'a pas été touchée (C3). */
     val lastStopStore: LastStopStore by lazy { DataStoreLastStopStore(dataStore) }
 
     /**

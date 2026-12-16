@@ -16,7 +16,7 @@ data class MapStop(
 
 /** Constantes de la carte (specs/09 §3.2 ; valeurs de conception à ajuster sur appareil). */
 object MapDefaults {
-    /** Mérignac (centre) : centre de repli sans « dernier arrêt vu » (aucune localisation en C1). */
+    /** Mérignac (centre) : centre de repli sans « dernier arrêt vu » (et avant toute « Ma position », C3). */
     val MERIGNAC = GeoPoint(44.8386, -0.6465)
 
     /** Zoom initial : un quartier. */
@@ -189,7 +189,7 @@ enum class LocateFailure {
     Unavailable,
 }
 
-/** Dernier arrêt dont la fiche a été ouverte : centre de la carte à la prochaine ouverture (aucune localisation en C1). */
+/** Dernier arrêt dont la fiche a été ouverte : centre de la carte à la prochaine ouverture, sauf si « Ma position » recentre ensuite la carte (C3). */
 interface LastStopStore {
     suspend fun get(): String?
 
