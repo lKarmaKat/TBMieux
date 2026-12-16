@@ -459,7 +459,7 @@ private fun StepFormCard(form: StepForm, isFirstStep: Boolean, actions: TripEdit
             val isBoard = picker == Picker.Board
             PickerDialog(
                 title = stringResource(if (isBoard) R.string.trip_picker_board else R.string.trip_picker_alight),
-                items = numberedStops(form.stops.orEmpty()),
+                items = numberedStops(if (isBoard) form.boardChoices else form.alightChoices),
                 searchable = true,
                 onPick = { key ->
                     form.stops?.firstOrNull { it.stopPointRef == key }?.let { if (isBoard) actions.selectBoard(it) else actions.selectAlight(it) }

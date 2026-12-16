@@ -569,6 +569,72 @@ class TripEditViewModelTest {
         assertEquals(manege, vm.state.value.form!!.board)
         assertEquals(quinconces, vm.state.value.form!!.alight)
     }
+
+    // --- Sélection automatique du quai d'après la ligne et le sens (GTFS) ---
+
+    private val manegeRetour = LineStop("S1R", "Manège")
+    private val homonymCatalog = FakeStopCatalog(
+        directions = mapOf("L1" to listOf(LineDirection("L1", "0", "MERIGNAC"), LineDirection("L1", "1", "ARTIGUES"))),
+    ).apply {
+        lineSummaries = listOf(l1)
+        lineStops = mapOf("L1" to listOf(gambetta, manege, manegeRetour, quinconces))
+    }
+    private val homonymResolver = DirectionResolver(
+        departureSource = DepartureSource { stop, _ -> DepartureBatch(stop, null, emptyList()) },
+        catalog = homonymCatalog,
+        genericLabel = { ref -> if (ref == "0") "Aller" else "Retour" },
+    )
+    private val gtfs = object : dev.karmakat.tbmieux.domain.ScheduleSource by dev.karmakat.tbmieux.domain.NoSchedule {
+        override suspend fun stopSequences(lineRef: String, directionRef: String) =
+            if (directionRef == "0") listOf(listOf("S3", "S1", "S2")) else listOf(listOf("S2", "S1R", "S3"))
+    }
+
+    private fun TestScopeAlias.openWithDirection(direction: String): TripEditViewModel {
+        val vm = TripEditViewModel(null, repo, homonymCatalog, homonymResolver, schedule = gtfs)
+        vm.openStepForm(0)
+        testScheduler.advanceUntilIdle()
+        vm.selectLine(l1)
+        testScheduler.advanceUntilIdle()
+        vm.selectDirection(vm.state.value.form!!.directions.first { it.directionRef == direction })
+        testScheduler.advanceUntilIdle()
+        return vm
+    }
+
+    @Test
+    fun `le sens choisi ne propose qu un quai par nom`() = runTest {
+        val aller = openWithDirection("0")
+        assertEquals(listOf(gambetta, manege, quinconces), aller.state.value.form!!.boardChoices)
+        val retour = openWithDirection("1")
+        assertEquals(listOf(manegeRetour, quinconces, gambetta).sortedBy { it.stopPointRef }, retour.state.value.form!!.boardChoices.sortedBy { it.stopPointRef })
+    }
+
+    @Test
+    fun `la descente ne propose que les arrets apres la montee dans le sens`() = runTest {
+        val vm = openWithDirection("0")
+        vm.selectBoard(manege)
+        assertEquals(listOf(quinconces), vm.state.value.form!!.alightChoices)
+    }
+
+    @Test
+    fun `changer de sens remplace automatiquement le quai de montee par celui de meme nom`() = runTest {
+        val vm = openWithDirection("0")
+        vm.selectBoard(manege)
+        vm.selectDirection(vm.state.value.form!!.directions.first { it.directionRef == "1" })
+        testScheduler.advanceUntilIdle()
+        assertEquals(manegeRetour, vm.state.value.form!!.board)
+    }
+
+    @Test
+    fun `sans horaires on garde tous les arrets de la ligne`() = runTest {
+        val vm = TripEditViewModel(null, repo, homonymCatalog, homonymResolver)
+        vm.openStepForm(0)
+        testScheduler.advanceUntilIdle()
+        vm.selectLine(l1)
+        testScheduler.advanceUntilIdle()
+        vm.selectDirection(vm.state.value.form!!.directions.first())
+        testScheduler.advanceUntilIdle()
+        assertEquals(4, vm.state.value.form!!.boardChoices.size)
+    }
 }
 
 private typealias TestScopeAlias = kotlinx.coroutines.test.TestScope

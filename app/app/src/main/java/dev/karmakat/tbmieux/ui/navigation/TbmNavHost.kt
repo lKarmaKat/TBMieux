@@ -590,6 +590,7 @@ private fun TripEditDestination(
                     trips = container.tripRepository,
                     catalog = container.stopCatalog,
                     directions = container.directionResolver,
+                    schedule = container.mapSchedule,
                     prefill = prefill,
                 )
             }

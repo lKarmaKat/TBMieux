@@ -18,6 +18,8 @@ import dev.karmakat.tbmieux.domain.TripError
 import dev.karmakat.tbmieux.domain.TripRepository
 import dev.karmakat.tbmieux.domain.WALK_MARGIN_CHOICES
 import dev.karmakat.tbmieux.domain.normalizeForSearch
+import dev.karmakat.tbmieux.domain.stopsAfter
+import dev.karmakat.tbmieux.domain.stopsOfSequences
 import dev.karmakat.tbmieux.domain.validateTrip
 import java.time.DayOfWeek
 import java.time.LocalTime
@@ -53,7 +55,47 @@ data class StepForm(
     val alight: LineStop? = null,
     val margin: Int = DEFAULT_WALK_MARGIN_MINUTES,
     val error: StepFormError? = null,
-)
+    /** Séquences d'arrêts du couple ligne + sens (GTFS) ; `null` = pas lues ou indisponibles (repli : tous les arrêts de la ligne). */
+    val sequences: List<List<String>>? = null,
+) {
+    /** Arrêts desservis dans le sens choisi ; `null` si inconnus. */
+    private val directionStops: Set<String>? get() = sequences?.takeIf { it.isNotEmpty() }?.let(::stopsOfSequences)
+
+    /** Arrêts proposés pour la montée : ceux du sens choisi, un seul par nom tant que le sens n'est pas connu. */
+    val boardChoices: List<LineStop>
+        get() {
+            val all = stops.orEmpty()
+            directionStops?.let { allowed -> return all.filter { it.stopPointRef in allowed } }
+            return if (direction == null) all.distinctBy { normalizeForSearch(it.name) } else all
+        }
+
+    /** Arrêts proposés pour la descente : ceux qui suivent la montée dans le sens ; sinon comme la montée. */
+    val alightChoices: List<LineStop>
+        get() {
+            val after = board?.let { b -> sequences?.takeIf { it.isNotEmpty() }?.let { stopsAfter(it, b.stopPointRef) } }
+            return if (after.isNullOrEmpty()) boardChoices.filter { it.stopPointRef != board?.stopPointRef }
+            else boardChoices.filter { it.stopPointRef in after }
+        }
+
+    /**
+     * Rapproche montée et descente des arrêts du sens choisi : même quai si desservi, sinon l'unique arrêt de même nom desservi,
+     * sinon vidé. Une descente qui ne suit pas la montée est vidée.
+     */
+    fun reconciled(): StepForm {
+        val allowed = directionStops ?: return this
+        val all = stops ?: return this
+        fun fix(stop: LineStop?): LineStop? {
+            if (stop == null) return null
+            if (stop.stopPointRef in allowed) return all.firstOrNull { it.stopPointRef == stop.stopPointRef } ?: stop
+            val name = normalizeForSearch(stop.name)
+            return all.filter { it.stopPointRef in allowed && normalizeForSearch(it.name) == name }.singleOrNull()
+        }
+        val newBoard = fix(board)
+        var newAlight = fix(alight)
+        if (newAlight != null && newBoard != null && newAlight.stopPointRef !in stopsAfter(sequences.orEmpty(), newBoard.stopPointRef)) newAlight = null
+        return copy(board = newBoard, alight = newAlight)
+    }
+}
 
 data class TripEditUiState(
     val loading: Boolean = false,
@@ -96,6 +138,8 @@ class TripEditViewModel(
     private val trips: TripRepository,
     private val catalog: StopCatalog,
     private val directions: DirectionResolver,
+    /** Horaires GTFS : donnent, pour la ligne et le sens choisis, les arrêts réellement desservis (sélection automatique du quai). */
+    private val schedule: dev.karmakat.tbmieux.domain.ScheduleSource = dev.karmakat.tbmieux.domain.NoSchedule,
     /**
      * Création depuis la carte (« + Trajet », « Ajouter à un trajet ») : le formulaire d'étape du premier itinéraire s'ouvre avec la
      * ligne, le sens et l'arrêt de montée déjà remplis ; il ne reste qu'à choisir « Descendre à ». Ignoré pour une modification.
@@ -278,7 +322,7 @@ class TripEditViewModel(
             it.copy(
                 form = form.copy(
                     line = line, directions = emptyList(), direction = null, stops = null, stopsFailed = false,
-                    alight = null, error = null,
+                    alight = null, error = null, sequences = null,
                 ),
             )
         }
@@ -289,6 +333,7 @@ class TripEditViewModel(
                 state.copy(form = state.form?.takeIf { it.line == line }?.copy(directions = options, direction = direction))
             }
             loadStopsOf(line)
+            loadSequences(line.lineRef, _state.value.form?.takeIf { it.line == line }?.direction)
         }
     }
 
@@ -309,7 +354,7 @@ class TripEditViewModel(
                     val prefillBoard = pendingPrefill?.takeIf { it.lineRef == line.lineRef }?.boardStopRef
                     val board = form.board?.let { reconcileBoard(it, stops) }
                         ?: prefillBoard?.let { ref -> stops.firstOrNull { it.stopPointRef == ref } }
-                    form.copy(stops = stops, stopsFailed = false, board = board)
+                    form.copy(stops = stops, stopsFailed = false, board = board).reconciled()
                 },
             )
         }
@@ -337,12 +382,36 @@ class TripEditViewModel(
         formJob = viewModelScope.launch { loadStopsOf(line) }
     }
 
-    fun selectDirection(option: DirectionOption) = updateForm { form ->
-        if (form.directions.none { it.directionRef == option.directionRef }) form else form.copy(direction = option, error = null)
+    fun selectDirection(option: DirectionOption) {
+        val form = _state.value.form ?: return
+        if (form.directions.none { it.directionRef == option.directionRef }) return
+        _state.update { it.copy(form = it.form?.copy(direction = option, error = null, sequences = null)) }
+        val line = form.line ?: return
+        seqJob?.cancel()
+        seqJob = viewModelScope.launch { loadSequences(line.lineRef, option) }
+    }
+
+    private var seqJob: Job? = null
+
+    /** Arrêts desservis dans le sens ; si la lecture échoue ou est vide, on garde tous les arrêts de la ligne (repli). */
+    private suspend fun loadSequences(lineRef: String, direction: DirectionOption?) {
+        if (direction == null) return
+        val sequences = try {
+            schedule.stopSequences(lineRef, direction.directionRef)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            emptyList()
+        }
+        _state.update { state ->
+            val form = state.form
+            if (form == null || form.line?.lineRef != lineRef || form.direction?.directionRef != direction.directionRef) state
+            else state.copy(form = form.copy(sequences = sequences.takeIf { it.isNotEmpty() }).reconciled())
+        }
     }
 
     fun selectBoard(stop: LineStop) = updateForm { form ->
-        if (form.stops?.none { it.stopPointRef == stop.stopPointRef } != false) form else form.copy(board = stop, error = null)
+        if (form.stops?.none { it.stopPointRef == stop.stopPointRef } != false) form else form.copy(board = stop, error = null).reconciled()
     }
 
     fun selectAlight(stop: LineStop) = updateForm { form ->

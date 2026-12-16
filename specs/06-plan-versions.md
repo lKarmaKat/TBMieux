@@ -215,3 +215,9 @@ Retours de KarmaKat : fond de carte indisponible, horaires des itinéraires abse
 
 ## Correctif v0.14.2 (16/12)
 - Cause du « Fond de carte indisponible » (`NoClassDefFoundError: HttpRequestImpl`) : l'initialiseur statique de `HttpRequestImpl` lit le contexte d'application de MapLibre ; il était déclenché par `setOkHttpClient` AVANT `MapLibre.getInstance`. Ordre corrigé (`MapBootstrap`, test `MapBootstrapTest`). Les dépendances OkHttp/dex étaient correctes.
+
+## Correctif v0.14.3 (16/12) — quai de montée automatique
+- Cause : le référentiel liste un quai par sens sous le même nom, d'où « Manège (1 sur 2) » dans l'édition d'itinéraire.
+- Choix : une fois ligne et sens choisis, les arrêts proposés sont ceux des séquences GTFS du sens (`stopSequences`) ; la descente ne propose que les arrêts après la montée. Changer de sens remplace le quai de montée/descente par celui de même nom desservi. Sans GTFS ou lecture vide : repli sur tous les arrêts de la ligne. Avant le choix du sens : un seul arrêt par nom.
+- Seul cas restant de numérotation : un arrêt desservi plusieurs fois dans le même sens (boucle), libellé « Manège (passage 1 sur 2 de la ligne) ».
+- Non traité : l'écran « Ajouter un favori » par ligne garde « Arrêt 1 sur 2 portant ce nom » (sens non connu à ce stade).
