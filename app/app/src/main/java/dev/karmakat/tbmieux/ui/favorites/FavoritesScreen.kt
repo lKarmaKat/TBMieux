@@ -113,6 +113,7 @@ fun FavoritesRoute(
     onOpenTrips: () -> Unit = {},
     onOpenMap: () -> Unit = {},
 ) {
+    val versionLabel = if (SHOW_VERSION_ON_HOME) dev.karmakat.tbmieux.BuildConfig.VERSION_NAME else null
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     val snackbarHostState = remember { SnackbarHostState() }
     val undoLabel = stringResource(R.string.favorites_undo)
@@ -159,6 +160,7 @@ fun FavoritesRoute(
         onOpenSettings = onOpenSettings,
         onOpenTrips = onOpenTrips,
         onOpenMap = onOpenMap,
+        versionName = versionLabel,
         onRefresh = viewModel::refresh,
         onRemove = viewModel::remove,
         onReorder = viewModel::reorder,
@@ -193,6 +195,8 @@ fun FavoritesScreen(
     /** Ouvre la liste des trajets (S9a). */
     onOpenTrips: () -> Unit = {},
     onOpenMap: () -> Unit = {},
+    /** Version affichée en bas de l'accueil ; null = rien (voir SHOW_VERSION_ON_HOME). */
+    versionName: String? = null,
 ) {
     val screenState = state.toScreenState()
     Scaffold(
@@ -223,7 +227,12 @@ fun FavoritesScreen(
                 )
             }
         },
-        bottomBar = { ReferentielFooter(state.referentiel) },
+        bottomBar = {
+            Column {
+                versionName?.let { VersionLabel(it) }
+                ReferentielFooter(state.referentiel)
+            }
+        },
     ) { innerPadding ->
         when (screenState) {
             FavoritesScreenState.Loading -> Box(
@@ -663,6 +672,23 @@ private fun StatusHeader(state: FavoritesUiState, formatter: DepartureTextFormat
             )
         }
     }
+}
+
+/**
+ * Point de bascule unique : mettre à false (ou supprimer ce drapeau, VersionLabel et le paramètre
+ * versionName) pour retirer la version de l'accueil.
+ */
+const val SHOW_VERSION_ON_HOME = true
+
+@Composable
+internal fun VersionLabel(versionName: String) {
+    Text(
+        text = stringResource(R.string.home_version_label, versionName),
+        modifier = Modifier.fillMaxWidth().padding(top = 4.dp).testTag("home_version"),
+        style = MaterialTheme.typography.labelSmall,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+        textAlign = TextAlign.Center,
+    )
 }
 
 @Composable
