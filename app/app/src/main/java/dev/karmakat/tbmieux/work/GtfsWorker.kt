@@ -1,6 +1,7 @@
 package dev.karmakat.tbmieux.work
 
 import android.content.Context
+import android.database.sqlite.SQLiteException
 import android.util.Log
 import androidx.work.CoroutineWorker
 import androidx.work.WorkerParameters
@@ -34,9 +35,15 @@ class GtfsWorker(context: Context, params: WorkerParameters) : CoroutineWorker(c
             Result.success()
         } catch (e: IOException) {
             Log.w(TAG, "Mise à jour du GTFS impossible : ${e.message}")
-            if (runAttemptCount + 1 < MAX_ATTEMPTS) Result.retry() else Result.failure()
+            retryOrFail()
+        } catch (e: SQLiteException) {
+            // Base illisible ou pleine : le remplacement est une seule transaction, l'ancien contenu est intact.
+            Log.e(TAG, "Mise à jour du GTFS : erreur de base de données", e)
+            retryOrFail()
         }
     }
+
+    private fun retryOrFail(): Result = if (runAttemptCount + 1 < MAX_ATTEMPTS) Result.retry() else Result.failure()
 
     internal companion object {
         const val MAX_ATTEMPTS = 4

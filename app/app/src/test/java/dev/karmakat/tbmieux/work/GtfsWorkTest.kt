@@ -85,4 +85,11 @@ class GtfsWorkTest {
         app.behaviour = { throw IOException("réseau") }
         assertEquals(ListenableWorker.Result.retry(), worker(0).doWork())
     }
+
+    @Test
+    fun `worker - erreur SQLite - journal, nouvel essai puis echec propre sans exception`() = runBlocking {
+        app.behaviour = { throw android.database.sqlite.SQLiteFullException("disque plein") }
+        for (attempt in 0..2) assertEquals(ListenableWorker.Result.retry(), worker(attempt).doWork())
+        assertEquals(ListenableWorker.Result.failure(), worker(3).doWork())
+    }
 }
