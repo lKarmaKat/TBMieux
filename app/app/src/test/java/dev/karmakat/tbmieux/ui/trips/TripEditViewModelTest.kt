@@ -722,17 +722,97 @@ class TripEditViewModelTest {
     }
 
     @Test
-    fun `une annulation pendant la lecture n'est pas avalee`() = runTest {
-        catalog.servingError = kotlinx.coroutines.CancellationException("annulé")
+    fun `une annulation pendant la lecture n'ecrase pas les lignes de l'arret deja lues`() = runTest {
+        catalog.servingLines = mapOf("S2" to setOf("L1"))
         val vm = vm()
         fill(vm, 0, l1, manege, quinconces)
         vm.openStepForm(0)
         testScheduler.advanceUntilIdle()
         vm.refreshServedLines()
         testScheduler.advanceUntilIdle()
-        // La coroutine annulée ne pose rien (elle n'a pas été transformée en « aucune ligne desservie »).
+        val read = dev.karmakat.tbmieux.domain.ServedLines(quinconces, setOf("L1"))
+        assertEquals(read, vm.state.value.form!!.served)
+        // Lecture suivante annulée : elle n'est pas transformée en « aucune ligne » (ce qui effacerait `served`) ni en échec.
+        catalog.servingError = kotlinx.coroutines.CancellationException("annulé")
+        vm.refreshServedLines()
+        testScheduler.advanceUntilIdle()
+        assertEquals(read, vm.state.value.form!!.served)
+        assertFalse(vm.state.value.form!!.servedLoading)
+    }
+
+    @Test
+    fun `la lecture des lignes de l'arret se signale en cours puis terminee`() = runTest {
+        catalog.servingLines = mapOf("S2" to setOf("L1"))
+        val vm = vm()
+        fill(vm, 0, l1, manege, quinconces)
+        vm.openStepForm(0)
+        testScheduler.advanceUntilIdle()
+        vm.refreshServedLines()
+        assertTrue(vm.state.value.form!!.servedLoading)
+        testScheduler.advanceUntilIdle()
+        assertFalse(vm.state.value.form!!.servedLoading)
+    }
+
+    @Test
+    fun `les lignes d'un autre arret sont effacees des que la montee change`() = runTest {
+        catalog.servingLines = mapOf("S2" to setOf("L1"))
+        val vm = vm()
+        fill(vm, 0, l1, manege, quinconces)
+        vm.openStepForm(0)
+        testScheduler.advanceUntilIdle()
+        vm.refreshServedLines()
+        testScheduler.advanceUntilIdle()
+        assertNotNull(vm.state.value.form!!.served)
+        // Autre montée : les lignes de Quinconces sont périmées, effacées aussitôt (avant toute relecture).
+        vm.selectLine(l1)
+        testScheduler.advanceUntilIdle()
+        vm.selectBoard(manege)
         assertNull(vm.state.value.form!!.served)
-        assertNotNull(vm.state.value.form)
+        // Et une relecture pour une montée sans lecture précédente repart de zéro, sans reprendre les anciennes lignes.
+        catalog.servingError = kotlinx.coroutines.CancellationException("annulé")
+        vm.refreshServedLines()
+        testScheduler.advanceUntilIdle()
+        assertNull(vm.state.value.form!!.served)
+    }
+
+    @Test
+    fun `des couleurs en echec ne sont pas mises en cache - nouvelle tentative a l'ouverture suivante`() = runTest {
+        val colors = mapOf("L1" to dev.karmakat.tbmieux.domain.RouteColors("00B1EB", "FFFFFF"))
+        val gtfs = FakeGtfs(error = IllegalStateException("base illisible"))
+        val vm = TripEditViewModel(null, repo, catalog, resolver, gtfs = gtfs)
+        vm.openStepForm(0)
+        testScheduler.advanceUntilIdle()
+        assertTrue(vm.state.value.form!!.routeColors.isEmpty())
+        assertEquals(1, gtfs.calls)
+        vm.cancelStepForm()
+        gtfs.error = null
+        gtfs.colors = colors
+        vm.openStepForm(0)
+        testScheduler.advanceUntilIdle()
+        assertEquals(2, gtfs.calls)
+        assertEquals(colors, vm.state.value.form!!.routeColors)
+        // Réussies, elles sont mises en cache.
+        vm.cancelStepForm()
+        vm.openStepForm(0)
+        assertEquals(colors, vm.state.value.form!!.routeColors)
+        assertEquals(2, gtfs.calls)
+    }
+
+    @Test
+    fun `une annulation de la lecture des couleurs n'est pas avalee ni mise en cache`() = runTest {
+        val gtfs = FakeGtfs(colors = mapOf("L1" to dev.karmakat.tbmieux.domain.RouteColors("00B1EB", "FFFFFF")))
+        val vm = TripEditViewModel(null, repo, catalog, resolver, gtfs = gtfs)
+        vm.openStepForm(0)
+        testScheduler.advanceUntilIdle()
+        val read = vm.state.value.form!!.routeColors
+        assertEquals(1, read.size)
+        // Couleurs déjà lues en cache : une lecture ultérieure annulée ne les écrase pas.
+        gtfs.error = kotlinx.coroutines.CancellationException("annulé")
+        vm.cancelStepForm()
+        vm.openStepForm(0)
+        testScheduler.advanceUntilIdle()
+        assertEquals(read, vm.state.value.form!!.routeColors)
+        assertEquals(1, gtfs.calls)
     }
 }
 

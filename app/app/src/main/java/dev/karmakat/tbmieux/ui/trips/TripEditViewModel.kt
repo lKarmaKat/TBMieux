@@ -55,6 +55,8 @@ data class StepForm(
     val routeColors: Map<String, RouteColors> = emptyMap(),
     /** Lignes de l'arrêt de montée déjà choisi (filtre « Lignes de l'arrêt » de la grille) ; `null` = pas d'arrêt ou lecture en cours. */
     val served: ServedLines? = null,
+    /** Lecture des lignes de l'arrêt en cours : la grille attend (état de chargement) au lieu d'afficher « toutes » puis de sauter. */
+    val servedLoading: Boolean = false,
     val line: LineSummary? = null,
     val directions: List<DirectionOption> = emptyList(),
     val direction: DirectionOption? = null,
@@ -97,7 +99,9 @@ data class StepForm(
      * Rapproche montée et descente des arrêts du sens choisi : même quai si desservi, sinon l'unique arrêt de même nom desservi,
      * sinon vidé. Une descente qui ne suit pas la montée est vidée.
      */
-    fun reconciled(): StepForm {
+    fun reconciled(): StepForm = reconcileStops().withoutStaleServed()
+
+    private fun reconcileStops(): StepForm {
         val allowed = directionStops ?: return this
         val all = stops ?: return this
         fun fix(stop: LineStop?): LineStop? {
@@ -111,6 +115,10 @@ data class StepForm(
         if (newAlight != null && newBoard != null && newAlight.stopPointRef !in stopsAfter(sequences.orEmpty(), newBoard.stopPointRef)) newAlight = null
         return copy(board = newBoard, alight = newAlight)
     }
+
+    /** Les lignes de l'arrêt ne valent que pour la montée pour laquelle elles ont été lues : montée changée, lignes effacées. */
+    fun withoutStaleServed(): StepForm =
+        if (served != null && served.stop.stopPointRef != board?.stopPointRef) copy(served = null) else this
 }
 
 data class TripEditUiState(
@@ -177,8 +185,11 @@ class TripEditViewModel(
     /** Écriture en cours (enregistrement ou suppression) : garde de ré-entrée commune. */
     private var operationJob: Job? = null
     private var cachedLines: List<LineSummary>? = null
-    private var cachedColors: Map<String, RouteColors> = emptyMap()
+    /** `null` tant que la lecture n'a pas réussi : un échec n'est jamais mis en cache (nouvelle tentative à la prochaine ouverture). */
+    private var cachedColors: Map<String, RouteColors>? = null
+    private var colorsJob: Job? = null
     private var servedJob: Job? = null
+    private var servedGeneration = 0
 
     /** Préremplissage encore à appliquer : retiré une fois la ligne choisie et ses arrêts lus, ou dès qu'une autre ligne est choisie. */
     private var pendingPrefill: TripPrefill? = prefill?.takeIf { tripId == null }
@@ -261,10 +272,10 @@ class TripEditViewModel(
         // nom connu (catalogue d'abord, puis arrêts de la ligne).
         val prefillBoard = pendingPrefill?.takeIf { steps.isEmpty() }?.boardStopRef
         val board = if (prefillBoard != null) null else previous?.let { LineStop(it.alightStopRef, it.alightStopName) }
-        _state.update { it.copy(form = StepForm(itineraryIndex, lines = cachedLines, routeColors = cachedColors, board = board)) }
+        _state.update { it.copy(form = StepForm(itineraryIndex, lines = cachedLines, routeColors = cachedColors.orEmpty(), board = board)) }
         boardNameJob?.cancel()
         if (prefillBoard != null) resolveBoardName(prefillBoard)
-        if (cachedLines == null) loadLines()
+        if (cachedLines == null) loadLines() else if (cachedColors == null) loadColors()
     }
 
     /** Nom de l'arrêt de montée du préremplissage, lu dans le catalogue (sans réseau) ; posé seulement s'il est cohérent avec la ligne. */
@@ -312,18 +323,31 @@ class TripEditViewModel(
                 _state.update { state -> state.copy(form = state.form?.copy(linesFailed = true)) }
                 return@launch
             }
-            val colors = try {
-                gtfs.routeColors()
-            } catch (e: CancellationException) {
-                throw e
-            } catch (e: Exception) {
-                // Couleurs indisponibles : la grille se rabat sur la table de couleurs de l'appli.
-                emptyMap()
-            }
+            // Couleurs indisponibles : la grille se rabat sur la table de couleurs de l'appli, sans mettre ce repli en cache.
+            val colors = readRouteColors()
             cachedLines = lines
             cachedColors = colors
-            _state.update { state -> state.copy(form = state.form?.copy(lines = lines, routeColors = colors, linesFailed = false)) }
+            _state.update { state -> state.copy(form = state.form?.copy(lines = lines, routeColors = colors.orEmpty(), linesFailed = false)) }
             applyPrefillLine(lines)
+        }
+    }
+
+    /** Couleurs officielles, ou `null` si la lecture échoue (une annulation est relancée). */
+    private suspend fun readRouteColors(): Map<String, RouteColors>? = try {
+        gtfs.routeColors()
+    } catch (e: CancellationException) {
+        throw e
+    } catch (e: Exception) {
+        null
+    }
+
+    /** Nouvelle tentative des couleurs seules (lignes déjà en cache, couleurs en échec à la lecture précédente). */
+    private fun loadColors() {
+        colorsJob?.cancel()
+        colorsJob = viewModelScope.launch {
+            val colors = readRouteColors() ?: return@launch
+            cachedColors = colors
+            _state.update { state -> state.copy(form = state.form?.copy(routeColors = colors)) }
         }
     }
 
@@ -334,23 +358,39 @@ class TripEditViewModel(
     fun refreshServedLines() {
         val board = _state.value.form?.board
         servedJob?.cancel()
+        val generation = ++servedGeneration
         if (board == null) {
-            _state.update { state -> state.copy(form = state.form?.copy(served = null)) }
+            _state.update { state -> state.copy(form = state.form?.copy(served = null, servedLoading = false)) }
             return
         }
+        // Lignes d'un autre arrêt (la montée a changé depuis la dernière lecture) : périmées, effacées tout de suite.
+        _state.update { state ->
+            val form = state.form
+            val stale = form?.served?.stop?.stopPointRef != board.stopPointRef
+            state.copy(form = form?.copy(served = if (stale) null else form.served, servedLoading = true))
+        }
         servedJob = viewModelScope.launch {
-            val refs = try {
-                catalog.linesServingStop(board.stopPointRef)
-            } catch (e: CancellationException) {
-                throw e
-            } catch (e: Exception) {
-                emptySet()
+            try {
+                readServed(board)
+            } finally {
+                // Seule la lecture la plus récente arrête l'attente (une lecture annulée par une autre ne la coupe pas).
+                if (generation == servedGeneration) _state.update { state -> state.copy(form = state.form?.copy(servedLoading = false)) }
             }
-            _state.update { state ->
-                val form = state.form
-                if (form == null || form.board?.stopPointRef != board.stopPointRef) state
-                else state.copy(form = form.copy(served = refs.takeIf { it.isNotEmpty() }?.let { ServedLines(board, it) }))
-            }
+        }
+    }
+
+    private suspend fun readServed(board: LineStop) {
+        val refs = try {
+            catalog.linesServingStop(board.stopPointRef)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            emptySet()
+        }
+        _state.update { state ->
+            val form = state.form
+            if (form == null || form.board?.stopPointRef != board.stopPointRef) state
+            else state.copy(form = form.copy(served = refs.takeIf { it.isNotEmpty() }?.let { ServedLines(board, it) }))
         }
     }
 
@@ -468,7 +508,8 @@ class TripEditViewModel(
     }
 
     fun selectBoard(stop: LineStop) = updateForm { form ->
-        if (form.stops?.none { it.stopPointRef == stop.stopPointRef } != false) form else form.copy(board = stop, error = null).reconciled()
+        if (form.stops?.none { it.stopPointRef == stop.stopPointRef } != false) form
+        else form.copy(board = stop, error = null).reconciled()
     }
 
     fun selectAlight(stop: LineStop) = updateForm { form ->
