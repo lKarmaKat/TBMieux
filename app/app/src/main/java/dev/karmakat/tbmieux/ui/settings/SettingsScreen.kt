@@ -40,6 +40,8 @@ import dev.karmakat.tbmieux.domain.ParisZone
 import dev.karmakat.tbmieux.domain.ReferentielDownloadState
 import dev.karmakat.tbmieux.domain.formatClock
 import dev.karmakat.tbmieux.widget.BatteryOptimizationHelper
+import dev.karmakat.tbmieux.widget.WidgetClickInfo
+import dev.karmakat.tbmieux.widget.WidgetClickOutcome
 import dev.karmakat.tbmieux.widget.WidgetRunInfo
 import java.time.format.DateTimeFormatter
 import java.time.format.FormatStyle
@@ -106,7 +108,7 @@ fun SettingsScreen(
         ) {
             ReferentielSection(state, onUpdateNow)
             HorizontalDivider()
-            WidgetsSection(state.widgetRun)
+            WidgetsSection(state.widgetRun, state.widgetClick)
             HorizontalDivider()
             BatterySection(state, onOpenBatterySettings, onRestoreBanner)
             HorizontalDivider()
@@ -157,9 +159,24 @@ private fun ReferentielSection(state: SettingsUiState, onUpdateNow: () -> Unit) 
 }
 
 @Composable
-private fun WidgetsSection(run: WidgetRunInfo?) {
+private fun WidgetsSection(run: WidgetRunInfo?, click: WidgetClickInfo?) {
     SectionHeading(stringResource(R.string.settings_section_widgets))
     Body(stringResource(R.string.settings_widgets_info))
+    Body(
+        if (click == null) {
+            stringResource(R.string.settings_widgets_click_never)
+        } else {
+            val time = click.at.atZone(ParisZone).toLocalTime().withNano(0).toString()
+            val outcome = stringResource(
+                when (click.outcome) {
+                    WidgetClickOutcome.RECEIVED -> R.string.settings_widgets_click_received
+                    WidgetClickOutcome.STARTED -> R.string.settings_widgets_click_started
+                    WidgetClickOutcome.IGNORED_BUSY -> R.string.settings_widgets_click_busy
+                },
+            )
+            stringResource(R.string.settings_widgets_click, time, outcome)
+        },
+    )
     Body(
         if (run == null) {
             stringResource(R.string.settings_widgets_run_never)

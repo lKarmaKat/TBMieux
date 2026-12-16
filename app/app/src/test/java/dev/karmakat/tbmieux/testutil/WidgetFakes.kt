@@ -14,6 +14,8 @@ import dev.karmakat.tbmieux.widget.LiveWidgetIds
 import dev.karmakat.tbmieux.widget.PendingWidgetPin
 import dev.karmakat.tbmieux.widget.WidgetDependencies
 import dev.karmakat.tbmieux.widget.WidgetDependenciesProvider
+import dev.karmakat.tbmieux.widget.WidgetClickInfo
+import dev.karmakat.tbmieux.widget.WidgetClickOutcome
 import dev.karmakat.tbmieux.widget.WidgetRefreshState
 import dev.karmakat.tbmieux.widget.WidgetRunInfo
 import dev.karmakat.tbmieux.widget.WidgetUpdater
@@ -90,6 +92,15 @@ class FakeWidgetRefreshState : WidgetRefreshState {
     }
 
     override suspend fun lastRun(): WidgetRunInfo? = run
+
+    var click: WidgetClickInfo? = null
+    var beforeClickOutcome: () -> Unit = {}
+    override suspend fun recordClick(click: WidgetClickInfo) {
+        if (click.outcome != WidgetClickOutcome.RECEIVED) beforeClickOutcome()
+        this.click = click
+    }
+
+    override suspend fun lastClick(): WidgetClickInfo? = click
 
     var failed = false
     override suspend fun lastRefreshFailed(): Boolean = failed

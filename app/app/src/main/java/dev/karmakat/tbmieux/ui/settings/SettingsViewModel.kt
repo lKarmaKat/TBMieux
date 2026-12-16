@@ -6,6 +6,7 @@ import dev.karmakat.tbmieux.domain.ReferentielDownloadState
 import dev.karmakat.tbmieux.domain.ReferentielInfoSource
 import dev.karmakat.tbmieux.widget.BatteryBannerPreferences
 import dev.karmakat.tbmieux.widget.BatteryOptimizationStatus
+import dev.karmakat.tbmieux.widget.WidgetClickInfo
 import dev.karmakat.tbmieux.widget.WidgetRunInfo
 import java.time.Instant
 import kotlinx.coroutines.CancellationException
@@ -30,6 +31,7 @@ data class SettingsUiState(
     val bannerDismissed: Boolean = false,
     /** Dernière actualisation des widgets (diagnostic) ; `null` : aucune depuis l'installation. */
     val widgetRun: WidgetRunInfo? = null,
+    val widgetClick: WidgetClickInfo? = null,
 ) {
     /** Une mise à jour est déjà demandée ou en cours : le bouton est désactivé (pas de doublon). */
     val updating: Boolean
@@ -49,9 +51,11 @@ class SettingsViewModel(
     private val requestUpdate: () -> Unit,
     downloadState: Flow<ReferentielDownloadState> = flowOf(ReferentielDownloadState.Unknown),
     private val lastWidgetRun: suspend () -> WidgetRunInfo? = { null },
+    private val lastWidgetClick: suspend () -> WidgetClickInfo? = { null },
 ) : ViewModel() {
 
     private val widgetRun = MutableStateFlow<WidgetRunInfo?>(null)
+    private val widgetClick = MutableStateFlow<WidgetClickInfo?>(null)
 
     private val exempt = MutableStateFlow(batteryStatus.isIgnoringBatteryOptimizations())
 
@@ -59,7 +63,7 @@ class SettingsViewModel(
         Triple(lines, stops, updated)
     }
 
-    val uiState: StateFlow<SettingsUiState> = combine(referentielInfo, downloadState, exempt, bannerPreferences.dismissed, widgetRun) { (lines, stops, updated), download, exempt, dismissed, run ->
+    val uiState: StateFlow<SettingsUiState> = combine(referentielInfo, downloadState, exempt, bannerPreferences.dismissed, widgetRun.combine(widgetClick) { r, c -> r to c }) { (lines, stops, updated), download, exempt, dismissed, (run, click) ->
         SettingsUiState(
             lineCount = lines,
             stopPointCount = stops,
@@ -68,6 +72,7 @@ class SettingsViewModel(
             batteryExempt = exempt,
             bannerDismissed = dismissed,
             widgetRun = run,
+            widgetClick = click,
         )
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), SettingsUiState())
 
@@ -83,6 +88,7 @@ class SettingsViewModel(
         viewModelScope.launch {
             try {
                 widgetRun.value = lastWidgetRun()
+                widgetClick.value = lastWidgetClick()
             } catch (e: CancellationException) {
                 throw e
             } catch (_: Exception) {

@@ -52,6 +52,15 @@
             </intent-filter>
         </activity>
 
+        <!-- Relais transparent du bouton « Actualiser » des widgets (PendingIntent de l'application uniquement). -->
+        <activity
+            android:name=".widget.WidgetRefreshActivity"
+            android:exported="false"
+            android:excludeFromRecents="true"
+            android:noHistory="true"
+            android:taskAffinity=""
+            android:theme="@style/Theme.TBMieux.Relay" />
+
         <!-- Non exporté : APPWIDGET_UPDATE est envoyé par le système (hôte de widgets), pas par des applications tierces. -->
         <receiver
             android:name=".widget.TbmieuxWidgetReceiver"

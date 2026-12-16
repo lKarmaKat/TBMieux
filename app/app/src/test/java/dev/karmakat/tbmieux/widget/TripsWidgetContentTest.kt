@@ -71,7 +71,7 @@ class TripsWidgetContentTest {
     fun `en-tete ouvre l'application et le bouton lance l'actualisation`() = render(model(workTrip)) {
         val m = model(workTrip)
         onNode(hasContentDescription(m.headerDescription) and hasStartActivityClickAction(WidgetIntents.openApp(context))).assertExists()
-        onNode(hasContentDescription("Actualiser") and hasRunCallbackClickAction<RefreshWidgetCallback>()).assertExists()
+        onNode(hasContentDescription("Actualiser") and hasStartActivityClickAction(WidgetActions.refresh(context))).assertExists()
     }
 
     @Test

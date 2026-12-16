@@ -84,6 +84,23 @@ class BatteryOptimizationTest {
     }
 
     @Test
+    fun `le dernier appui du bouton est memorise avec son sort`() = runBlocking {
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+        try {
+            val file = File.createTempFile("click", ".preferences_pb").also { it.delete(); it.deleteOnExit() }
+            val state = DataStoreWidgetRefreshState(PreferenceDataStoreFactory.create(scope = scope, produceFile = { file }))
+            assertNull(state.lastClick())
+            val at = Instant.parse("2026-12-16T17:51:00Z")
+            state.recordClick(WidgetClickInfo(at, WidgetClickOutcome.RECEIVED))
+            assertEquals(WidgetClickInfo(at, WidgetClickOutcome.RECEIVED), state.lastClick())
+            state.recordClick(WidgetClickInfo(at, WidgetClickOutcome.IGNORED_BUSY))
+            assertEquals(WidgetClickOutcome.IGNORED_BUSY, state.lastClick()!!.outcome)
+        } finally {
+            scope.cancel()
+        }
+    }
+
+    @Test
     fun `l'indicateur d'actualisation est memorise puis efface`() = runBlocking {
         val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
         try {

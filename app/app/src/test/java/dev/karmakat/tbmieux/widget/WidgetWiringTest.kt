@@ -63,8 +63,8 @@ class WidgetWiringTest {
     // --- Bouton d'actualisation ------------------------------------------------------------------------------------
 
     @Test
-    fun `le callback du bouton actualise directement les arrets du widget, redessine et efface l'indicateur`() = runBlocking {
-        RefreshWidgetCallback().onAction(context, AppWidgetId(1), actionParametersOf())
+    fun `l'appui sur le bouton actualise directement les arrets du widget, redessine et efface l'indicateur`() = runBlocking {
+        WidgetActions.onRefreshTapped(deps)
 
         assertEquals("l'arrêt du widget est interrogé, sans passer par WorkManager", listOf("S1"), deps.departureSource.calls.map { it.stopPointRef })
         assertEquals("une fois pour l'indicateur, une fois à la fin", 2, deps.widgetUpdater.count)
@@ -75,9 +75,33 @@ class WidgetWiringTest {
     }
 
     @Test
+    fun `l'appui est consigne dans le diagnostic - recu puis lance, ou ignore si une actualisation est deja signalee`() = runBlocking {
+        deps.widgetRefreshState.beforeClickOutcome = { assertEquals(WidgetClickOutcome.RECEIVED, deps.widgetRefreshState.click!!.outcome) }
+        WidgetActions.onRefreshTapped(deps)
+        assertEquals(WidgetClickInfo(clock.instant(), WidgetClickOutcome.STARTED), deps.widgetRefreshState.click)
+
+        deps.widgetRefreshState.started = clock.instant()
+        WidgetActions.onRefreshTapped(deps)
+        assertEquals(WidgetClickOutcome.IGNORED_BUSY, deps.widgetRefreshState.click!!.outcome)
+    }
+
+    @Test
+    fun `le bouton lance l'activite relais qui actualise (cablage clic vers effet)`() {
+        val intent = WidgetActions.refresh(context)
+        assertEquals(WidgetRefreshActivity::class.java.name, intent.component!!.className)
+        val activity = org.robolectric.Robolectric.buildActivity(WidgetRefreshActivity::class.java, intent).create()
+        runBlocking { activity.get().job!!.join() }
+        assertEquals(listOf("S1"), deps.departureSource.calls.map { it.stopPointRef })
+        assertEquals(WidgetClickOutcome.STARTED, deps.widgetRefreshState.click!!.outcome)
+        assertTrue("l'activité relais se ferme", activity.get().isFinishing)
+        val info = context.packageManager.getActivityInfo(intent.component!!, 0)
+        assertFalse("non exportée", info.exported)
+    }
+
+    @Test
     fun `le bouton n'interroge que les arrets affiches par les widgets, pas tous les favoris`() = runBlocking {
         deps.favoriteRepository.add(NewFavorite("S2", "L2", "0", "Autre", "2", "Direction"))
-        RefreshWidgetCallback().onAction(context, AppWidgetId(1), actionParametersOf())
+        WidgetActions.onRefreshTapped(deps)
         assertEquals(listOf("S1"), deps.departureSource.calls.map { it.stopPointRef })
     }
 

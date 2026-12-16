@@ -334,6 +334,7 @@ fun TbmNavHost(
                             requestUpdate = container::requestReferentielDownload,
                             downloadState = container.referentielDownloadState,
                             lastWidgetRun = container.widgetRefreshState::lastRun,
+                            lastWidgetClick = container.widgetRefreshState::lastClick,
                         )
                     }
                 },

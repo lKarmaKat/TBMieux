@@ -231,7 +231,7 @@ class WidgetListContentTest {
     @Test
     fun `le bouton d'actualisation lance le callback du widget et affiche l'indicateur pendant le travail`() {
         render(models(manege), WidgetSizes.Medium) {
-            onNode(hasContentDescription("Actualiser") and hasRunCallbackClickAction<RefreshWidgetCallback>()).assertExists()
+            onNode(hasContentDescription("Actualiser") and hasStartActivityClickAction(WidgetActions.refresh(context))).assertExists()
             onNode(isIndeterminateCircularProgressIndicator()).assertDoesNotExist()
         }
         val busy = models(manege, refreshing = true)

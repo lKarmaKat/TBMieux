@@ -299,6 +299,11 @@
     <string name="settings_update_waiting">En attente d\'une connexion Internet…</string>
     <string name="settings_update_failed">La dernière tentative a échoué ; une nouvelle tentative est prévue.</string>
     <string name="settings_section_widgets">Actualisation des widgets</string>
+    <string name="settings_widgets_click_never">Bouton Actualiser : aucun appui reçu par l\'application.</string>
+    <string name="settings_widgets_click">Bouton Actualiser : dernier appui reçu à %1$s, %2$s.</string>
+    <string name="settings_widgets_click_received">reçu, traitement en cours ou interrompu</string>
+    <string name="settings_widgets_click_started">actualisation lancée</string>
+    <string name="settings_widgets_click_busy">ignoré (une actualisation était déjà en cours)</string>
     <string name="settings_widgets_run_never">Dernière actualisation des widgets : aucune depuis l\'installation.</string>
     <string name="settings_widgets_run">Dernière actualisation des widgets : %1$s (%2$s), %3$s.</string>
     <string name="settings_widgets_run_manual">bouton</string>

@@ -50,7 +50,18 @@ interface WidgetRefreshState {
     suspend fun recordRun(run: WidgetRunInfo) {}
 
     suspend fun lastRun(): WidgetRunInfo? = null
+
+    /** Diagnostic : dernier appui sur le bouton « Actualiser » (arrivée du clic dans l'application, puis son sort). */
+    suspend fun recordClick(click: WidgetClickInfo) {}
+
+    suspend fun lastClick(): WidgetClickInfo? = null
 }
+
+/** Sort d'un appui sur le bouton « Actualiser » : [RECEIVED] dès que le clic arrive, puis l'un des deux autres. */
+enum class WidgetClickOutcome { RECEIVED, STARTED, IGNORED_BUSY }
+
+/** Dernier appui sur le bouton « Actualiser » : quand il est arrivé dans l'application et ce qu'il est devenu. */
+data class WidgetClickInfo(val at: Instant, val outcome: WidgetClickOutcome)
 
 /** Dernière actualisation des widgets, pour l'écran Réglages : quand, sur demande (bouton) ou automatique, et si elle a abouti. */
 data class WidgetRunInfo(val at: Instant, val forced: Boolean, val succeeded: Boolean)

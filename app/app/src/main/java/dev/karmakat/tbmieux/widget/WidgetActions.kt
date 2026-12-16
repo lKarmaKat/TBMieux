@@ -4,9 +4,6 @@ import android.appwidget.AppWidgetManager
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
-import androidx.glance.GlanceId
-import androidx.glance.action.ActionParameters
-import androidx.glance.appwidget.action.ActionCallback
 import dev.karmakat.tbmieux.MainActivity
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.NonCancellable
@@ -80,15 +77,44 @@ object WidgetIntents {
 
 /** Actions déclenchées par le widget, séparées des classes Glance pour être testées sans composition. */
 object WidgetActions {
+    /** Action de l'intent du bouton « Actualiser » (activité relais [WidgetRefreshActivity]). */
+    const val ACTION_REFRESH = "dev.karmakat.tbmieux.action.REFRESH_WIDGETS"
+
+    /**
+     * Intent du bouton « Actualiser ». C'est une **activité relais** transparente, pas un callback Glance : le callback passe
+     * par un broadcast que HyperOS peut laisser sans effet quand l'application n'est pas démarrée (aucun signe, aucun log) ;
+     * un lancement d'activité par le toucher d'un widget est toujours autorisé.
+     */
+    fun refresh(context: Context): Intent =
+        Intent(context, WidgetRefreshActivity::class.java)
+            .setAction(ACTION_REFRESH)
+            .setData(Uri.parse("tbmieux://widget/refresh"))
+            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_NO_ANIMATION or Intent.FLAG_ACTIVITY_EXCLUDE_FROM_RECENTS)
+
+    /**
+     * Appui sur le bouton : le clic est consigné AVANT tout (diagnostic de Réglages), puis [requestRefresh] ; le sort
+     * (lancé ou ignoré car une actualisation est déjà signalée en cours) est consigné ensuite.
+     */
+    suspend fun onRefreshTapped(deps: WidgetDependencies) {
+        val state = deps.widgetRefreshState
+        runCatching { state.recordClick(WidgetClickInfo(deps.clock.instant(), WidgetClickOutcome.RECEIVED)) }
+        val started = requestRefresh(deps)
+        runCatching {
+            state.recordClick(WidgetClickInfo(deps.clock.instant(), if (started) WidgetClickOutcome.STARTED else WidgetClickOutcome.IGNORED_BUSY))
+        }
+    }
+
     /**
      * Bouton de rafraîchissement : exécuté directement (sans passer par WorkManager, que HyperOS peut différer de plusieurs
      * minutes), `force`, chaque source bornée à [WidgetRefresher.FORCED_BUDGET]. L'indicateur est posé AVANT et le widget
      * redessiné aussitôt ; [WidgetRefresher.refresh] l'efface et redessine à la fin quoi qu'il arrive (échec, délai, annulation).
      * Un appui pendant qu'une actualisation est signalée en cours est ignoré (jamais deux requêtes forcées empilées).
+     *
+     * @return faux si l'appui a été ignoré.
      */
-    suspend fun requestRefresh(deps: WidgetDependencies) {
+    suspend fun requestRefresh(deps: WidgetDependencies): Boolean {
         val now = deps.clock.instant()
-        if (isRefreshIndicatorShown(deps.widgetRefreshState.startedAt(), now)) return
+        if (isRefreshIndicatorShown(deps.widgetRefreshState.startedAt(), now)) return false
         deps.widgetRefreshState.markStarted(now)
         try {
             deps.widgetUpdater.updateAll()
@@ -99,12 +125,6 @@ object WidgetActions {
             // Le redessin de l'indicateur est un confort ; l'actualisation continue.
         }
         deps.widgetRefresher.refresh(force = true)
-    }
-}
-
-/** Callback Glance du bouton « Actualiser » (instancié par Glance : constructeur sans argument). */
-class RefreshWidgetCallback : ActionCallback {
-    override suspend fun onAction(context: Context, glanceId: GlanceId, parameters: ActionParameters) {
-        WidgetActions.requestRefresh(context.widgetDependencies())
+        return true
     }
 }
