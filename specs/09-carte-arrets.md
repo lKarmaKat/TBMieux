@@ -258,3 +258,14 @@ Réponses prises sans question, selon l'option recommandée en section 14.
 - **Écarts** : la carte ne se centre pas sur la position à l'ouverture (§3.2), seulement au toucher ; pas de suivi continu ; « + Trajet » est sous le titre, pas à côté d'une étoile (étoiles par couple) ; en mode choisir « Tous les horaires » est masqué donc le détail de course aussi.
 - **À vérifier sur appareil** : rendu du point bleu et du cercle, délai GPS en intérieur (≈ 6,6 s par fournisseur si les trois sont actifs), boîte de permission HyperOS, TalkBack de la liste, retour sur la carte après enregistrement d'un trajet (aucune confirmation).
 - **Tests** : 1 240 au total, `TripsFlowUiTest` et `TripsNavigationWiringTest` intermittents sous charge (passent seuls).
+
+## 19. Choix retenus pour C4 (16/12/2026, v0.14.0)
+
+Réponses prises sans question, selon l'option recommandée.
+
+- **Carte d'un trajet (§3.5)** : fait. Elle partage l'état du détail (onglet, départ choisi, résultats : un seul calcul). Tracé = sous-tracé GTFS du couple entre montée et descente, couleur de la ligne ; marche en pointillé ; pastilles de montée (pleines) et de descente (évidées) ; bulle « Monter ici · <ligne> » ; feuille du bas = détail de 08 + prochains bus de chaque étape (le bus utilisé est repéré par une étoile) ; toucher une étape (liste ou pastille) = mise en avant + prochains passages de sa ligne à la montée ; onglet = autre itinéraire, les autres masqués. Pas de position vivante des bus.
+- **« Sur la carte » dans l'étape (§3.6)** : fait, pour « Monter à » et « Descendre à », avec « Rechercher » à côté ; le sens et la ligne doivent être choisis. Descente : arrêts situés après la montée dans le sens (ordre des courses du GTFS). Sans ordre connu (pas d'horaires, montée absente des courses) : tous les arrêts de la ligne et un message.
+- **§3.7** : « Voir sur la carte » dans la fiche d'un favori : fait. Dans une alerte de perturbation : non fait (C5). 
+- **Écarts** : ordre montée/descente non revérifié à l'enregistrement ; pas de crans pour la feuille de la carte du trajet ; heures dans la feuille, pas dans la bulle.
+- **Reste** : C5 ; vérification sur appareil (rendu natif, TalkBack).
+

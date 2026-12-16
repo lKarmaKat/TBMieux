@@ -101,6 +101,6 @@ class TripsNavigationWiringTest {
         openTrips()
         clickTag(tripCardTag(tripId))
         waitForText("Modifier le trajet")
-        compose.onNodeWithText("Supprimer ce trajet").assertExists()
+        waitForText("Supprimer ce trajet")
     }
 }

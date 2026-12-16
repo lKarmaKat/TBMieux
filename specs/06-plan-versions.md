@@ -189,4 +189,11 @@ Chaque escalade est **signalée explicitement** dans la PR (raison, tâche conce
 
 - Fait : « Ma position » (permission au toucher), point bleu, arrêts proches de vous, « Effacer ma position », « + Trajet » et « Ajouter à un trajet » (nouveau trajet prérempli). 1 240 tests, lint 0 erreur. Choix : `specs/09-carte-arrets.md` section 18.
 - Écarts : pas de centrage automatique sur la position ; descente non préremplie.
-- Reste : C4 (carte des trajets : « Voir sur la carte », « Sur la carte » dans une étape), C5 ; vérification sur appareil.
+- Reste : C4 (carte des trajets : « Voir sur la carte », « Sur la carte » dans une étape), C5 ; vérification sur appareil. *(C4 fait, voir ci-dessous.)*
+
+## Constats de C4 (16/12/2026) — v0.14.0
+
+- Fait : carte d'un trajet (tracés GTFS par étape, pastilles, marche en pointillé, bulle, feuille avec onglets, prochains bus, ‹ ›), « Sur la carte » pour la montée et la descente d'une étape (descente après la montée), « Voir sur la carte » dans la fiche d'un favori. Choix : `specs/09-carte-arrets.md` section 19.
+- Écarts : ordre montée/descente non revérifié à l'enregistrement ; « Voir sur la carte » d'une alerte reporté ; rendu natif non testé automatiquement.
+- Reste : C5 ; vérification sur appareil.
+

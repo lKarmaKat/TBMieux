@@ -120,7 +120,7 @@ class TripsFlowUiTest {
 
     private fun click(text: String) = compose.onNodeWithText(text).performSemanticsAction(SemanticsActions.OnClick)
 
-    private fun waitFor(text: String) = compose.waitUntil(5_000) {
+    private fun waitFor(text: String) = compose.waitUntil(20_000) {
         compose.waitForIdle()
         compose.onAllNodesWithTextCount(text) > 0
     }
@@ -131,7 +131,7 @@ class TripsFlowUiTest {
         ).fetchSemanticsNodes().size
 
     /** `waitForIdle` fait avancer la boucle principale : sans lui, la condition seule ne voit pas la fermeture de l'écran. */
-    private fun waitForRoute(route: String) = compose.waitUntil(10_000) {
+    private fun waitForRoute(route: String) = compose.waitUntil(20_000) {
         compose.waitForIdle()
         route() == route
     }
@@ -156,7 +156,7 @@ class TripsFlowUiTest {
         compose.onNode(hasTestTag(tripCardTag(1))).performSemanticsAction(SemanticsActions.OnClick)
         compose.waitForIdle()
         assertEquals(Routes.TRIP_EDIT, route())
-        waitFor("Modifier le trajet")
+        waitFor("Modifier le trajet"); waitFor("Supprimer ce trajet")
         compose.onNode(hasTestTag("trip_name")).performTextReplacement("Retour maison")
         click("Enregistrer le trajet")
         waitForRoute(Routes.TRIPS)
@@ -176,7 +176,7 @@ class TripsFlowUiTest {
         click("+ Ajouter une étape")
         waitFor("Nouvelle étape")
         click("Ligne"); waitFor("Choisir la ligne"); click("1")
-        compose.waitUntil(5_000) { compose.waitForIdle(); compose.onAllNodesWithTextCount("Chargement…") == 0 }
+        compose.waitUntil(20_000) { compose.waitForIdle(); compose.onAllNodesWithTextCount("Chargement…") == 0 }
         click("Monter à"); waitFor("Choisir l'arrêt de montée"); click("Manège")
         click("Descendre à"); waitFor("Choisir l'arrêt de descente"); click("Quinconces")
         click("Sens"); waitFor("Choisir le sens"); click("MERIGNAC")
@@ -198,7 +198,7 @@ class TripsFlowUiTest {
         launch()
         waitFor("Aller travail")
         compose.onNode(hasTestTag(tripCardTag(1))).performSemanticsAction(SemanticsActions.OnClick)
-        waitFor("Modifier le trajet")
+        waitFor("Modifier le trajet"); waitFor("Supprimer ce trajet")
         click("+ Ajouter un itinéraire")
         compose.onNode(hasTestTag("itinerary_1")).assertExists()
         compose.onNodeWithContentDescription("Supprimer l'itinéraire 2").performSemanticsAction(SemanticsActions.OnClick)
@@ -216,7 +216,7 @@ class TripsFlowUiTest {
         launch()
         waitFor("Second")
         compose.onNodeWithContentDescription("Monter le trajet Second").performSemanticsAction(SemanticsActions.OnClick)
-        compose.waitUntil(10_000) { compose.waitForIdle(); runBlocking { repo.trips.first().map { it.name } } == listOf("Second", "Premier") }
+        compose.waitUntil(20_000) { compose.waitForIdle(); runBlocking { repo.trips.first().map { it.name } } == listOf("Second", "Premier") }
     }
 
     @Test

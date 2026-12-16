@@ -8,6 +8,7 @@ import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performClick
 import androidx.test.core.app.ApplicationProvider
 import dev.karmakat.tbmieux.domain.Alert
@@ -105,7 +106,8 @@ class AlertViewsUiTest {
                 )
             }
         }
-        compose.onNodeWithText("sélecteur de widgets", substring = true).assertIsDisplayed()
+        // Le bouton « Voir sur la carte » (C4) allonge la page : on fait défiler jusqu'au message.
+        compose.onNodeWithText("sélecteur de widgets", substring = true).performScrollTo().assertIsDisplayed()
     }
 
     @Test
