@@ -63,9 +63,10 @@ fun tripTabTag(number: Int) = "trip_tab_$number"
 const val TRIP_PREVIOUS_TAG = "trip_previous"
 const val TRIP_NEXT_TAG = "trip_next"
 const val TRIP_FOOTER_TAG = "trip_footer"
+const val TRIP_VIEW_MAP_TAG = "trip_view_map"
 
 @Composable
-fun TripDetailRoute(viewModel: TripDetailViewModel, onBack: () -> Unit) {
+fun TripDetailRoute(viewModel: TripDetailViewModel, onBack: () -> Unit, onOpenMap: () -> Unit = {}) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     val context = LocalContext.current
     val presenter = remember(context) { TripDetailPresenter(context.resources) }
@@ -81,6 +82,7 @@ fun TripDetailRoute(viewModel: TripDetailViewModel, onBack: () -> Unit) {
         onSelectItinerary = viewModel::selectItinerary,
         onPrevious = viewModel::showPrevious,
         onNext = viewModel::showNext,
+        onOpenMap = onOpenMap,
     )
 }
 
@@ -94,6 +96,7 @@ fun TripDetailScreen(
     onSelectItinerary: (Int) -> Unit,
     onPrevious: () -> Unit,
     onNext: () -> Unit,
+    onOpenMap: () -> Unit = {},
 ) {
     Scaffold(
         topBar = {
@@ -117,6 +120,15 @@ fun TripDetailScreen(
             state.missing || model == null -> CenteredMessage(modifier, stringResource(R.string.trip_detail_missing))
             else -> PullToRefreshBox(isRefreshing = state.refreshing, onRefresh = onRefresh, modifier = modifier) {
                 Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    val mapDescription = stringResource(R.string.trip_view_on_map_description)
+                    OutlinedButton(
+                        onClick = onOpenMap,
+                        modifier = Modifier.fillMaxWidth().defaultMinSize(minHeight = 48.dp).testTag(TRIP_VIEW_MAP_TAG).clearAndSetSemantics {
+                            contentDescription = mapDescription
+                            role = Role.Button
+                            onClick { onOpenMap(); true }
+                        },
+                    ) { Text(stringResource(R.string.trip_view_on_map)) }
                     val result = state.result
                     val failure = state.failure
                     if (failure != null && (result == null || result.allUnavailable)) {
@@ -186,7 +198,7 @@ private fun DetailBody(model: TripDetailModel, onSelectItinerary: (Int) -> Unit,
 }
 
 @Composable
-private fun MutedCard(text: String, hint: String?) {
+internal fun MutedCard(text: String, hint: String?) {
     Card(Modifier.fillMaxWidth()) {
         Column(Modifier.padding(16.dp).fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(4.dp)) {
             Text(text, style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -196,7 +208,7 @@ private fun MutedCard(text: String, hint: String?) {
 }
 
 @Composable
-private fun TabItem(tab: DetailTab, modifier: Modifier, onClick: () -> Unit) {
+internal fun TabItem(tab: DetailTab, modifier: Modifier, tag: String = tripTabTag(tab.number), onClick: () -> Unit) {
     val (fastestText, fastestBackground) = fastestColors()
     val background = when {
         tab.selected -> MaterialTheme.colorScheme.primaryContainer
@@ -206,7 +218,7 @@ private fun TabItem(tab: DetailTab, modifier: Modifier, onClick: () -> Unit) {
     val description = tab.description
     Column(
         modifier = modifier
-            .testTag(tripTabTag(tab.number))
+            .testTag(tag)
             .defaultMinSize(minHeight = 56.dp)
             .background(background, RoundedCornerShape(12.dp))
             .clickable(role = Role.Tab, onClick = onClick)
@@ -269,7 +281,7 @@ private fun StepItem(step: DetailStepRow) {
 
 /** Heure ; théorique (sans temps réel) : icône « pas de suivi » devant l'heure en petit, comme pour les passages (S8). */
 @Composable
-private fun TimeText(text: String, theoretical: Boolean, bold: Boolean) {
+internal fun TimeText(text: String, theoretical: Boolean, bold: Boolean) {
     if (theoretical) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(2.dp)) {
             Icon(
@@ -286,7 +298,7 @@ private fun TimeText(text: String, theoretical: Boolean, bold: Boolean) {
 }
 
 @Composable
-private fun FooterItem(footer: DetailFooter) {
+internal fun FooterItem(footer: DetailFooter) {
     val (fastestText, _) = fastestColors()
     Card(Modifier.fillMaxWidth()) {
         Column(
@@ -311,7 +323,7 @@ private fun FooterItem(footer: DetailFooter) {
 }
 
 @Composable
-private fun NavButton(button: DetailNavButton, tag: String, modifier: Modifier, onClick: () -> Unit) {
+internal fun NavButton(button: DetailNavButton, tag: String, modifier: Modifier, onClick: () -> Unit) {
     OutlinedButton(
         onClick = onClick,
         enabled = button.enabled,

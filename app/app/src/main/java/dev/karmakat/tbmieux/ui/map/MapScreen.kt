@@ -123,6 +123,7 @@ const val MAP_EXPAND_TAG = "map_expand_toggle"
 const val MAP_REFRESH_TAG = "map_refresh"
 const val MAP_NEARBY_TAG = "map_nearby"
 const val MAP_CONFIRM_REMOVE_TAG = "map_confirm_remove"
+const val MAP_PICK_HINT_TAG = "map_pick_hint"
 
 fun mapResultTag(index: Int) = "map_result_$index"
 fun mapNearbyTag(stopPointRef: String) = "map_nearby_$stopPointRef"
@@ -302,7 +303,7 @@ fun MapScreen(
             // Une carte est peu utilisable avec TalkBack : sa description renvoie vers la recherche et la liste (alternative complète).
             Box(Modifier.fillMaxSize().semantics { contentDescription = mapDescription }) {
                 surface.Content(
-                    model = MapSurfaceModel(state.stops, state.selectedStopRef, state.route, state.camera, state.center, state.zoom, dark, state.userFix),
+                    model = MapSurfaceModel(state.stops, state.selectedStopRef, state.route ?: state.pickRoute, state.camera, state.center, state.zoom, dark, state.userFix),
                     callbacks = callbacks,
                     modifier = Modifier.fillMaxSize(),
                 )
@@ -442,6 +443,16 @@ private fun Pills(state: MapUiState, baseMapAvailable: Boolean, onRetryLoad: () 
             }
             state.ready && state.showZoomHint && state.stops.isNotEmpty() -> Pill(stringResource(R.string.map_zoom_hint), Modifier.testTag(MAP_ZOOM_HINT_TAG))
         }
+        // Choix d'un arrêt d'étape (C4) : ce que la carte propose.
+        state.pickConstraint?.let { constraint ->
+            val text = when {
+                state.pickOrderUnknown -> stringResource(R.string.map_pick_order_unknown, constraint.lineCode)
+                constraint.isAlight && constraint.afterStopRef != null -> stringResource(R.string.map_pick_alight_hint, constraint.lineCode)
+                constraint.isAlight -> stringResource(R.string.map_pick_alight_any_hint, constraint.lineCode)
+                else -> stringResource(R.string.map_pick_board_hint, constraint.lineCode)
+            }
+            Pill(text, Modifier.testTag(MAP_PICK_HINT_TAG))
+        }
         if (state.severalQuays) Pill(stringResource(R.string.map_search_several))
         if (!baseMapAvailable) Pill(stringResource(R.string.map_base_unavailable), Modifier.testTag(MAP_BASE_UNAVAILABLE_TAG))
     }
@@ -449,7 +460,7 @@ private fun Pills(state: MapUiState, baseMapAvailable: Boolean, onRetryLoad: () 
 
 /** Mention OSM : toujours visible, quel que soit l'état de la carte et de la fiche. */
 @Composable
-private fun Attribution(modifier: Modifier) {
+internal fun Attribution(modifier: Modifier) {
     Surface(modifier.padding(end = 8.dp, bottom = 4.dp).testTag(MAP_ATTRIBUTION_TAG), shape = RoundedCornerShape(8.dp), color = MaterialTheme.colorScheme.surface.copy(alpha = 0.85f)) {
         Text(
             stringResource(R.string.map_attribution),

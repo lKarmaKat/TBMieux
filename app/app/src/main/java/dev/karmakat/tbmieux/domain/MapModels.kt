@@ -46,6 +46,27 @@ fun nearestStops(stops: List<MapStop>, center: GeoPoint, limit: Int = MapDefault
         .map { (stop, d) -> NearbyStop(stop, d.toInt()) }
         .toList()
 
+/**
+ * Choix d'un arrêt d'étape sur la carte (C4, specs/09 §3.6) : la carte montre le tracé du couple [lineRef] + [directionRef] et
+ * seulement ses arrêts. Pour la descente ([alight]), [afterStopRef] est la montée déjà choisie : seuls les arrêts situés après elle,
+ * dans le sens, sont proposés (sans montée choisie, tous les arrêts du couple).
+ */
+data class PickConstraint(
+    val lineRef: String,
+    val directionRef: String,
+    val lineCode: String,
+    val alight: Boolean = false,
+    val afterStopRef: String? = null,
+) {
+    val isAlight: Boolean get() = alight
+}
+
+/**
+ * « Voir sur la carte » depuis la fiche d'un favori (C4, specs/09 §3.7) : la carte s'ouvre sur la fiche de l'arrêt [stopPointRef], avec le
+ * couple [lineRef] + [directionRef] du favori sélectionné.
+ */
+data class MapFocus(val stopPointRef: String, val lineRef: String, val directionRef: String)
+
 /** Un couple ligne + sens (specs/09 §2). */
 data class CoupleKey(val lineRef: String, val directionRef: String)
 
@@ -98,15 +119,19 @@ data class StopSheet(
     val selectedCouple: Couple? get() = couples.firstOrNull { it.key == selected }
 
     /** Passages d'un couple à l'instant [now] (règles de S3 : minutes, « À l'approche », heures au-delà, théorique signalé). */
-    fun passagesOf(key: CoupleKey, now: Instant, presenter: DeparturePresenter, limit: Int): List<DepartureDisplay> {
-        val loaded = passages as? SheetPassages.Loaded ?: return emptyList()
-        val age = DataAge.of(loaded.batch.responseAt, loaded.fetchedAt, now)
-        val matching = loaded.batch.departures.filter { it.lineRef == key.lineRef && it.directionRef == key.directionRef }
-        return presenter.presentAll(matching, now, showClockTimes = age.showClockTimes, limit = limit)
-    }
+    fun passagesOf(key: CoupleKey, now: Instant, presenter: DeparturePresenter, limit: Int): List<DepartureDisplay> =
+        passages.passagesOf(key, now, presenter, limit)
 
     fun ageAt(now: Instant): DataAge? =
         (passages as? SheetPassages.Loaded)?.let { DataAge.of(it.batch.responseAt, it.fetchedAt, now) }
+}
+
+/** Passages du couple [key] dans [this] (règles de S3 : minutes, « À l'approche », heures au-delà, théorique signalé) ; vide tant que rien n'est chargé. */
+fun SheetPassages.passagesOf(key: CoupleKey, now: Instant, presenter: DeparturePresenter, limit: Int): List<DepartureDisplay> {
+    val loaded = this as? SheetPassages.Loaded ?: return emptyList()
+    val age = DataAge.of(loaded.batch.responseAt, loaded.fetchedAt, now)
+    val matching = loaded.batch.departures.filter { it.lineRef == key.lineRef && it.directionRef == key.directionRef }
+    return presenter.presentAll(matching, now, showClockTimes = age.showClockTimes, limit = limit)
 }
 
 /** Résultat de la barre de recherche de la carte (même moteur que E2). */
@@ -147,6 +172,12 @@ data class MapUiState(
     /** Arrêts proches de [userFix] (rayon et nombre : [NearbyDefaults]), regroupés par nom. */
     val userNearby: List<NearbyGroup> = emptyList(),
     val locate: LocateStatus = LocateStatus.Idle,
+    /** Choix d'un arrêt d'étape (C4) ; `null` pour la carte libre et le choix d'un favori. */
+    val pickConstraint: PickConstraint? = null,
+    /** Tracé du couple de [pickConstraint], affiché tant qu'aucune fiche ne montre le sien. */
+    val pickRoute: RouteOverlay? = null,
+    /** L'ordre des arrêts est inconnu (pas d'horaires GTFS) : tous les arrêts de la ligne sont proposés, sans filtre « après la montée ». */
+    val pickOrderUnknown: Boolean = false,
 ) {
     /** Faux tant que les arrêts ne sont pas lus (chargement, échec, référentiel vide) : « aucun arrêt proche » n'est alors pas une réponse. */
     val stopsAvailable: Boolean get() = ready && !loadFailed && stops.isNotEmpty()

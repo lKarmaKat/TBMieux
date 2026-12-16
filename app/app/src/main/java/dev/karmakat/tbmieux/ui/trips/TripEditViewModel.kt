@@ -33,6 +33,9 @@ import kotlinx.coroutines.launch
 
 enum class StepFormError { Incomplete, SameStop }
 
+/** Champ du formulaire d'étape rempli depuis la carte (C4) : « Monter à » ou « Descendre à ». */
+enum class StepStopRole { Board, Alight }
+
 /**
  * Formulaire d'ajout d'une étape (ouvert en ligne sous l'itinéraire [itineraryIndex]). [lines], [directions] et [stops]
  * viennent du référentiel ; `null` = en cours de lecture.
@@ -344,6 +347,18 @@ class TripEditViewModel(
 
     fun selectAlight(stop: LineStop) = updateForm { form ->
         if (form.stops?.none { it.stopPointRef == stop.stopPointRef } != false) form else form.copy(alight = stop, error = null)
+    }
+
+    /**
+     * Arrêt renvoyé par la carte (« Sur la carte », C4) : posé dans le champ [role] s'il fait partie des arrêts de la ligne du formulaire
+     * encore ouvert ; sinon ignoré (formulaire fermé ou ligne changée entre-temps).
+     */
+    fun onStopPicked(role: StepStopRole, stopPointRef: String) {
+        val stop = _state.value.form?.stops?.firstOrNull { it.stopPointRef == stopPointRef } ?: return
+        when (role) {
+            StepStopRole.Board -> selectBoard(stop)
+            StepStopRole.Alight -> selectAlight(stop)
+        }
     }
 
     fun selectMargin(minutes: Int) = updateForm { form ->

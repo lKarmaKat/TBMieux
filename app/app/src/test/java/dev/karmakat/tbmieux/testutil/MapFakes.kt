@@ -49,6 +49,8 @@ class FakeSchedule(
     /** Clé : ligne, sens, jour. */
     var passages: Map<Triple<String, String, LocalDate>, List<ScheduledPassage>> = emptyMap(),
     var courses: Map<Long, CourseDetail> = emptyMap(),
+    /** Séquences d'arrêts par (ligne, sens) : ordre des arrêts des courses (C4). */
+    var sequences: Map<Pair<String, String>, List<List<String>>> = emptyMap(),
 ) : ScheduleSource {
     var passagesError: Exception? = null
     var courseError: Exception? = null
@@ -71,6 +73,13 @@ class FakeSchedule(
         gate?.await()
         passagesError?.let { throw it }
         return passages[Triple(lineRef, directionRef, date)].orEmpty()
+    }
+
+    var sequencesError: Exception? = null
+
+    override suspend fun stopSequences(lineRef: String, directionRef: String): List<List<String>> {
+        sequencesError?.let { throw it }
+        return sequences[lineRef to directionRef].orEmpty()
     }
 
     override suspend fun course(tripId: Long, boardingStopIndex: Int?): CourseDetail? {
@@ -110,6 +119,19 @@ class FakeMapSurface : MapSurface {
                 model.route?.let { "route=${it.key.lineRef}/${it.key.directionRef}/${it.points.size}" } ?: "route=none",
                 Modifier.testTag("fake_map_route"),
             )
+            Text(
+                model.trip?.let { t ->
+                    "trip=${t.itineraryIndex}:segments=${t.segments.size}:markers=${t.markers.size}:selected=${t.selectedStep}:dashed=${t.segments.count { it.dashed }}"
+                } ?: "trip=none",
+                Modifier.testTag("fake_map_trip"),
+            )
+            Text("bubble=${model.tripBubbleText}", Modifier.testTag("fake_map_bubble"))
+            model.trip?.markers?.forEach { marker ->
+                Text(
+                    "marqueur ${marker.stepIndex} ${marker.kind}",
+                    Modifier.testTag("fake_map_marker_${marker.stepIndex}_${marker.kind}").defaultMinSize(minHeight = 48.dp).clickable { callbacks.onTripStepTapped(marker.stepIndex) },
+                )
+            }
             Text("camera=${model.camera.id}:${model.camera.target.latitude},${model.camera.target.longitude}@${model.camera.zoom}", Modifier.testTag("fake_map_camera"))
             Text("dark=${model.dark}", Modifier.testTag("fake_map_dark"))
             Text(

@@ -25,10 +25,15 @@ import dev.karmakat.tbmieux.domain.GeoPoint
 import dev.karmakat.tbmieux.domain.GtfsLookup
 import dev.karmakat.tbmieux.domain.LastStopStore
 import dev.karmakat.tbmieux.domain.MapDefaults
+import dev.karmakat.tbmieux.domain.MapFocus
 import dev.karmakat.tbmieux.domain.MapSearch
 import dev.karmakat.tbmieux.domain.MapStop
 import dev.karmakat.tbmieux.domain.MapUiState
 import dev.karmakat.tbmieux.domain.NewFavorite
+import dev.karmakat.tbmieux.domain.PickConstraint
+import dev.karmakat.tbmieux.domain.frameOf
+import dev.karmakat.tbmieux.domain.stopsAfter
+import dev.karmakat.tbmieux.domain.stopsOfSequences
 import dev.karmakat.tbmieux.domain.RouteOverlay
 import dev.karmakat.tbmieux.domain.SheetPassages
 import dev.karmakat.tbmieux.domain.StopGroup
@@ -101,9 +106,13 @@ class MapViewModel(
     /** Position ponctuelle (C3), demandée seulement par [locate] ; `null` : « Ma position » indisponible (Unavailable). */
     private val locationProvider: LocationProvider? = null,
     private val locateTimeoutMillis: Long = LOCATE_TIMEOUT_MILLIS,
+    /** Choix d'un arrêt d'étape de trajet (C4) : tracé de la ligne et arrêts limités au couple (et après la montée pour la descente). */
+    private val pickConstraint: PickConstraint? = null,
+    /** Ouverture depuis la fiche d'un favori (C4) : la fiche de cet arrêt s'ouvre dès que les arrêts sont lus. */
+    private val focus: MapFocus? = null,
 ) : ViewModel() {
 
-    private val _state = MutableStateFlow(MapUiState(pickMode = pickMode, now = clock.instant()))
+    private val _state = MutableStateFlow(MapUiState(pickMode = pickMode, now = clock.instant(), pickConstraint = pickConstraint))
     val uiState: StateFlow<MapUiState> = _state
 
     private val query = MutableStateFlow("")
@@ -117,6 +126,9 @@ class MapViewModel(
     private var importJob: Job? = null
     private var locateJob: Job? = null
     private var cameraId = 0L
+    private var focusApplied = false
+    /** Couple à sélectionner à l'ouverture de la prochaine fiche (celui du favori de [focus]). */
+    private var preferredCouple: CoupleKey? = null
     private val alertRefresh = refreshAlerts?.let(::AlertRefreshLauncher)
 
     private val _events = Channel<MapEvent>(Channel.BUFFERED)
@@ -167,33 +179,105 @@ class MapViewModel(
             } catch (e: Exception) {
                 emptyMap()
             }
+            // Choix d'un arrêt d'étape : arrêts proposés et tracé du couple (le référentiel complet n'est plus montré).
+            val pick = pickConstraint?.let { resolvePick(it, stops, colors) }
             // Centre : dernier arrêt vu (s'il existe encore), sinon Mérignac. Une seule fois : jamais après un geste de l'utilisateur.
-            val last = try {
+            val last = if (pick != null) null else try {
                 lastStop.get()?.let { ref -> stops.firstOrNull { it.stopPointRef == ref } }
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
                 null
             }
+            val shown = pick?.stops ?: stops
             _state.update { state ->
                 // Jamais après une caméra déjà posée (« Ma position » trouvée avant la fin du chargement).
                 val cameraFree = state.camera.id == 0L && state.userFix == null
-                val camera = if (!state.ready && cameraFree && last != null) CameraRequest(++cameraId, last.position, MapDefaults.STOP_ZOOM) else state.camera
+                val camera = when {
+                    state.ready || !cameraFree -> state.camera
+                    pick?.frame != null -> CameraRequest(++cameraId, pick.frame.first, pick.frame.second)
+                    last != null -> CameraRequest(++cameraId, last.position, MapDefaults.STOP_ZOOM)
+                    else -> state.camera
+                }
                 val center = if (!state.ready) camera.target else state.center
                 val zoom = if (!state.ready) camera.zoom else state.zoom
                 state.copy(
                     ready = true,
                     loadFailed = failed,
-                    stops = stops,
+                    stops = shown,
                     colors = colors,
                     camera = camera,
                     center = center,
                     zoom = zoom,
-                    nearby = nearestStops(stops, center),
-                    userNearby = state.userFix?.let { nearbyGroups(stops, it.point) }.orEmpty(),
+                    nearby = nearestStops(shown, center),
+                    userNearby = state.userFix?.let { nearbyGroups(shown, it.point) }.orEmpty(),
+                    pickRoute = pick?.route,
+                    pickOrderUnknown = pick?.orderUnknown ?: false,
                 )
             }
+            applyFocus()
         }
+    }
+
+    /** Fiche du favori d'origine (C4) : une seule fois, après la lecture des arrêts ; un arrêt disparu laisse la carte libre. */
+    private fun applyFocus() {
+        val target = focus ?: return
+        if (focusApplied || !_state.value.ready) return
+        val stop = _state.value.stops.firstOrNull { it.stopPointRef == target.stopPointRef } ?: return
+        focusApplied = true
+        preferredCouple = CoupleKey(target.lineRef, target.directionRef)
+        moveCamera(stop.position, MapDefaults.STOP_ZOOM)
+        selectStop(stop.stopPointRef)
+    }
+
+    /** Ce que le choix d'un arrêt d'étape change sur la carte (voir [resolvePick]). */
+    private class PickView(val stops: List<MapStop>, val route: RouteOverlay?, val orderUnknown: Boolean, val frame: Pair<GeoPoint, Double>?)
+
+    /**
+     * Arrêts proposés pour la montée (tous ceux du couple) ou la descente (ceux qui suivent la montée dans le sens), d'après l'ordre des
+     * arrêts des courses du GTFS. Sans horaires, ou si la montée n'est dans aucune course : tous les arrêts de la ligne, l'ordre est
+     * déclaré inconnu (message). Les lectures échouées se replient de même : la carte reste utilisable.
+     */
+    private suspend fun resolvePick(constraint: PickConstraint, all: List<MapStop>, colors: Map<String, dev.karmakat.tbmieux.domain.RouteColors>): PickView {
+        val sequences = try {
+            schedule.stopSequences(constraint.lineRef, constraint.directionRef)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            emptyList()
+        }
+        var orderUnknown = false
+        var allowed: Set<String>? = when {
+            sequences.isEmpty() -> null
+            !constraint.alight || constraint.afterStopRef == null -> stopsOfSequences(sequences)
+            else -> stopsAfter(sequences, constraint.afterStopRef).takeIf { it.isNotEmpty() }
+                ?: stopsOfSequences(sequences).minus(constraint.afterStopRef).also { orderUnknown = true }
+        }
+        if (allowed == null) {
+            orderUnknown = true
+            allowed = try {
+                catalog.stopsOfLine(constraint.lineRef).map { it.stopPointRef }.toSet().minus(constraint.afterStopRef.orEmpty())
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                null
+            }
+        }
+        val shown = allowed?.let { ok -> all.filter { it.stopPointRef in ok } }?.takeIf { it.isNotEmpty() } ?: all
+        val points = try {
+            gtfs.shape(constraint.lineRef, constraint.directionRef)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            emptyList()
+        }
+        val badge = lineBadgeColors(colors[constraint.lineRef], constraint.lineCode)
+        val route = points.takeIf { it.size >= 2 }?.let {
+            RouteOverlay(CoupleKey(constraint.lineRef, constraint.directionRef), it, badge.light.background, badge.dark.background)
+        }
+        // Cadrage : les arrêts proposés et, pour la descente, la montée.
+        val framed = shown.map { it.position } + listOfNotNull(constraint.afterStopRef?.let { ref -> all.firstOrNull { it.stopPointRef == ref }?.position })
+        return PickView(shown, route, orderUnknown, frameOf(framed.ifEmpty { points })?.let { (center, zoom) -> center to maxOf(zoom, MapDefaults.MIN_STOP_ZOOM) })
     }
 
     fun retryLoad() = loadStops()
@@ -363,7 +447,9 @@ class MapViewModel(
             } catch (e: Exception) {
                 dev.karmakat.tbmieux.domain.Wheelchair.Unknown
             }
-            updateSheet(stopPointRef) { it.copy(couples = couples, selected = couples.firstOrNull()?.key, wheelchair = wheelchair, couplesReady = true) }
+            val wanted = preferredCouple?.takeIf { key -> couples.any { it.key == key } }
+            preferredCouple = null
+            updateSheet(stopPointRef) { it.copy(couples = couples, selected = wanted ?: couples.firstOrNull()?.key, wheelchair = wheelchair, couplesReady = true) }
             // Plein écran demandé avant l'arrivée des couples : les horaires attendaient le couple sélectionné.
             _state.value.sheet?.timetable?.let { loadTimetable(it.date) }
             updateRoute()
@@ -383,6 +469,8 @@ class MapViewModel(
     private suspend fun buildCouples(stop: MapStop): List<Couple> {
         val result = ArrayList<Couple>()
         for (line in stop.lines) {
+            // Choix d'un arrêt d'étape : la fiche ne parle que du couple choisi.
+            if (pickConstraint != null && line.lineRef != pickConstraint.lineRef) continue
             for (option in directions.optionsForLine(line.lineRef)) {
                 // Libellé générique (« Aller ») : le terminus du GTFS vaut mieux.
                 val headsign = if (option.spokenLabel != null) {
@@ -404,7 +492,8 @@ class MapViewModel(
                 )
             }
         }
-        return result
+        val wanted = pickConstraint?.let { c -> result.filter { it.key.directionRef == c.directionRef } }
+        return if (wanted.isNullOrEmpty()) result else wanted
     }
 
     private fun fetchPassages(stop: MapStop) {

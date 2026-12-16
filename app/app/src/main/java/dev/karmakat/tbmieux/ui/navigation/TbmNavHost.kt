@@ -11,6 +11,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.navigation.NavController
+import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
@@ -21,6 +22,8 @@ import androidx.navigation.compose.composable
 import androidx.navigation.compose.rememberNavController
 import dev.karmakat.tbmieux.AppContainer
 import dev.karmakat.tbmieux.BuildConfig
+import dev.karmakat.tbmieux.domain.MapFocus
+import dev.karmakat.tbmieux.domain.PickConstraint
 import dev.karmakat.tbmieux.domain.TripPrefill
 import dev.karmakat.tbmieux.ui.add.AddFavoriteRoute
 import dev.karmakat.tbmieux.ui.add.AddFavoriteViewModel
@@ -38,7 +41,10 @@ import dev.karmakat.tbmieux.ui.settings.SettingsRoute
 import dev.karmakat.tbmieux.ui.settings.SettingsViewModel
 import dev.karmakat.tbmieux.ui.trips.TripDetailRoute
 import dev.karmakat.tbmieux.ui.trips.TripDetailViewModel
+import dev.karmakat.tbmieux.ui.trips.StepStopRole
 import dev.karmakat.tbmieux.ui.trips.TripEditRoute
+import dev.karmakat.tbmieux.ui.trips.TripMapRoute
+import dev.karmakat.tbmieux.ui.trips.TripMapViewModel
 import dev.karmakat.tbmieux.ui.trips.TripEditViewModel
 import dev.karmakat.tbmieux.ui.trips.TripsRoute
 import dev.karmakat.tbmieux.ui.trips.TripsViewModel
@@ -58,6 +64,37 @@ internal fun finishPick(navController: NavController, stopPointRef: String): Boo
     return navController.popBackStack()
 }
 
+/** Clés des arrêts renvoyés par la carte au formulaire d'étape (« Sur la carte », C4) : une par champ. */
+const val PICKED_BOARD_KEY = "picked_board_stop_ref"
+const val PICKED_ALIGHT_KEY = "picked_alight_stop_ref"
+
+/**
+ * Arrêt d'étape choisi sur la carte : revient au formulaire d'étape (entrée précédente de la pile) puis la carte se ferme.
+ * **Idempotent** comme [finishPick] : seule l'entrée de la carte « étape » est dépilée.
+ */
+internal fun finishPickStep(navController: NavController, role: StepStopRole, stopPointRef: String): Boolean {
+    if (navController.currentBackStackEntry?.destination?.route != Routes.MAP_PICK_STEP) return false
+    val key = if (role == StepStopRole.Board) PICKED_BOARD_KEY else PICKED_ALIGHT_KEY
+    navController.previousBackStackEntry?.savedStateHandle?.set(key, stopPointRef)
+    return navController.popBackStack()
+}
+
+/** Arguments de `Routes.MAP_STOP`. */
+internal val MAP_STOP_ARGUMENTS = listOf(
+    navArgument(Routes.FOCUS_STOP_ARG) { type = NavType.StringType; nullable = true; defaultValue = null },
+    navArgument(Routes.FOCUS_LINE_ARG) { type = NavType.StringType; nullable = true; defaultValue = null },
+    navArgument(Routes.FOCUS_DIRECTION_ARG) { type = NavType.StringType; nullable = true; defaultValue = null },
+)
+
+/** Arguments de `Routes.MAP_PICK_STEP` (partagés avec les tests de navigation). */
+internal val MAP_PICK_STEP_ARGUMENTS = listOf(
+    navArgument(Routes.PICK_LINE_ARG) { type = NavType.StringType; nullable = true; defaultValue = null },
+    navArgument(Routes.PICK_DIRECTION_ARG) { type = NavType.StringType; nullable = true; defaultValue = null },
+    navArgument(Routes.PICK_CODE_ARG) { type = NavType.StringType; nullable = true; defaultValue = null },
+    navArgument(Routes.PICK_ROLE_ARG) { type = NavType.StringType; nullable = true; defaultValue = null },
+    navArgument(Routes.PICK_AFTER_ARG) { type = NavType.StringType; nullable = true; defaultValue = null },
+)
+
 /** Arguments de `Routes.TRIP_NEW_FROM_STOP` (partagés avec les tests de navigation). */
 internal val TRIP_NEW_FROM_STOP_ARGUMENTS = listOf(
     navArgument(Routes.TRIP_NEW_FROM_STOP_BOARD_ARG) { type = NavType.StringType; nullable = true; defaultValue = null },
@@ -74,6 +111,32 @@ object Routes {
     const val MAP = "map"
     const val MAP_PICK = "map-pick"
     const val TRIP_NEW = "trip-new"
+
+    /** Carte en mode choix d'un arrêt d'étape (C4) : couple, rôle (montée ou descente) et montée déjà choisie en arguments. */
+    const val PICK_LINE_ARG = "line"
+    const val PICK_DIRECTION_ARG = "dir"
+    const val PICK_CODE_ARG = "code"
+    const val PICK_ROLE_ARG = "role"
+    const val PICK_AFTER_ARG = "after"
+    const val MAP_PICK_STEP = "map-pick-step?$PICK_LINE_ARG={$PICK_LINE_ARG}&$PICK_DIRECTION_ARG={$PICK_DIRECTION_ARG}&$PICK_CODE_ARG={$PICK_CODE_ARG}&$PICK_ROLE_ARG={$PICK_ROLE_ARG}&$PICK_AFTER_ARG={$PICK_AFTER_ARG}"
+
+    fun mapPickStep(role: StepStopRole, constraint: PickConstraint): String =
+        "map-pick-step?$PICK_LINE_ARG=${Uri.encode(constraint.lineRef)}&$PICK_DIRECTION_ARG=${Uri.encode(constraint.directionRef)}" +
+            "&$PICK_CODE_ARG=${Uri.encode(constraint.lineCode)}&$PICK_ROLE_ARG=${if (role == StepStopRole.Alight) "alight" else "board"}" +
+            (constraint.afterStopRef?.let { "&$PICK_AFTER_ARG=${Uri.encode(it)}" } ?: "")
+
+    /** Carte ouverte sur la fiche d'un favori (C4, « Voir sur la carte » de E3) : arrêt, ligne et sens en arguments. */
+    const val FOCUS_STOP_ARG = "stop"
+    const val FOCUS_LINE_ARG = "line"
+    const val FOCUS_DIRECTION_ARG = "dir"
+    const val MAP_STOP = "map-stop?$FOCUS_STOP_ARG={$FOCUS_STOP_ARG}&$FOCUS_LINE_ARG={$FOCUS_LINE_ARG}&$FOCUS_DIRECTION_ARG={$FOCUS_DIRECTION_ARG}"
+
+    fun mapStop(focus: MapFocus) =
+        "map-stop?$FOCUS_STOP_ARG=${Uri.encode(focus.stopPointRef)}&$FOCUS_LINE_ARG=${Uri.encode(focus.lineRef)}&$FOCUS_DIRECTION_ARG=${Uri.encode(focus.directionRef)}"
+
+    const val TRIP_MAP = "trip-map/{tripId}"
+
+    fun tripMap(id: Long) = "trip-map/$id"
 
     /** Nouveau trajet préremplie depuis la carte (« + Trajet », « Ajouter à un trajet ») : montée, ligne et sens en arguments. */
     const val TRIP_NEW_FROM_STOP_BOARD_ARG = "board"
@@ -235,7 +298,13 @@ fun TbmNavHost(
                     }
                 },
             )
-            FavoriteDetailRoute(viewModel = viewModel, onClose = { navController.popBackStack() })
+            FavoriteDetailRoute(
+                viewModel = viewModel,
+                onClose = { navController.popBackStack() },
+                onShowOnMap = { favorite ->
+                    navController.navigate(Routes.mapStop(MapFocus(favorite.stopPointRef, favorite.lineRef, favorite.directionRef))) { launchSingleTop = true }
+                },
+            )
         }
         composable(Routes.ALERTS) {
             val viewModel: AlertsViewModel = viewModel(
@@ -298,17 +367,62 @@ fun TbmNavHost(
                     }
                 },
             )
-            TripDetailRoute(viewModel = viewModel, onBack = { navController.popBackStack() })
+            TripDetailRoute(
+                viewModel = viewModel,
+                onBack = { navController.popBackStack() },
+                onOpenMap = { navController.navigate(Routes.tripMap(tripId)) { launchSingleTop = true } },
+            )
         }
-        composable(Routes.TRIP_NEW) {
-            TripEditDestination(container, tripId = null, onClose = { navController.popBackStack() })
+        composable(
+            route = Routes.TRIP_MAP,
+            arguments = listOf(navArgument(Routes.TRIP_ID_ARG) { type = NavType.LongType }),
+        ) { entry ->
+            val tripId = checkNotNull(entry.arguments?.getLong(Routes.TRIP_ID_ARG))
+            // Même modèle de vue que le détail du trajet (onglet, départ choisi, résultats) : rien n'est recalculé en double.
+            val detailOwner = remember(entry) { runCatching { navController.getBackStackEntry(Routes.tripDetail(tripId)) }.getOrNull() }
+            val detailFactory = viewModelFactory {
+                initializer {
+                    TripDetailViewModel(tripId = tripId, trips = container.tripRepository, provider = container.tripResultsProvider, clock = container.clock)
+                }
+            }
+            val detail: TripDetailViewModel = if (detailOwner != null) {
+                viewModel(viewModelStoreOwner = detailOwner, factory = detailFactory)
+            } else {
+                viewModel(factory = detailFactory)
+            }
+            val viewModel: TripMapViewModel = viewModel(
+                factory = viewModelFactory {
+                    initializer {
+                        TripMapViewModel(
+                            detail = detail,
+                            catalog = container.stopCatalog,
+                            gtfs = container.gtfsRepository,
+                            departures = container.mapDepartureSource,
+                            clock = container.clock,
+                        )
+                    }
+                },
+            )
+            val surface = container.mapSurfaceOverride ?: remember { MapLibreSurface() }
+            TripMapRoute(viewModel = viewModel, surface = surface, onBack = { navController.popBackStack() })
+        }
+        composable(Routes.TRIP_NEW) { entry ->
+            TripEditDestination(
+                container, tripId = null, savedState = entry.savedStateHandle,
+                onPickOnMap = { role, constraint -> navController.navigate(Routes.mapPickStep(role, constraint)) { launchSingleTop = true } },
+                onClose = { navController.popBackStack() },
+            )
         }
         composable(
             route = Routes.TRIP_EDIT,
             arguments = listOf(navArgument(Routes.TRIP_ID_ARG) { type = NavType.LongType }),
         ) { entry ->
             val tripId = checkNotNull(entry.arguments?.getLong(Routes.TRIP_ID_ARG))
-            TripEditDestination(container, tripId = tripId, onClose = { navController.popBackStack() })
+            TripEditDestination(
+                container, tripId = tripId, savedState = entry.savedStateHandle,
+                onPickOnMap = { role, constraint -> navController.navigate(Routes.mapPickStep(role, constraint)) { launchSingleTop = true } },
+                onClose = { navController.popBackStack() },
+            )
         }
         composable(
             route = Routes.TRIP_NEW_FROM_STOP,
@@ -319,7 +433,11 @@ fun TbmNavHost(
             val direction = entry.arguments?.getString(Routes.TRIP_NEW_FROM_STOP_DIRECTION_ARG)
             // Arguments incomplets : un nouveau trajet ordinaire, jamais un plantage.
             val prefill = if (board != null && line != null && direction != null) TripPrefill(board, line, direction) else null
-            TripEditDestination(container, tripId = null, prefill = prefill, onClose = { navController.popBackStack() })
+            TripEditDestination(
+                container, tripId = null, prefill = prefill, savedState = entry.savedStateHandle,
+                onPickOnMap = { role, constraint -> navController.navigate(Routes.mapPickStep(role, constraint)) { launchSingleTop = true } },
+                onClose = { navController.popBackStack() },
+            )
         }
         composable(Routes.MAP) {
             MapDestination(
@@ -328,6 +446,41 @@ fun TbmNavHost(
                 onBack = { navController.popBackStack() },
                 onPicked = {},
                 onAddToTrip = { navController.navigate(Routes.tripNewFromStop(it)) { launchSingleTop = true } },
+            )
+        }
+        composable(Routes.MAP_STOP, arguments = MAP_STOP_ARGUMENTS) { entry ->
+            val stop = entry.arguments?.getString(Routes.FOCUS_STOP_ARG)
+            val line = entry.arguments?.getString(Routes.FOCUS_LINE_ARG)
+            val direction = entry.arguments?.getString(Routes.FOCUS_DIRECTION_ARG)
+            // Arguments incomplets : la carte libre (jamais de plantage).
+            val focus = if (stop != null && line != null && direction != null) MapFocus(stop, line, direction) else null
+            MapDestination(
+                container,
+                pickMode = false,
+                focus = focus,
+                onBack = { navController.popBackStack() },
+                onPicked = {},
+                onAddToTrip = { navController.navigate(Routes.tripNewFromStop(it)) { launchSingleTop = true } },
+            )
+        }
+        composable(Routes.MAP_PICK_STEP, arguments = MAP_PICK_STEP_ARGUMENTS) { entry ->
+            val line = entry.arguments?.getString(Routes.PICK_LINE_ARG)
+            val direction = entry.arguments?.getString(Routes.PICK_DIRECTION_ARG)
+            val code = entry.arguments?.getString(Routes.PICK_CODE_ARG)
+            val role = if (entry.arguments?.getString(Routes.PICK_ROLE_ARG) == "alight") StepStopRole.Alight else StepStopRole.Board
+            val after = entry.arguments?.getString(Routes.PICK_AFTER_ARG)
+            // Arguments incomplets : la carte de choix ordinaire (jamais de plantage).
+            val constraint = if (line != null && direction != null) {
+                PickConstraint(line, direction, code ?: "", alight = role == StepStopRole.Alight, afterStopRef = after)
+            } else {
+                null
+            }
+            MapDestination(
+                container,
+                pickMode = true,
+                pickConstraint = constraint,
+                onBack = { navController.popBackStack() },
+                onPicked = { ref -> finishPickStep(navController, role, ref) },
             )
         }
         composable(Routes.MAP_PICK) {
@@ -382,9 +535,11 @@ private fun MapDestination(
     onBack: () -> Unit,
     onPicked: (String) -> Unit,
     onAddToTrip: (TripPrefill) -> Unit = {},
+    pickConstraint: PickConstraint? = null,
+    focus: MapFocus? = null,
 ) {
     val viewModel: MapViewModel = viewModel(
-        key = if (pickMode) "map-pick" else "map",
+        key = if (pickMode) "map-pick" else if (focus != null) "map-stop" else "map",
         factory = viewModelFactory {
             initializer {
                 MapViewModel(
@@ -401,6 +556,8 @@ private fun MapDestination(
                     refreshAlerts = container.refreshAlerts,
                     retryImport = container.retryGtfsImport,
                     locationProvider = container.locationProvider,
+                    pickConstraint = pickConstraint,
+                    focus = focus,
                 )
             }
         },
@@ -410,7 +567,14 @@ private fun MapDestination(
 }
 
 @Composable
-private fun TripEditDestination(container: AppContainer, tripId: Long?, onClose: () -> Unit, prefill: TripPrefill? = null) {
+private fun TripEditDestination(
+    container: AppContainer,
+    tripId: Long?,
+    onClose: () -> Unit,
+    savedState: SavedStateHandle,
+    onPickOnMap: (StepStopRole, PickConstraint) -> Unit,
+    prefill: TripPrefill? = null,
+) {
     val viewModel: TripEditViewModel = viewModel(
         factory = viewModelFactory {
             initializer {
@@ -424,5 +588,20 @@ private fun TripEditDestination(container: AppContainer, tripId: Long?, onClose:
             }
         },
     )
-    TripEditRoute(viewModel = viewModel, onClose = onClose)
+    // Arrêts renvoyés par la carte (« Sur la carte ») : posés dans le champ voulu du formulaire, une seule fois.
+    val pickedBoard by savedState.getStateFlow<String?>(PICKED_BOARD_KEY, null).collectAsStateWithLifecycle()
+    val pickedAlight by savedState.getStateFlow<String?>(PICKED_ALIGHT_KEY, null).collectAsStateWithLifecycle()
+    LaunchedEffect(pickedBoard) {
+        pickedBoard?.let {
+            viewModel.onStopPicked(StepStopRole.Board, it)
+            savedState[PICKED_BOARD_KEY] = null
+        }
+    }
+    LaunchedEffect(pickedAlight) {
+        pickedAlight?.let {
+            viewModel.onStopPicked(StepStopRole.Alight, it)
+            savedState[PICKED_ALIGHT_KEY] = null
+        }
+    }
+    TripEditRoute(viewModel = viewModel, onClose = onClose, onPickOnMap = onPickOnMap)
 }

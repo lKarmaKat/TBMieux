@@ -6,6 +6,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.size
 import androidx.compose.ui.res.painterResource
+import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
@@ -44,6 +45,9 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.onClick
+import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
@@ -73,7 +77,7 @@ import dev.karmakat.tbmieux.ui.favorites.DirectionSuspectLabel
 import dev.karmakat.tbmieux.domain.RefreshProblem
 
 @Composable
-fun FavoriteDetailRoute(viewModel: FavoriteDetailViewModel, onClose: () -> Unit) {
+fun FavoriteDetailRoute(viewModel: FavoriteDetailViewModel, onClose: () -> Unit, onShowOnMap: (Favorite) -> Unit = {}) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     val formatter = rememberDepartureTextFormatter()
     val alertFormatter = rememberAlertTextFormatter()
@@ -92,6 +96,7 @@ fun FavoriteDetailRoute(viewModel: FavoriteDetailViewModel, onClose: () -> Unit)
         onRefresh = viewModel::refresh,
         onDelete = viewModel::delete,
         onAddWidget = viewModel::addWidget,
+        onShowOnMap = { (state as? FavoriteDetailUiState.Content)?.let { onShowOnMap(it.favorite) } },
     )
 }
 
@@ -105,6 +110,7 @@ fun FavoriteDetailScreen(
     onRefresh: () -> Unit,
     onDelete: () -> Unit,
     onAddWidget: () -> Unit = {},
+    onShowOnMap: () -> Unit = {},
 ) {
     Scaffold(
         topBar = {
@@ -131,7 +137,7 @@ fun FavoriteDetailScreen(
                 onRefresh = onRefresh,
                 modifier = Modifier.fillMaxSize().padding(innerPadding),
             ) {
-                DetailContent(state, formatter, alertFormatter, onDelete, onAddWidget, onRefresh)
+                DetailContent(state, formatter, alertFormatter, onDelete, onAddWidget, onRefresh, onShowOnMap)
             }
         }
     }
@@ -145,6 +151,7 @@ private fun DetailContent(
     onDelete: () -> Unit,
     onAddWidget: () -> Unit,
     onRetry: () -> Unit,
+    onShowOnMap: () -> Unit,
 ) {
     val favorite = state.favorite
     val departures = state.departures
@@ -198,6 +205,17 @@ private fun DetailContent(
         }
         if (!perturbed) AlertsSection(state, alertFormatter)
         if (!favorite.obsolete) {
+            val mapDescription = stringResource(R.string.detail_show_on_map_description, favorite.stopName)
+            OutlinedButton(
+                onClick = onShowOnMap,
+                modifier = Modifier.fillMaxWidth().defaultMinSize(minHeight = 48.dp).testTag(DETAIL_SHOW_ON_MAP_TAG).clearAndSetSemantics {
+                    contentDescription = mapDescription
+                    role = Role.Button
+                    onClick { onShowOnMap(); true }
+                },
+            ) {
+                Text(stringResource(R.string.detail_show_on_map))
+            }
             OutlinedButton(onClick = onAddWidget, modifier = Modifier.fillMaxWidth().padding(top = 8.dp)) {
                 Icon(Icons.Default.Add, contentDescription = null, modifier = Modifier.padding(end = 8.dp))
                 Text(stringResource(R.string.detail_add_widget))
@@ -286,6 +304,7 @@ private fun AlertsSection(state: FavoriteDetailUiState.Content, formatter: Alert
 
 /** Repère de test de l'état « Données indisponibles » de E3. */
 internal const val DETAIL_UNAVAILABLE_TAG = "detail-unavailable"
+const val DETAIL_SHOW_ON_MAP_TAG = "detail_show_on_map"
 
 /** Favori obsolète : message et proposition de suppression (avec la confirmation habituelle) ; aucune requête réseau. */
 @Composable

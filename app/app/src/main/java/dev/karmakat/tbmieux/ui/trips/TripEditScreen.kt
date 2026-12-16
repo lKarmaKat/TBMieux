@@ -57,6 +57,9 @@ import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.disabled
+import androidx.compose.ui.semantics.onClick
+import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
@@ -94,6 +97,8 @@ class TripEditActions(
     val selectBoard: (LineStop) -> Unit = {},
     val selectAlight: (LineStop) -> Unit = {},
     val selectMargin: (Int) -> Unit = {},
+    /** « Sur la carte » : ouvre la carte pour choisir l'arrêt de montée ou de descente (C4). */
+    val pickOnMap: (StepStopRole, dev.karmakat.tbmieux.domain.PickConstraint) -> Unit = { _, _ -> },
     val confirmStep: () -> Unit = {},
     val toggleDay: (DayOfWeek) -> Unit = {},
     val setStart: (LocalTime) -> Unit = {},
@@ -104,8 +109,13 @@ class TripEditActions(
     val retryLoad: () -> Unit = {},
 ) {
     companion object {
-        fun of(viewModel: TripEditViewModel, onBack: () -> Unit) = TripEditActions(
+        fun of(
+            viewModel: TripEditViewModel,
+            onBack: () -> Unit,
+            pickOnMap: (StepStopRole, dev.karmakat.tbmieux.domain.PickConstraint) -> Unit = { _, _ -> },
+        ) = TripEditActions(
             onBack = onBack,
+            pickOnMap = pickOnMap,
             onNameChange = viewModel::onNameChange,
             addItinerary = viewModel::addItinerary,
             removeItinerary = viewModel::removeItinerary,
@@ -132,12 +142,16 @@ class TripEditActions(
 }
 
 @Composable
-fun TripEditRoute(viewModel: TripEditViewModel, onClose: () -> Unit) {
+fun TripEditRoute(
+    viewModel: TripEditViewModel,
+    onClose: () -> Unit,
+    onPickOnMap: (StepStopRole, dev.karmakat.tbmieux.domain.PickConstraint) -> Unit = { _, _ -> },
+) {
     val state by viewModel.state.collectAsStateWithLifecycle()
     LaunchedEffect(viewModel) {
         viewModel.events.collect { onClose() }
     }
-    TripEditScreen(state, TripEditActions.of(viewModel, onClose))
+    TripEditScreen(state, TripEditActions.of(viewModel, onClose, onPickOnMap))
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -378,6 +392,13 @@ private fun StepFormCard(form: StepForm, isFirstStep: Boolean, actions: TripEdit
                 enabled = form.stops != null,
                 onClick = { picker = Picker.Board },
             )
+            StopChoiceButtons(
+                which = StepStopRole.Board,
+                mapEnabled = form.line != null && form.direction != null && form.stops != null,
+                searchEnabled = form.stops != null,
+                onMap = { mapConstraint(form, StepStopRole.Board)?.let { actions.pickOnMap(StepStopRole.Board, it) } },
+                onSearch = { picker = Picker.Board },
+            )
             FormField(
                 label = stringResource(R.string.trip_form_direction),
                 value = form.direction?.label ?: if (form.line == null) needLine else choose,
@@ -389,6 +410,13 @@ private fun StepFormCard(form: StepForm, isFirstStep: Boolean, actions: TripEdit
                 value = form.alight?.name ?: if (form.line == null) needLine else if (form.stops == null && !form.stopsFailed) loading else choose,
                 enabled = form.stops != null,
                 onClick = { picker = Picker.Alight },
+            )
+            StopChoiceButtons(
+                which = StepStopRole.Alight,
+                mapEnabled = form.line != null && form.direction != null && form.stops != null,
+                searchEnabled = form.stops != null,
+                onMap = { mapConstraint(form, StepStopRole.Alight)?.let { actions.pickOnMap(StepStopRole.Alight, it) } },
+                onSearch = { picker = Picker.Alight },
             )
             if (form.stopsFailed) {
                 Text(stringResource(R.string.trip_form_stops_failed), color = MaterialTheme.colorScheme.error)
@@ -457,6 +485,54 @@ private fun StepFormCard(form: StepForm, isFirstStep: Boolean, actions: TripEdit
         null -> Unit
     }
 }
+
+/** Ce que la carte doit proposer pour [role] : le tracé du couple choisi et, pour la descente, seulement les arrêts après la montée. */
+private fun mapConstraint(form: StepForm, role: StepStopRole): dev.karmakat.tbmieux.domain.PickConstraint? {
+    val line = form.line ?: return null
+    val direction = form.direction ?: return null
+    return dev.karmakat.tbmieux.domain.PickConstraint(
+        lineRef = line.lineRef,
+        directionRef = direction.directionRef,
+        lineCode = line.code,
+        alight = role == StepStopRole.Alight,
+        afterStopRef = if (role == StepStopRole.Alight) form.board?.stopPointRef else null,
+    )
+}
+
+/** « Sur la carte » et « Rechercher » sous un champ d'arrêt (specs/09 §3.6) : deux manières de choisir le même arrêt. */
+@Composable
+private fun StopChoiceButtons(which: StepStopRole, mapEnabled: Boolean, searchEnabled: Boolean, onMap: () -> Unit, onSearch: () -> Unit) {
+    val board = which == StepStopRole.Board
+    val mapLabel = stringResource(R.string.trip_form_on_map)
+    val searchLabel = stringResource(R.string.trip_form_search)
+    val mapDescription = stringResource(if (board) R.string.trip_form_on_map_board_description else R.string.trip_form_on_map_alight_description)
+    val searchDescription = stringResource(if (board) R.string.trip_form_search_board_description else R.string.trip_form_search_alight_description)
+    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        OutlinedButton(
+            onClick = onMap,
+            enabled = mapEnabled,
+            modifier = Modifier.weight(1f).defaultMinSize(minHeight = 48.dp).testTag(if (board) STEP_BOARD_ON_MAP_TAG else STEP_ALIGHT_ON_MAP_TAG).clearAndSetSemantics {
+                contentDescription = mapDescription
+                role = Role.Button
+                if (mapEnabled) onClick { onMap(); true } else disabled()
+            },
+        ) { Text(mapLabel, maxLines = 1) }
+        OutlinedButton(
+            onClick = onSearch,
+            enabled = searchEnabled,
+            modifier = Modifier.weight(1f).defaultMinSize(minHeight = 48.dp).testTag(if (board) STEP_BOARD_SEARCH_TAG else STEP_ALIGHT_SEARCH_TAG).clearAndSetSemantics {
+                contentDescription = searchDescription
+                role = Role.Button
+                if (searchEnabled) onClick { onSearch(); true } else disabled()
+            },
+        ) { Text(searchLabel, maxLines = 1) }
+    }
+}
+
+const val STEP_BOARD_ON_MAP_TAG = "step_board_on_map"
+const val STEP_ALIGHT_ON_MAP_TAG = "step_alight_on_map"
+const val STEP_BOARD_SEARCH_TAG = "step_board_search"
+const val STEP_ALIGHT_SEARCH_TAG = "step_alight_search"
 
 /** Les arrêts homonymes (un par sens, souvent) sont numérotés pour être distingués. */
 @Composable

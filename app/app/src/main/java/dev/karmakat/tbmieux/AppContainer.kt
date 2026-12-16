@@ -237,6 +237,7 @@ class AppContainer(
             override suspend fun passagesOn(stopRef: String, lineRef: String, directionRef: String, date: java.time.LocalDate) =
                 current.passagesOn(stopRef, lineRef, directionRef, date)
             override suspend fun course(tripId: Long, boardingStopIndex: Int?) = current.course(tripId, boardingStopIndex)
+            override suspend fun stopSequences(lineRef: String, directionRef: String) = current.stopSequences(lineRef, directionRef)
         }
     }
 

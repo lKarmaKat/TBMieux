@@ -99,6 +99,8 @@
     <!-- E3 : Détail d'un favori -->
     <string name="detail_title">Détail du favori</string>
     <string name="detail_next_departures">Prochains passages</string>
+    <string name="detail_show_on_map">Voir sur la carte</string>
+    <string name="detail_show_on_map_description">Voir sur la carte : arrêt %1$s</string>
     <string name="detail_add_widget">Ajouter un widget</string>
     <string name="detail_add_widget_unsupported">Votre écran d\'accueil ne permet pas d\'ajouter un widget depuis l\'application. Utilisez le sélecteur de widgets (appui long sur l\'écran d\'accueil).</string>
     <string name="detail_add_widget_failed">Impossible de demander l\'ajout du widget. Réessayez ou utilisez le sélecteur de widgets.</string>
@@ -381,6 +383,12 @@
     <string name="trip_form_title">Nouvelle étape</string>
     <string name="trip_form_line">Ligne</string>
     <string name="trip_form_board">Monter à</string>
+    <string name="trip_form_on_map">Sur la carte</string>
+    <string name="trip_form_search">Rechercher</string>
+    <string name="trip_form_on_map_board_description">Sur la carte : choisir l\'arrêt de montée</string>
+    <string name="trip_form_on_map_alight_description">Sur la carte : choisir l\'arrêt de descente</string>
+    <string name="trip_form_search_board_description">Rechercher : l\'arrêt de montée dans la liste</string>
+    <string name="trip_form_search_alight_description">Rechercher : l\'arrêt de descente dans la liste</string>
     <string name="trip_form_direction">Sens</string>
     <string name="trip_form_alight">Descendre à</string>
     <string name="trip_form_margin">Marge de marche avant cette étape</string>
@@ -547,11 +555,36 @@
     <string name="widget_trips_row_invalid">%1$s, itinéraire %2$d, à corriger</string>
     <string name="widget_trips_arrival">→ %1$s</string>
 
+    <!-- Carte d'un trajet (C4) -->
+    <string name="trip_view_on_map">Voir sur la carte</string>
+    <string name="trip_view_on_map_description">Voir sur la carte : tracé de l\'itinéraire choisi</string>
+    <string name="trip_map_title">Carte : %1$s</string>
+    <string name="trip_map_description">Carte du trajet. Les mêmes informations sont dans la liste des étapes sous la carte.</string>
+    <string name="trip_map_board_here">Monter ici · %1$s</string>
+    <string name="trip_map_failed">Impossible de dessiner l\'itinéraire sur la carte. La liste des étapes reste disponible.</string>
+    <string name="trip_map_no_overlay">Aucun tracé à afficher pour cet itinéraire.</string>
+    <string name="trip_map_loading">Chargement du tracé…</string>
+    <string name="trip_map_retry">Réessayer</string>
+    <string name="trip_map_next_departures">Prochains départs de la ligne %1$s à %2$s</string>
+    <string name="trip_map_next_departures_loading">Chargement des prochains départs…</string>
+    <string name="trip_map_next_departures_failed">Prochains départs indisponibles pour le moment.</string>
+    <string name="trip_map_next_departures_none">Aucun passage prévu.</string>
+    <string name="trip_map_step_alight">→ %1$s</string>
+    <string name="trip_map_bus_description">départ à %1$s</string>
+    <string name="trip_map_bus_used">, bus de cet itinéraire</string>
+    <string name="trip_map_bus_used_marker">★</string>
+    <string name="trip_map_step_spoken_stops">Étape %1$d, ligne %2$s, de %3$s à %4$s</string>
+    <string name="trip_map_step_spoken_board">Étape %1$d, ligne %2$s, monter à %3$s</string>
+
     <!-- Carte des arrêts et fiche d'arrêt (C1) -->
     <string name="add_choose_on_map">Choisir sur la carte</string>
     <string name="add_choose_on_map_description">Choisir sur la carte : ouvre la carte pour toucher l\'arrêt</string>
     <string name="map_open_description">Carte des arrêts : ouvrir</string>
     <string name="map_pick_title">Choisir un arrêt</string>
+    <string name="map_pick_board_hint">Ligne %1$s : touchez l\'arrêt où vous montez</string>
+    <string name="map_pick_alight_hint">Ligne %1$s : seuls les arrêts après la montée sont proposés</string>
+    <string name="map_pick_alight_any_hint">Ligne %1$s : touchez l\'arrêt où vous descendez</string>
+    <string name="map_pick_order_unknown">Ligne %1$s : ordre des arrêts inconnu, tous les arrêts de la ligne sont proposés</string>
     <string name="map_description">Carte des arrêts. Sans la carte, utilisez la recherche et la liste des arrêts proches.</string>
     <string name="map_search_hint">Rechercher un arrêt</string>
     <string name="map_search_clear">Effacer la recherche</string>
