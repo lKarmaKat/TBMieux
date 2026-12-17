@@ -261,3 +261,8 @@ Retours de KarmaKat : fond de carte indisponible, horaires des itinéraires abse
 - Icône « à l'approche » : maquette (3 options), option B retenue (bus de profil + chevrons) ; `ic_approaching` / `ic_widget_approaching`, `DepartureTextFormatter.isApproaching`, `WidgetUiModel.primaryApproaching` / `WidgetRowModel.approaching`, `ApproachingTime` (Glance), `DepartureTimeView` et détail du favori.
 - Tests : `DelayedDeparturesTest`, `DepartureTextFormatterTest`, `WidgetUiModelFactoryTest`.
 - À vérifier sur appareil : un vrai bus en retard apparaît-il ? Si non, relever l'arrêt, la ligne et l'heure pour regarder la réponse brute.
+
+## v0.18.0 — widget : retard et perturbation (17/12)
+- Demande de KarmaKat : un bus en retard s'affichait « 20:34 » alors qu'il passait à 20:38. Constat : `DeparturePresenter` affiche déjà l'heure **prévue** (temps réel) quand elle existe ; si l'heure affichée reste la théorique, c'est que stop-monitoring renvoie lui-même prévue = théorique (non confirmé, à vérifier sur appareil : icône horloge rouge présente ou non).
+- Ajout : icône « retard » (horloge rouge, `ic_widget_late`, `DepartureTextFormatter.isLate` = temps réel et écart ≥ 1 min) devant l'heure ou les minutes estimées, tous formats de widget. « À l'approche » garde la priorité.
+- Perturbation : le triangle rouge est remplacé par un **point rouge** au coin de la pastille de ligne (`LineBadgeWidget(alertDot)`). L'icône « information » reste.

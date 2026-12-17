@@ -43,6 +43,8 @@ data class WidgetUiModel(
     val primaryTheoretical: Boolean = false,
     /** Le passage affiché est « À l'approche » : icône bus + chevrons devant le texte. */
     val primaryApproaching: Boolean = false,
+    /** Le passage affiché est en retard (heure estimée) : icône « retard » devant le texte. */
+    val primaryLate: Boolean = false,
     val alert: AlertLevel,
     /** Libellé de l'icône d'alerte (« Perturbation », « Information ») ; `null` sans alerte. */
     val alertLabel: String?,
@@ -65,6 +67,8 @@ data class WidgetRowModel(
     val theoretical: List<Boolean> = emptyList(),
     /** Parallèle à [passages] : vrai pour « À l'approche » (icône bus + chevrons). */
     val approaching: List<Boolean> = emptyList(),
+    /** Parallèle à [passages] : vrai pour un passage en retard (icône « retard »). */
+    val late: List<Boolean> = emptyList(),
     /** « Aucun passage prévu », « Non chargé », « Données anciennes » ; `null` quand il y a des passages. */
     val message: String?,
     val dimmed: Boolean,
@@ -118,6 +122,7 @@ class WidgetUiModelFactory(private val resources: Resources) {
                     isDeparture = true,
                     primaryTheoretical = formatter.isTheoretical(first),
                     primaryApproaching = formatter.isApproaching(first),
+                    primaryLate = formatter.isLate(first),
                     description = spoken.joinToString(", "),
                     refreshDescription = refreshDescription, refreshing = refreshing,
                 )
@@ -215,6 +220,7 @@ class WidgetUiModelFactory(private val resources: Resources) {
         var passages = emptyList<String>()
         var theoretical = emptyList<Boolean>()
         var approaching = emptyList<Boolean>()
+        var late = emptyList<Boolean>()
         var message: String? = null
         var dimmed = false
         when (state) {
@@ -222,6 +228,7 @@ class WidgetUiModelFactory(private val resources: Resources) {
                 passages = state.nextDepartures.map(formatter::short)
                 theoretical = state.nextDepartures.map(formatter::isTheoretical)
                 approaching = state.nextDepartures.map(formatter::isApproaching)
+                late = state.nextDepartures.map(formatter::isLate)
                 state.nextDepartures.forEachIndexed { index, departure ->
                     val text = formatter.spoken(departure, first = index == 0)
                     spoken += resources.getString(if (index == 0) R.string.spoken_next else R.string.spoken_then, text)
@@ -263,6 +270,7 @@ class WidgetUiModelFactory(private val resources: Resources) {
             passages = passages,
             theoretical = theoretical,
             approaching = approaching,
+            late = late,
             message = message,
             dimmed = dimmed,
             alert = favorite.alert,
@@ -307,6 +315,7 @@ class WidgetUiModelFactory(private val resources: Resources) {
         isDeparture: Boolean,
         primaryTheoretical: Boolean = false,
         primaryApproaching: Boolean = false,
+        primaryLate: Boolean = false,
         description: String,
         refreshDescription: String,
         refreshing: Boolean,
@@ -321,6 +330,7 @@ class WidgetUiModelFactory(private val resources: Resources) {
         isDeparture = isDeparture,
         primaryTheoretical = primaryTheoretical,
         primaryApproaching = primaryApproaching,
+        primaryLate = primaryLate,
         alert = favorite.alert,
         alertLabel = when (favorite.alert) {
             AlertLevel.None -> null

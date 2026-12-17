@@ -41,6 +41,9 @@ class DepartureTextFormatter(private val resources: Resources) {
     /** Vrai pour « À l'approche » (moins d'une minute, temps réel ou non) : à signaler par l'icône bus + chevrons. */
     fun isApproaching(departure: DepartureDisplay): Boolean = departure.label == TimeLabel.Approaching
 
+    /** Vrai pour un passage en temps réel en retard d'au moins 1 min : le widget l'affiche avec l'icône « retard » (l'heure montrée est déjà l'estimée). */
+    fun isLate(departure: DepartureDisplay): Boolean = departure.realTime && (departure.deviationMinutes ?: 0) > 0
+
     /** « +2 min » (retard) ou « −1 min » (avance). */
     fun deviation(minutes: Int): String =
         if (minutes > 0) resources.getString(R.string.departure_late, minutes) else resources.getString(R.string.departure_early, -minutes)

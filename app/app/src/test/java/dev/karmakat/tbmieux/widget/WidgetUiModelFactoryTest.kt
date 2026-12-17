@@ -83,6 +83,14 @@ class WidgetUiModelFactoryTest {
     }
 
     @Test
+    fun `retard - icone retard sur l'heure estimee, absente sans retard`() {
+        val m = model(data(inMinutes = 10, late = 4))
+        assertTrue(m.primaryLate)
+        assertEquals(listOf(true), factory.createList(7, listOf(data(inMinutes = 10, late = 4)), false).rows.single().late.take(1))
+        assertFalse(model(data(inMinutes = 10)).primaryLate)
+    }
+
+    @Test
     fun `retard annonce a l'oral`() {
         val m = model(data(inMinutes = 10, late = 2))
         assertEquals("10 min", m.primaryText)

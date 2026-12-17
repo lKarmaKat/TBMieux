@@ -31,6 +31,7 @@ import androidx.glance.text.Text
 import androidx.glance.text.TextStyle
 import androidx.glance.unit.ColorProvider
 import dev.karmakat.tbmieux.R
+import dev.karmakat.tbmieux.domain.AlertLevel
 
 /** Hauteur de l'en-tête : le bouton d'actualisation y tient en 48 dp. */
 private val HeaderHeight = 48.dp
@@ -107,7 +108,7 @@ private fun FavoriteRow(row: WidgetRowModel, large: Boolean) {
             .semantics { contentDescription = row.description },
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        LineBadgeWidget(row.lineCode, fontSize = 14.sp)
+        LineBadgeWidget(row.lineCode, fontSize = 14.sp, alertDot = row.alert == AlertLevel.Perturbation)
         Spacer(modifier = GlanceModifier.width(8.dp))
         Column(modifier = GlanceModifier.defaultWeight(), verticalAlignment = Alignment.CenterVertically) {
             Text(text = row.stopName, style = TextStyle(color = textColor, fontWeight = FontWeight.Medium, fontSize = 13.sp), maxLines = 1)
@@ -121,6 +122,12 @@ private fun FavoriteRow(row: WidgetRowModel, large: Boolean) {
                 row.passages.forEachIndexed { index, text ->
                     if (row.theoretical.getOrElse(index) { false }) {
                         TheoreticalTime(text, colors.onSurfaceVariant, 12.sp)
+                    } else if (row.late.getOrElse(index) { false } && !row.approaching.getOrElse(index) { false }) {
+                        LateTime(
+                            text, textColor,
+                            if (index == 0) (if (large) 18.sp else 16.sp) else 12.sp,
+                            if (index == 0) FontWeight.Bold else FontWeight.Normal,
+                        )
                     } else if (row.approaching.getOrElse(index) { false }) {
                         ApproachingTime(
                             text, textColor,

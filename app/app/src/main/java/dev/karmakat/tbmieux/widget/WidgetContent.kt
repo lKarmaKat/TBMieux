@@ -130,7 +130,7 @@ private fun CompactLayout(model: WidgetUiModel, bodyIntent: Intent) {
             verticalAlignment = Alignment.CenterVertically,
         ) {
             model.lineCode?.let { code ->
-                LineBadgeWidget(code, fontSize = 16.sp)
+                LineBadgeWidget(code, fontSize = 16.sp, alertDot = model.alert == AlertLevel.Perturbation)
                 Spacer(modifier = GlanceModifier.width(8.dp))
             }
             Column(modifier = GlanceModifier.defaultWeight(), verticalAlignment = Alignment.CenterVertically) {
@@ -142,6 +142,8 @@ private fun CompactLayout(model: WidgetUiModel, bodyIntent: Intent) {
                         TheoreticalTime(model.primaryText, colors.onSurfaceVariant, 14.sp)
                     } else if (model.primaryApproaching) {
                         ApproachingTime(model.primaryText, textColor, 18.sp, FontWeight.Bold)
+                    } else if (model.primaryLate) {
+                        LateTime(model.primaryText, textColor, 18.sp, FontWeight.Bold)
                     } else {
                         Text(
                             text = model.primaryText,
@@ -169,7 +171,23 @@ private fun CompactLayout(model: WidgetUiModel, bodyIntent: Intent) {
  * est portée par la cible qui contient la pastille.
  */
 @Composable
-internal fun LineBadgeWidget(code: String, fontSize: TextUnit, name: String? = null) {
+internal fun LineBadgeWidget(code: String, fontSize: TextUnit, name: String? = null, alertDot: Boolean = false) {
+    Box(contentAlignment = Alignment.TopEnd) {
+        LineBadgeBody(code, fontSize, name)
+        if (alertDot) AlertDot()
+    }
+}
+
+/** Petit point rouge posé au-dessus du coin de la pastille : perturbation en cours, sans le triangle alarmiste. Décoratif (la description du corps le dit). */
+@Composable
+private fun AlertDot() {
+    Box(
+        modifier = GlanceModifier.size(9.dp).background(GlanceTheme.colors.error).cornerRadius(5.dp),
+    ) {}
+}
+
+@Composable
+private fun LineBadgeBody(code: String, fontSize: TextUnit, name: String?) {
     val colors = lineBadgeColors(code, name)
     Box(
         modifier = GlanceModifier
@@ -205,6 +223,21 @@ internal fun TheoreticalTime(text: String, color: ColorProvider, fontSize: TextU
     }
 }
 
+/** Passage en retard : icône « retard » (horloge) décorative puis l'heure estimée ; la description du corps dit le retard. */
+@Composable
+internal fun LateTime(text: String, color: ColorProvider, fontSize: TextUnit, fontWeight: FontWeight) {
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Image(
+            provider = ImageProvider(R.drawable.ic_widget_late),
+            contentDescription = null,
+            modifier = GlanceModifier.size((fontSize.value).dp),
+            colorFilter = ColorFilter.tint(GlanceTheme.colors.error),
+        )
+        Spacer(modifier = GlanceModifier.width(3.dp))
+        Text(text = text, style = TextStyle(color = color, fontWeight = fontWeight, fontSize = fontSize), maxLines = 1)
+    }
+}
+
 /** « À l'approche » : icône bus + chevrons (décorative, la description du corps le dit) puis le texte. */
 @Composable
 internal fun ApproachingTime(text: String, color: ColorProvider, fontSize: TextUnit, fontWeight: FontWeight) {
@@ -222,9 +255,9 @@ internal fun ApproachingTime(text: String, color: ColorProvider, fontSize: TextU
 
 @Composable
 internal fun AlertIcon(level: AlertLevel) {
+    // La perturbation est un point rouge sur la pastille de ligne ([LineBadgeWidget]), plus un triangle.
     val (icon, tint) = when (level) {
-        AlertLevel.None -> return
-        AlertLevel.Perturbation -> R.drawable.ic_widget_warning to GlanceTheme.colors.error
+        AlertLevel.None, AlertLevel.Perturbation -> return
         AlertLevel.Information -> R.drawable.ic_widget_info to GlanceTheme.colors.onSurfaceVariant
     }
     Spacer(modifier = GlanceModifier.width(4.dp))
