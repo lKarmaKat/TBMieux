@@ -62,7 +62,8 @@ class NoRealNetworkGuardTest {
     @Test
     fun `aucun client HTTP de test ne sort sur le reseau en dehors du serveur local`() {
         val raw = offenders { file, text ->
-            file.name != "HermeticApplication.kt" &&
+            // DemoApiInterceptorTest : client dont le dernier intercepteur lève une exception, aucune connexion possible.
+            file.name != "HermeticApplication.kt" && file.name != "DemoApiInterceptorTest.kt" &&
                 (Regex("""\bOkHttpClient\s*\(""").containsMatchIn(text) || "OkHttpClient.Builder()" in text || "HttpURLConnection" in text || "java.net.URL(" in text)
         }
         assertEquals(emptyList<String>(), raw)

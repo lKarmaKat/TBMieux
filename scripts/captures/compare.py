@@ -17,6 +17,7 @@ MAPPING = {
     "carte-1-arrets-proches": "specs/carte/maquette-{t}-1-arret.png",
     "carte-2-fiche-mi-hauteur": "specs/carte/fiche-{t}-1-fiche-mi-hauteur.png",
     "carte-3-fiche-plein-ecran": "specs/carte/fiche-{t}-2-fiche-plein-ecran.png",
+    "carte-4-fiche-un-sens": "specs/carte/fiche-{t}-1-fiche-mi-hauteur.png",
     "widget-1-compact": None,
     "widget-2-compact-large": None,
     "widget-3-compact-alerte": None,

@@ -9,6 +9,7 @@ import android.content.pm.PackageManager
 import android.provider.Settings
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.material.icons.filled.ArrowDropDown
 import androidx.compose.material3.FilledTonalButton
 import androidx.core.app.ActivityCompat
 import androidx.core.content.ContextCompat
@@ -655,6 +656,11 @@ private fun StopSheetContent(
         if (sheet.wheelchair == Wheelchair.Accessible) R.string.sheet_title_accessible_description else R.string.sheet_title_description,
         sheet.stop.name,
     )
+    val picked = sheet.selectedCouple
+    if (!sheet.expanded && picked != null) {
+        SelectedSheetContent(state, sheet, picked, presenter, formatter, titleDescription, onClose, onToggleExpanded, onStar, onRefresh, onChoose, onSetDetent, onDetentUp, onDetentDown, onToggleDetent, onAddToTrip)
+        return
+    }
     Column(Modifier.fillMaxWidth().testTag(MAP_SHEET_TAG).verticalScroll(rememberScrollState()).padding(bottom = 12.dp)) {
         SheetHandle(sheet.detent, onDetentUp, onDetentDown, onToggleDetent)
         Row(Modifier.fillMaxWidth().padding(start = 16.dp, end = 4.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -1091,4 +1097,131 @@ private fun Context.startActivitySafely(intent: Intent, onFailure: () -> Unit) {
     } catch (e: ActivityNotFoundException) {
         onFailure()
     }
+}
+
+
+/**
+ * Fiche d'un seul sens (maquette `fiche-*-1-fiche-mi-hauteur`) : en-tête centré (pastille, arrêt, sens ▾ avec « (2 sens, 1 autre ligne) »),
+ * pastilles Favori et + Trajet, carte des prochains passages. Le sens ▾ rouvre la liste de tous les sens.
+ */
+@OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
+@Composable
+private fun SelectedSheetContent(
+    state: MapUiState,
+    sheet: StopSheet,
+    couple: Couple,
+    presenter: DeparturePresenter,
+    formatter: DepartureTextFormatter,
+    titleDescription: String,
+    onClose: () -> Unit,
+    onToggleExpanded: () -> Unit,
+    onStar: (CoupleKey) -> Unit,
+    onRefresh: () -> Unit,
+    onChoose: () -> Unit,
+    onSetDetent: (SheetDetent) -> Unit,
+    onDetentUp: () -> Unit,
+    onDetentDown: () -> Unit,
+    onToggleDetent: () -> Unit,
+    onAddToTrip: () -> Unit,
+) {
+    val resources = androidx.compose.ui.platform.LocalContext.current.resources
+    val sens = sheet.couples.count { it.line.lineRef == couple.line.lineRef }
+    val others = sheet.couples.map { it.line.lineRef }.distinct().count { it != couple.line.lineRef }
+    val summary = if (others == 0) stringResource(R.string.sheet_summary_sens, sens)
+    else stringResource(R.string.sheet_summary_sens_other, sens, resources.getQuantityString(R.plurals.sheet_other_lines, others, others))
+    val starred = state.favoriteOf(couple.key) != null
+    val passages = sheet.passagesOf(couple.key, state.now, presenter, SELECTED_PASSAGES)
+    val canChoose = sheet.couples.size > 1
+    val directionDescription = stringResource(R.string.sheet_direction_menu_description, couple.spokenLabel ?: couple.label)
+    val refreshDescription = stringResource(if (sheet.refreshing) R.string.sheet_refreshing_description else R.string.sheet_refresh_description)
+    Column(Modifier.fillMaxWidth().testTag(MAP_SHEET_TAG).verticalScroll(rememberScrollState()).padding(bottom = 12.dp)) {
+        SheetHandle(sheet.detent, onDetentUp, onDetentDown, onToggleDetent)
+        Row(Modifier.fillMaxWidth().padding(end = 4.dp), horizontalArrangement = Arrangement.End) {
+            IconButton(onClick = onRefresh, Modifier.size(48.dp).testTag(MAP_REFRESH_TAG).semantics { contentDescription = refreshDescription }, enabled = !sheet.refreshing) {
+                if (sheet.refreshing) CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp) else Icon(Icons.Default.Refresh, contentDescription = null)
+            }
+            IconButton(onClick = onClose, Modifier.size(48.dp).testTag(MAP_SHEET_CLOSE_TAG)) {
+                Icon(Icons.Default.Close, contentDescription = stringResource(R.string.sheet_close))
+            }
+        }
+        Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+            LineBadge(couple.line.code, official = state.colors[couple.key.lineRef], large = true)
+            Text(
+                sheet.stop.name,
+                Modifier.padding(top = 8.dp).clearAndSetSemantics { contentDescription = titleDescription; heading() },
+                style = MaterialTheme.typography.headlineSmall,
+                fontWeight = FontWeight.Bold,
+                textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+            )
+            Row(
+                Modifier.defaultMinSize(minHeight = 48.dp).testTag(MAP_EXPAND_TAG)
+                    .then(
+                        if (canChoose) Modifier.clickable(role = Role.Button) { onToggleExpanded() }
+                            .clearAndSetSemantics { contentDescription = directionDescription; role = Role.Button; onClick { onToggleExpanded(); true } }
+                        else Modifier.clearAndSetSemantics { contentDescription = directionDescription },
+                    ),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
+                Text(stringResource(R.string.timetable_row_terminus, couple.label), style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
+                if (canChoose) Icon(Icons.Default.ArrowDropDown, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
+                if (canChoose) Text(summary, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+            if (state.pickMode) ChooseButton(sheet.stop.name, onChoose, Modifier.padding(vertical = 4.dp))
+            val starDescription = stringResource(R.string.star_description, couple.line.code, couple.spokenLabel ?: couple.label, sheet.stop.name)
+            val starAction = stringResource(if (starred) R.string.star_remove_action else R.string.star_add_action)
+            androidx.compose.foundation.layout.FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                FilledTonalButton(
+                    onClick = { onStar(couple.key) },
+                    shape = androidx.compose.foundation.shape.CircleShape,
+                    modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag(starTag(couple.key)).clearAndSetSemantics {
+                        contentDescription = starDescription
+                        role = Role.Checkbox
+                        toggleableState = if (starred) androidx.compose.ui.state.ToggleableState.On else androidx.compose.ui.state.ToggleableState.Off
+                        onClick(label = starAction) { onStar(couple.key); true }
+                    },
+                ) { Text((if (starred) "★ " else "☆ ") + stringResource(R.string.sheet_favorite_chip)) }
+                if (!state.pickMode) AddToTripChip(couple, onAddToTrip)
+            }
+        }
+        PassagesStatus(sheet)
+        Surface(
+            Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
+            shape = RoundedCornerShape(24.dp),
+            color = MaterialTheme.colorScheme.surface,
+            border = androidx.compose.foundation.BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+        ) {
+            Column(Modifier.padding(16.dp).testTag(coupleTag(couple.key)), horizontalAlignment = Alignment.CenterHorizontally) {
+                when {
+                    passages.isNotEmpty() -> Row(horizontalArrangement = Arrangement.spacedBy(14.dp), verticalAlignment = Alignment.CenterVertically) {
+                        passages.forEach { DepartureTimeView(it, formatter, MaterialTheme.typography.titleMedium) }
+                    }
+                    sheet.passages is SheetPassages.Loaded -> Text(stringResource(R.string.sheet_passages_none), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                    else -> Unit
+                }
+            }
+        }
+        if (sheet.wheelchair == Wheelchair.Accessible) AccessibleChip(Modifier.align(Alignment.CenterHorizontally))
+        if (!state.pickMode) {
+            val allDescription = stringResource(R.string.sheet_all_timetables_description)
+            TextButton(
+                onClick = { onSetDetent(SheetDetent.Full) },
+                Modifier.align(Alignment.CenterHorizontally).defaultMinSize(minHeight = 48.dp).testTag(SHEET_ALL_TIMETABLES_TAG).semantics { contentDescription = allDescription },
+            ) { Text(stringResource(R.string.sheet_all_timetables)) }
+        }
+        if (sheet.routeUnavailable) {
+            Text(stringResource(R.string.sheet_route_unavailable), Modifier.padding(horizontal = 16.dp, vertical = 4.dp), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+    }
+}
+
+/** Pastille « + Trajet » seule (le sens est choisi : actif). */
+@Composable
+private fun AddToTripChip(couple: Couple, onAddToTrip: () -> Unit) {
+    val description = stringResource(R.string.sheet_add_trip_description, couple.line.code, couple.spokenLabel ?: couple.label)
+    FilledTonalButton(
+        onClick = onAddToTrip,
+        shape = androidx.compose.foundation.shape.CircleShape,
+        modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag(MAP_ADD_TRIP_TAG).semantics { contentDescription = description },
+    ) { Text(stringResource(R.string.sheet_add_trip)) }
 }

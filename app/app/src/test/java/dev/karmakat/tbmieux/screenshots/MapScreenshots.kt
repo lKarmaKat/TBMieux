@@ -84,6 +84,9 @@ abstract class MapScreenshotBase(private val theme: String) {
     fun ficheMiHauteur() = capture("2-fiche-mi-hauteur", base.copy(sheet = sheet(SheetDetent.Half)))
 
     @Test
+    fun ficheUnSens() = capture("4-fiche-un-sens", base.copy(sheet = sheet(SheetDetent.Half).copy(expanded = false)))
+
+    @Test
     fun fichePleinEcran() = capture("3-fiche-plein-ecran", base.copy(sheet = sheet(SheetDetent.Full)))
 }
 
