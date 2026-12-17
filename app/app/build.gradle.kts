@@ -4,6 +4,7 @@ plugins {
     alias(libs.plugins.kotlin.compose)
     alias(libs.plugins.kotlin.serialization)
     alias(libs.plugins.ksp)
+    alias(libs.plugins.roborazzi)
 }
 
 // Extrait de GTFS (specs/exemples/gtfs) embarqué en assets (repli sans réseau) : copié à la compilation, aucune copie à maintenir.
@@ -118,10 +119,10 @@ dependencies {
     testImplementation(libs.turbine)
     testImplementation(libs.androidx.work.testing)
     testImplementation(libs.androidx.glance.appwidget.testing)
-    testImplementation(libs.robolectric) {
-        // Bibliothèque native du mode graphique NATIVE, inutile pour les tests DAO (mode LEGACY par défaut).
-        exclude(group = "org.robolectric", module = "nativeruntime-dist-compat")
-    }
+    // Mode graphique NATIVE (captures Roborazzi) : bibliothèque native requise, activée seulement par les classes annotées @GraphicsMode.
+    testImplementation(libs.robolectric)
+    testImplementation(libs.roborazzi)
+    testImplementation(libs.roborazzi.compose)
     testImplementation(libs.androidx.test.core)
     testImplementation(platform(libs.androidx.compose.bom))
     testImplementation(libs.androidx.compose.ui.test.junit4)

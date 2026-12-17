@@ -1,0 +1,178 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Volet de la carte — TBMieux</title>
+<meta name="claude:search" content="Maquette interactive d'une appli de transports à Bordeaux : volet (bottom sheet) de la carte avec arrêts proches, trois variantes, crans réduit / mi-hauteur / plein écran, bouton Ma position qui centre dans la zone visible, thèmes clair et sombre.">
+<style>
+:root{--bg:#eef1f6;--surface:#fff;--surface2:#f1f4f9;--ink:#14202e;--muted:#5a6878;--line:#d5dce6;--accent:#0b5cad;--on-accent:#fff;--accent-soft:#dce9f8;
+--map:#e9e6dd;--park:#cfe5c4;--water:#b9d6ee;--road:#fff;--roadl:#d9d4c6;--lab:#6b6a63;--shadow:0 -6px 24px rgba(0,0,0,.22);
+--display:"Bricolage Grotesque","Segoe UI",system-ui,sans-serif;--body:"Source Sans 3","Segoe UI",system-ui,sans-serif}
+:root[data-theme="dark"]{--bg:#0c1118;--surface:#18212c;--surface2:#202b38;--ink:#e8eef6;--muted:#9aa8b8;--line:#2f3c4c;--accent:#7db4ee;--on-accent:#0a1b2e;--accent-soft:#1f3550;
+--map:#222a33;--park:#27382c;--water:#1d3347;--road:#38424e;--roadl:#2c353f;--lab:#93a0ad;--shadow:0 -6px 24px rgba(0,0,0,.6);color-scheme:dark}
+*{box-sizing:border-box}html,body{margin:0}
+body{background:var(--bg);color:var(--ink);font:16px/1.35 var(--body);padding:14px;display:flex;flex-direction:column;align-items:center;gap:10px}
+.bar{display:flex;gap:6px;flex-wrap:wrap;justify-content:center;max-width:760px}
+.bar button,.bar .sep{font:inherit}
+.bar button{border:1px solid var(--line);background:var(--surface);color:var(--ink);padding:6px 12px;border-radius:999px;cursor:pointer;min-height:40px}
+.bar button[aria-pressed="true"]{background:var(--accent);color:var(--on-accent);border-color:var(--accent)}
+button:focus-visible{outline:3px solid var(--accent);outline-offset:2px}
+.stage{display:flex;gap:18px;flex-wrap:wrap;justify-content:center;align-items:flex-start}
+.phone{position:relative;width:360px;height:720px;background:var(--map);border:1px solid var(--line);border-radius:28px;overflow:clip;box-shadow:0 8px 30px rgba(0,0,0,.14);touch-action:none}
+.maplayer{position:absolute;left:0;top:0;width:360px;height:1100px;transition:transform .45s cubic-bezier(.2,.8,.2,1)}
+.maplayer.nt{transition:none}
+.maplayer svg{position:absolute;inset:0}
+.stop{position:absolute;transform:translate(-50%,-50%);min-width:30px;height:30px;border-radius:15px;border:2px solid #fff;display:grid;place-items:center;color:#fff;font:700 13px var(--display);padding:0 6px;box-shadow:0 1px 4px rgba(0,0,0,.35);cursor:pointer}
+.stop.sel{outline:3px solid var(--accent);outline-offset:2px}
+.me{position:absolute;width:20px;height:20px;margin:-10px 0 0 -10px;border-radius:50%;background:#1a73e8;border:3px solid #fff;box-shadow:0 0 0 10px rgba(26,115,232,.22),0 1px 5px rgba(0,0,0,.4)}
+.status{position:absolute;top:0;left:0;right:0;display:flex;justify-content:space-between;padding:9px 20px;font-size:12px;color:var(--ink);z-index:6}
+.search{position:absolute;top:30px;left:12px;right:12px;height:48px;background:var(--surface);border-radius:24px;box-shadow:0 2px 10px rgba(0,0,0,.2);display:flex;align-items:center;gap:10px;padding:0 16px;color:var(--muted);z-index:6}
+.fab{position:absolute;right:12px;width:48px;height:48px;border-radius:50%;border:0;background:var(--surface);color:var(--accent);box-shadow:0 2px 8px rgba(0,0,0,.3);font-size:22px;cursor:pointer;z-index:5;transition:bottom .12s}
+.fab.on{background:var(--accent);color:var(--on-accent)}
+.zone{position:absolute;left:0;right:0;border-top:2px dashed #e0457b;border-bottom:2px dashed #e0457b;background:rgba(224,69,123,.07);display:none;z-index:4;pointer-events:none}
+.zone::after{content:"zone visible";position:absolute;right:6px;top:2px;font-size:11px;color:#e0457b}
+.zone i{position:absolute;left:50%;top:50%;width:18px;height:18px;margin:-9px;border:2px solid #e0457b;border-radius:50%}
+.show-zone .zone{display:block}
+.sheet{position:absolute;left:0;right:0;bottom:0;background:var(--surface);border-radius:26px 26px 0 0;box-shadow:var(--shadow);display:flex;flex-direction:column;z-index:7;transition:height .28s cubic-bezier(.2,.8,.2,1)}
+.sheet.drag{transition:none}
+.sheet.float{left:10px;right:10px;bottom:10px;border-radius:24px}
+.hd{touch-action:none;cursor:grab;padding:8px 14px 4px;flex:none}
+.grab{display:block;width:44px;height:5px;border-radius:3px;background:var(--muted);opacity:.55;margin:0 auto 8px}
+.ttl{display:flex;align-items:center;gap:8px}.ttl h2{font:600 17px var(--display);margin:0;flex:1}
+.ttl button{width:44px;height:44px;border:0;border-radius:50%;background:var(--surface2);color:var(--ink);font-size:16px;cursor:pointer}
+.chips{display:flex;gap:6px;overflow:hidden;padding:2px 0 6px}
+.cont{flex:1;overflow:auto;padding:0 14px 12px;min-height:0}
+.item{display:flex;align-items:center;gap:10px;min-height:60px;border-bottom:1px solid var(--line);padding:6px 0}
+.item b{display:block;font-weight:600}.item small{color:var(--muted)}
+.pill{display:inline-grid;place-items:center;min-width:30px;height:26px;padding:0 6px;border-radius:8px;color:#fff;font:700 14px var(--display)}
+.pill.r{border-radius:50%;width:28px;height:28px;min-width:0;padding:0}
+.dist{margin-left:auto;color:var(--muted);font-size:14px;white-space:nowrap}
+.car{display:flex;gap:10px;overflow-x:auto;padding:2px 14px 12px;scroll-snap-type:x mandatory}
+.card{flex:none;width:200px;scroll-snap-align:start;border:1px solid var(--line);background:var(--surface2);border-radius:16px;padding:10px 12px}
+.card b{display:block}.card small{color:var(--muted)}
+.card .l{display:flex;gap:4px;margin-top:6px}
+.tb{max-width:760px;width:100%;background:var(--surface);border:1px dashed var(--line);border-radius:14px;padding:10px 14px;font-size:14px;color:var(--muted)}
+.tb b{color:var(--ink)}
+.side{max-width:340px;font-size:14.5px;color:var(--muted);display:flex;flex-direction:column;gap:8px}
+.side h3{font:600 17px var(--display);color:var(--ink);margin:0}
+.side .reco{background:var(--accent-soft);color:var(--ink);border-radius:14px;padding:10px 12px}
+.side ul{margin:0;padding-left:18px}
+@media(prefers-reduced-motion:reduce){.sheet,.maplayer,.fab{transition:none}}
+</style>
+</head>
+<body>
+<div class="bar" role="group" aria-label="Variante">
+ <button data-v="A" aria-pressed="true">A · Volet classique</button>
+ <button data-v="B" aria-pressed="false">B · Carrousel</button>
+ <button data-v="C" aria-pressed="false">C · Carte flottante</button>
+</div>
+<div class="bar" role="group" aria-label="Réglages">
+ <button id="t-l" aria-pressed="true">Clair</button><button id="t-d" aria-pressed="false">Sombre</button>
+ <button id="c-a" aria-pressed="true">Ma position : centrer dans la zone visible</button>
+ <button id="c-b" aria-pressed="false">Ma position : comportement actuel (centre de l'écran)</button>
+ <button id="zn" aria-pressed="false">Montrer la zone visible</button>
+</div>
+<div class="stage">
+ <div class="phone" id="phone">
+  <div class="maplayer" id="ml">
+   <svg width="360" height="1100" viewBox="0 0 360 1100" aria-hidden="true">
+    <rect width="360" height="1100" fill="var(--map)"/>
+    <rect x="-10" y="640" width="150" height="150" rx="20" fill="var(--park)"/>
+    <rect x="230" y="260" width="140" height="120" rx="20" fill="var(--park)"/>
+    <path d="M-10 880 C80 840 200 900 380 850 L380 960 L-10 960Z" fill="var(--water)"/>
+    <g stroke="var(--road)" stroke-width="9" fill="none" stroke-linecap="round"><path d="M-10 250 L370 330"/><path d="M60 -10 L130 1100"/><path d="M-10 560 L370 500"/><path d="M290 -10 L250 1100"/><path d="M-10 760 L370 720"/></g>
+    <g stroke="var(--roadl)" stroke-width="4" fill="none"><path d="M-10 420 L370 410"/><path d="M190 -10 L180 1100"/><path d="M-10 660 L370 640"/><path d="M-10 160 L370 200"/></g>
+    <path d="M-10 300 C120 380 220 420 370 560" stroke="#831F82" stroke-width="6" fill="none" stroke-dasharray="1 0" opacity=".75"/>
+    <text x="14" y="236" fill="var(--lab)" font-size="12">Av. de la Marne</text><text x="70" y="600" fill="var(--lab)" font-size="12">Av. de Verdun</text>
+   </svg>
+  </div>
+  <div class="status"><span>8:12</span><span>5G ▮▮▮</span></div>
+  <div class="search" aria-label="Rechercher un arrêt"><span aria-hidden="true">🔍</span>Rechercher un arrêt</div>
+  <div class="zone" id="zone"><i></i></div>
+  <button class="fab" id="fab" aria-label="Ma position">◎</button>
+  <div class="sheet" id="sheet" role="region" aria-label="Arrêts proches">
+   <div class="hd" id="hd"><span class="grab" aria-hidden="true"></span>
+    <div class="ttl"><h2 id="sh">Arrêts proches</h2><button id="tog" aria-label="Agrandir le volet">▲</button></div>
+    <div class="chips" id="chips"></div></div>
+   <div class="car" id="car"></div>
+   <div class="cont" id="cont"></div>
+  </div>
+ </div>
+ <div class="side" id="side"></div>
+</div>
+<div class="tb" aria-live="polite"><b>TalkBack lirait :</b> <span id="tbt">« Arrêts proches, réduit. Faites glisser verticalement pour agrandir. »</span></div>
+
+<script>
+const $=id=>document.getElementById(id);
+const COL={A:'831F82',1:'00B1EB',15:'00B1EB',34:'76B82A',39:'00B1EB',B:'E50040'};
+const STOPS=[['Mérignac Soleil',60,['A',1,34],'120 m',[210,400]],['Mérignac Centre',190,['A'],'240 m',[110,330]],['Pin Galant',...[0,['B',15]],'310 m',[270,470]],['Hôtel de ville',0,[39],'380 m',[150,560]],['Les Pins',0,[1,15],'450 m',[300,330]]];
+const POS=[210,420];const TOP=84; // sous la barre de recherche
+const H=720;
+const VARS={
+ A:{snaps:[88,320,600],names:['réduit','mi-hauteur','plein écran'],start:0,float:false},
+ B:{snaps:[170,340,600],names:['réduit','mi-hauteur','plein écran'],start:0,float:false},
+ C:{snaps:[56,320,600],names:['pastille','mi-hauteur','plein écran'],start:0,float:true}};
+let v='A',idx=0,h=88,dark=false,mode='zone',follow=false,selStop=0;
+const pill=l=>`<span class="pill${l==='A'||l==='B'?' r':''}" style="background:#${COL[l]};color:${l==1||l===1?'#fff':'#fff'}">${l}</span>`;
+function build(){
+ const ml=$('ml');ml.querySelectorAll('.stop,.me').forEach(e=>e.remove());
+ STOPS.forEach((s,i)=>{const b=document.createElement('button');b.className='stop'+(i===selStop?' sel':'');b.style.left=s[4][0]+'px';b.style.top=s[4][1]+'px';b.style.background='#'+COL[s[2][0]];b.textContent=s[2][0];b.setAttribute('aria-label',s[0]+', '+s[3]);b.onclick=()=>{selStop=i;build();list()};ml.append(b)});
+ const m=document.createElement('div');m.className='me';m.style.left=POS[0]+'px';m.style.top=POS[1]+'px';ml.append(m)}
+function list(){
+ const c=$('cont');c.innerHTML='';
+ STOPS.forEach((s,i)=>{const d=document.createElement('div');d.className='item';
+  d.innerHTML=`<div><b>${s[0]}</b><small>${i===selStop?'Sélectionné · ':''}prochain dans ${3+i*2} min</small></div><span class="dist">${s[3]}</span>`;
+  const l=document.createElement('span');l.style.cssText='display:flex;gap:4px;margin-left:auto';l.innerHTML=s[2].map(pill).join('');d.insertBefore(l,d.querySelector('.dist'));d.querySelector('.dist').style.marginLeft='8px';c.append(d)});
+ $('car').innerHTML=STOPS.map((s,i)=>`<div class="card"><b>${s[0]}</b><small>${s[3]} · dans ${3+i*2} min</small><div class="l">${s[2].map(pill).join('')}</div></div>`).join('');
+ $('chips').innerHTML=STOPS.slice(0,3).map(s=>`<span class="pill" style="background:var(--surface2);color:var(--ink);font-weight:600;min-width:0;padding:0 10px;height:30px;border-radius:15px">${s[0].split(' ')[0]} ${s[0].split(' ')[1]||''} · ${s[3]}</span>`).join('')}
+function visCenter(){return mode==='zone'?(TOP+(H-h-(VARS[v].float?10:0)))/2:H/2}
+function recenter(){const ml=$('ml');ml.classList.remove('nt');const y=visCenter();ml.style.transform=`translate(${180-POS[0]}px,${y-POS[1]}px)`;
+ const z=$('zone');z.style.top=TOP+'px';z.style.bottom=(h+(VARS[v].float?10:0))+'px';
+ $('fab').classList.add('on')}
+function layout(anim=true){
+ const V=VARS[v],s=$('sheet');s.classList.toggle('float',V.float);s.style.height=h+'px';
+ $('fab').style.bottom=(h+(V.float?10:0)+12)+'px';
+ const peek=h<130,carMode=v==='B'&&h<260,mid=!peek;
+ $('car').style.display=(v==='B'&&h<260)?'flex':'none';
+ $('cont').style.display=(v==='B'&&h<260)||h<130?'none':'block';
+ $('chips').style.display=(v==='A'&&h<130&&h>=70)?'flex':'none';
+ $('sh').textContent=(v==='C'&&h<80)?'3 arrêts proches ▲':'Arrêts proches';
+ $('tog').textContent=h>=V.snaps[2]-10?'▼':'▲';
+ $('tog').setAttribute('aria-label',h>=V.snaps[2]-10?'Réduire le volet':'Agrandir le volet');
+ $('tbt').textContent=`« Arrêts proches, ${V.names[idx]}. Faites glisser verticalement ou utilisez le bouton pour ${idx<2?'agrandir':'réduire'}. »`;
+ $('hd').style.paddingBottom=(v==='C'&&h<80)?'0':'';
+ if(follow)recenter()}
+function snapTo(i){idx=i;h=VARS[v].snaps[i];layout()}
+// glisser
+let drag=null;
+$('hd').addEventListener('pointerdown',e=>{if(e.target.id==='tog')return;drag={y:e.clientY,h0:h,t:Date.now(),last:e.clientY};$('hd').setPointerCapture(e.pointerId);$('sheet').classList.add('drag')});
+$('hd').addEventListener('pointermove',e=>{if(!drag)return;const S=VARS[v].snaps;h=Math.max(S[0],Math.min(S[2],drag.h0+drag.y-e.clientY));drag.v=e.clientY-drag.last;drag.last=e.clientY;
+ $('sheet').style.height=h+'px';$('fab').style.bottom=(h+(VARS[v].float?10:0)+12)+'px';if(follow)recenter()});
+$('hd').addEventListener('pointerup',e=>{if(!drag)return;$('sheet').classList.remove('drag');const S=VARS[v].snaps;const moved=Math.abs(drag.y-e.clientY)>5;
+ let t=h-(drag.v||0)*6;let best=0;S.forEach((x,i)=>{if(Math.abs(x-t)<Math.abs(S[best]-t))best=i});
+ if(!moved)best=(idx+1)%3;drag=null;snapTo(best)});
+$('tog').onclick=()=>snapTo(idx===2?0:idx+1);
+document.addEventListener('keydown',e=>{if(e.target.id==='hd'||e.target.id==='tog'){if(e.key==='ArrowUp')snapTo(Math.min(2,idx+1));if(e.key==='ArrowDown')snapTo(Math.max(0,idx-1))}});
+$('fab').onclick=()=>{follow=true;recenter()};
+// la carte est déplaçable à la main : quitte le suivi
+let pm=null;$('ml').addEventListener('pointerdown',e=>{pm={x:e.clientX,y:e.clientY,t:$('ml').style.transform};});
+function setV(k){v=k;idx=0;h=VARS[k].snaps[0];document.querySelectorAll('[data-v]').forEach(b=>b.setAttribute('aria-pressed',b.dataset.v===k));layout();side()}
+document.querySelectorAll('[data-v]').forEach(b=>b.onclick=()=>setV(b.dataset.v));
+function sync(){[['t-l',!dark],['t-d',dark],['c-a',mode==='zone'],['c-b',mode==='screen'],['zn',document.body.classList.contains('show-zone')]].forEach(([i,x])=>$(i).setAttribute('aria-pressed',x))}
+$('t-l').onclick=()=>{dark=false;document.documentElement.dataset.theme='light';sync()};
+$('t-d').onclick=()=>{dark=true;document.documentElement.dataset.theme='dark';sync()};
+$('c-a').onclick=()=>{mode='zone';if(follow)recenter();sync()};
+$('c-b').onclick=()=>{mode='screen';if(follow)recenter();sync()};
+$('zn').onclick=()=>{document.body.classList.toggle('show-zone');sync()};
+function side(){const T={
+A:['A · Volet classique','Le volet habituel (Maps, TBM). Poignée large, trois crans. Au cran réduit : titre + 3 arrêts en puces, ~12 % de l’écran.','On voit tout de suite quoi faire ; la carte est libre. Les puces dispensent d’ouvrir pour l’essentiel.'],
+B:['B · Carrousel','Au cran réduit, les arrêts proches défilent en cartes horizontales (nom, distance, lignes). Mi-hauteur : liste. Plein écran : liste + recherche.','Plus riche en réduit, mais prend ~24 % de l’écran ; moins de carte visible.'],
+C:['C · Carte flottante','Au cran bas : une simple pastille « 3 arrêts proches ▲ » (7 % de l’écran), détachée des bords. Mi-hauteur et plein écran identiques à A.','Carte maximale ; le volet ne disparaît jamais, mais reste discret. Un peu moins découvrable.']}[v];
+ $('side').innerHTML=`<h3>${T[0]}</h3><p>${T[1]}</p><p>${T[2]}</p><div class="reco"><b>Recommandation : A, avec la pastille de C pour le cran réduit.</b> Trois crans fixes (réduit ≈ 88 px, mi-hauteur ≈ 45 %, plein écran), une poignée de 44 px de large, un bouton ▲/▼ pour TalkBack. Le volet ne se ferme jamais : le cran réduit garde le titre et trois puces. Ouverture à ce cran réduit, pas à mi-écran.</div>
+ <h3>Ma position</h3><ul><li>Le bouton flotte juste au-dessus du volet et le suit.</li><li>Au toucher, la carte se centre sur le milieu de la <b>zone non masquée</b> (entre la barre de recherche et le haut du volet), pas sur le milieu de l’écran. Activez « Montrer la zone visible » pour le voir.</li><li>Tant que le bouton est actif (plein), la position reste centrée quand on monte ou descend le volet. Déplacer la carte à la main arrête le suivi.</li><li>Essayez « comportement actuel » en cran mi-hauteur : le point passe sous le volet.</li></ul>`}
+build();list();setV('A');recenter();$('fab').classList.remove('on');follow=false;sync();
+if(matchMedia('(prefers-color-scheme:dark)').matches){dark=true;document.documentElement.dataset.theme='dark';sync()}
+</script>
+</body>
+</html>
