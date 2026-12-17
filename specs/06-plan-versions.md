@@ -115,7 +115,7 @@ Chaque escalade est **signalée explicitement** dans la PR (raison, tâche conce
 
 ## Constats de S6 (15/12/2026)
 
-- Widgets moyen et grand : liste de favoris à 2 passages (défilement), appui sur une ligne → E3, sur l'en-tête → E1. Pas de calcul du nombre de favoris selon la taille : limite de 6 par widget. Taille de pose par défaut 3×2.
+- Widgets moyen et grand : liste de favoris à 2 passages (défilement), appui sur une ligne → E3, (Révisé en 0.19.x : plus d'en-tête, `SizeMode.Exact`, nombre de favoris visibles selon la hauteur avec repère « + N autres favoris », taille de pose par défaut 3×3 ; limite de 6 favoris par widget.)
 - Configuration multi-favoris (cases à cocher, ordre par boutons Monter/Descendre). Pas de migration Room : `widget_config` portait déjà la position.
 - Bouton « Ajouter un widget » dans E3 (`requestPinAppWidget`) ; le favori d'origine est gardé 10 min en mémoire (perdu si le processus est tué). L'option dans E2 n'est pas faite.
 - Tests hermétiques (client OkHttp local qui échoue, `HermeticApplication`).

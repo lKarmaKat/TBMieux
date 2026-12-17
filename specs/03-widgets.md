@@ -22,12 +22,12 @@ Technologie : **Jetpack Glance** (widgets Android modernes, Android 15).
 
 ## Formats (adaptatifs)
 
-Le widget utilise des tailles réactives (`SizeMode.Responsive`) ; le contenu s'adapte à la taille choisie par l'utilisateur. Maquette de référence : `specs/widgets/maquette-widgets.html` (validée par KarmaKat, proportions à jour).
+Le widget utilise des tailles réactives (`SizeMode.Exact` : la taille réelle donnée par le lanceur) ; le contenu s'adapte à la taille choisie par l'utilisateur. Maquette de référence : `specs/widgets/maquette-widgets.html` (validée par KarmaKat, proportions à jour).
 
 | Format | Taille indicative | Contenu |
 |---|---|---|
 | Compact | 2×1 | **1 favori** (le premier). Le contenu remplit **toute la hauteur** : il est centré verticalement, les tailles de texte grandissent avec la hauteur disponible, pas de bande vide en haut ou en bas. |
-| Moyen | 3×2 | **Autant de favoris que la hauteur le permet** (au moins 3 sur un widget de la hauteur posée par défaut), liste qui défile au-delà. |
+| Moyen | 3×3 (taille de pose par défaut ; en 3×2 : deux favoris) | **Autant de favoris que la hauteur le permet** (au moins 3 sur un widget de la hauteur posée par défaut), liste qui défile au-delà. |
 | Grand | 4×3 et plus | Même présentation que le moyen, avec plus de place ; défilement au-delà. |
 
 ### Construction d'un favori (compact, moyen, grand : identique)
