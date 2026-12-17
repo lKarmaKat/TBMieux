@@ -1,0 +1,148 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Widgets TBMieux — maquette sans en-tête</title>
+<meta name="claude:search" content="Maquette des widgets d'une appli Android de transports à Bordeaux : formats compact, moyen et grand, avant et après suppression de l'en-tête (titre TBMieux, ligne « màj »), bouton d'actualisation sur la ligne de l'arrêt, thème clair et sombre.">
+<style>
+:root{--wall:#cfd8e6;--card:#f4f6fb;--ink:#14202e;--muted:#5a6878;--line:#d5dce6;--accent:#0b5cad;--on-accent:#fff;--err:#c62828;--warn:#b26a00;
+--display:"Bricolage Grotesque","Segoe UI",system-ui,sans-serif;--body:"Source Sans 3","Segoe UI",system-ui,sans-serif}
+:root[data-theme="dark"]{--wall:#10151c;--card:#232a36;--ink:#e8eef6;--muted:#a9b4c4;--line:#3a4658;--accent:#7db4ee;--on-accent:#0a1b2e;--err:#ff8a80;--warn:#ffcc80;color-scheme:dark}
+*{box-sizing:border-box}html,body{margin:0}
+body{background:var(--wall);color:var(--ink);font:16px/1.3 var(--body);padding:16px;display:flex;flex-direction:column;align-items:center;gap:14px}
+.bar{display:flex;gap:8px;flex-wrap:wrap;justify-content:center}
+.bar button{font:inherit;border:1px solid var(--line);background:var(--card);color:var(--ink);padding:8px 14px;border-radius:999px;cursor:pointer;min-height:40px}
+.bar button[aria-pressed="true"]{background:var(--accent);color:var(--on-accent);border-color:var(--accent)}
+h2{font:600 18px var(--display);margin:10px 0 0;align-self:flex-start;max-width:980px;width:100%}
+.note{font-size:14px;color:var(--muted);max-width:980px;width:100%;margin:0}
+.set{display:flex;flex-wrap:wrap;gap:22px;align-items:flex-start;max-width:980px;width:100%}
+.col{display:flex;flex-direction:column;gap:6px}
+.cap{font:600 12px var(--display);text-transform:uppercase;letter-spacing:.04em;color:var(--muted)}
+/* Un widget : 1 dp = 1.5 px */
+.w{background:var(--card);border-radius:24px;padding:6px 6px 6px 10px;display:flex;flex-direction:column;justify-content:center;overflow:hidden;box-shadow:0 2px 8px rgba(0,0,0,.18)}
+.w.c{width:270px;height:96px}            /* compact 180x64 dp */
+.w.m{width:270px;height:200px}           /* moyen 180x133 dp */
+.w.g{width:375px;min-height:330px;justify-content:flex-start;padding-top:8px;gap:4px}
+.w.m0{width:270px;height:150px}
+.w.m0.big .t1{font-size:28px}.w.m0.big .t2{font-size:17px}.w.m0.big .top b{font-size:15px}
+.blk{display:flex;flex-direction:column;padding:2px 0}           /* grand 250x220 dp */
+.fav{display:flex;align-items:center;gap:9px;flex:1;min-height:0}
+.badge{position:relative;flex:none;min-width:34px;height:30px;padding:0 6px;border-radius:7px;background:#6fb82e;color:#10300a;font:700 18px/30px var(--display);text-align:center}
+.badge.t{background:#a0267f;color:#fff}
+.badge.b{background:#1d6fb8;color:#fff}
+.badge i{position:absolute;top:-3px;right:-3px;width:10px;height:10px;border-radius:50%;background:var(--err)}
+.txt{flex:1;min-width:0}
+.l1{display:flex;align-items:center;gap:4px}
+.l1 b{flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font:600 14px var(--body)}
+.l1 b em{font-style:normal;font-weight:400;color:var(--muted)}
+.l2{display:flex;align-items:baseline;gap:8px}
+.t1{font:700 24px/1.15 var(--display);display:inline-flex;align-items:center;gap:4px}
+.t1 small{font:500 14px var(--body);color:var(--muted)}
+.t2{font:500 15px var(--body);color:var(--muted)}
+.old{font:400 14px var(--body);color:var(--muted)}
+.rf{flex:none;width:32px;height:32px;border:0;background:transparent;color:var(--muted);display:grid;place-items:center;border-radius:50%;cursor:pointer;padding:0}
+.rf svg{width:22px;height:22px}
+.clk{width:20px;height:20px;color:var(--err)}
+.hdr{display:flex;align-items:center;height:30px;font:400 12px var(--body);color:var(--muted);gap:6px}
+.hdr b{font:600 13px var(--display);color:var(--ink)}.hdr span{flex:1}
+.maj{font:400 11px var(--body);color:var(--muted);text-align:right;padding:0 10px 2px 0}
+.sep{height:1px;background:var(--line);margin:0 4px 0 0;opacity:.6}
+.stale{opacity:.78}
+.top{display:flex;align-items:center;gap:4px;height:30px}
+.top b{flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font:600 14px var(--body)}
+.top b em{font-style:normal;font-weight:400;color:var(--muted)}
+.row2{display:flex;align-items:center;gap:10px;flex:1;min-height:0;padding-bottom:4px}
+.maj2{margin-left:auto;font:400 11px var(--body);color:var(--muted);padding-right:8px}
+.stale .t1,.stale .t2{color:var(--muted)}
+.tb{max-width:980px;width:100%;background:var(--card);border:1px dashed var(--line);border-radius:14px;padding:10px 14px;font-size:14px;color:var(--muted)}
+.tb b{color:var(--ink)}
+</style>
+</head>
+<body>
+<div class="bar" role="group" aria-label="Réglages de la maquette">
+ <button id="t-l" aria-pressed="true">Clair</button><button id="t-d" aria-pressed="false">Sombre</button>
+</div>
+
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+ <symbol id="i-rf" viewBox="0 0 24 24"><path fill="currentColor" d="M17.65 6.35A7.96 7.96 0 0 0 12 4a8 8 0 1 0 7.73 10h-2.08A6 6 0 1 1 12 6c1.66 0 3.14.69 4.22 1.78L13 11h7V4l-2.35 2.35z"/></symbol>
+ <symbol id="i-nt" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="15" r="1.4" fill="currentColor"/><path d="M8.5 11.5a5 5 0 0 1 7 0M5.5 8.5a9 9 0 0 1 13 0"/><path d="M4 20L20 4"/></g></symbol>
+ <symbol id="i-clk" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" d="M12 3.5a8.5 8.5 0 1 0 0 17 8.5 8.5 0 0 0 0-17zM12 7.5V12l3 2"/></symbol>
+</svg>
+
+<h2>1 · Compact (2×1) — un seul arrêt</h2>
+<p class="note">Une ligne pleine largeur en haut : « arrêt → direction » à gauche, refresh à droite. En dessous, la pastille puis les passages : le premier en gros, les suivants en plus petit. Le premier passage est toujours celui qui s'afficherait seul aujourd'hui ; les suivants sont ajoutés s'il y a de la place.</p>
+<div class="set">
+ <div class="col"><div class="cap">Avant (v0.19)</div>
+  <div class="w c"><div class="hdr"><span>màj 23:07</span><svg class="rf" style="width:22px;height:22px"><use href="#i-rf"/></svg></div>
+   <div class="fav"><div class="badge">34</div><div class="txt"><div class="l1"><b>Avenue du Chut <em>→ TALENC…</em></b></div><div class="l2"><span class="t1"><svg class="clk"><use href="#i-clk"/></svg>1 <small>min</small></span></div></div></div></div></div>
+ <div class="col"><div class="cap">A · 1 min, 8 min, 23:30 (temps réel)</div>
+  <div class="w c"><div class="top"><b>Avenue du Chut <em>→ TALENCE Peixotto</em></b><button class="rf" aria-label="Actualiser"><svg><use href="#i-rf"/></svg></button></div>
+   <div class="row2"><div class="badge">34</div><span class="t1">1 <small>min</small></span><span class="t2">8 min</span><span class="t2">23:30</span></div></div></div>
+ <div class="col"><div class="cap">B · À l'approche, 8 min, 23:30</div>
+  <div class="w c"><div class="top"><b>Avenue du Chut <em>→ TALENCE Peixotto</em></b><button class="rf" aria-label="Actualiser"><svg><use href="#i-rf"/></svg></button></div>
+   <div class="row2"><div class="badge">34</div><span class="t1">À l'approche</span><span class="t2">8 min</span><span class="t2">23:30</span></div></div></div>
+ <div class="col"><div class="cap">C · 1er passage en retard</div>
+  <div class="w c"><div class="top"><b>Avenue du Chut <em>→ TALENCE Peixotto</em></b><button class="rf" aria-label="Actualiser"><svg><use href="#i-rf"/></svg></button></div>
+   <div class="row2"><div class="badge">34</div><span class="t1"><svg class="clk"><use href="#i-clk"/></svg>1 <small>min</small></span><span class="t2">8 min</span><span class="t2">23:30</span></div></div></div>
+ <div class="col"><div class="cap">D · Sans suivi temps réel (icône « pas de suivi »)</div>
+  <div class="w c"><div class="top"><b>Avenue du Chut <em>→ TALENCE Peixotto</em></b><button class="rf" aria-label="Actualiser"><svg><use href="#i-rf"/></svg></button></div>
+   <div class="row2"><div class="badge">34</div><span class="t1"><svg class="clk" style="color:var(--muted)"><use href="#i-nt"/></svg>23:12</span><span class="t2">23:27</span><span class="t2">23:42</span></div></div></div>
+ <div class="col"><div class="cap">E · Données de 5 à 15 min (heures + màj)</div>
+  <div class="w c"><div class="top"><b>Avenue du Chut <em>→ TALENCE Peixotto</em></b><button class="rf" aria-label="Actualiser"><svg><use href="#i-rf"/></svg></button></div>
+   <div class="row2"><div class="badge">34</div><span class="t1">23:08</span><span class="t2">23:15</span><span class="t2">23:30</span><span class="maj2">màj 23:01</span></div></div></div>
+ <div class="col"><div class="cap">F · Données de plus de 15 min (grisé)</div>
+  <div class="w c stale"><div class="top"><b>Avenue du Chut <em>→ TALENCE Peixotto</em></b><button class="rf" aria-label="Actualiser"><svg><use href="#i-rf"/></svg></button></div>
+   <div class="row2"><div class="badge">34</div><span class="t1">23:08</span><span class="t2">23:15</span><span class="t2">23:30</span><span class="maj2">màj 22:41</span></div></div></div>
+ <div class="col"><div class="cap">G · Aucun passage (message identique, « màj » si donnée de plus de 5 min)</div>
+  <div class="w c stale"><div class="top"><b>Avenue du Chut <em>→ TALENCE Peixotto</em></b><button class="rf" aria-label="Actualiser"><svg><use href="#i-rf"/></svg></button></div>
+   <div class="row2"><div class="badge">34</div><span class="old">Aucun passage prévu</span><span class="maj2">màj 23:01</span></div></div></div>
+</div>
+
+<h2>2 · Moyen (3×2) — un favori</h2>
+<p class="note">Même construction que le compact : pas de titre ni de ligne « màj » en tête ; la ligne « arrêt ➜ direction » prend toute la largeur jusqu'au refresh, la pastille est en dessous avec les passages (jusqu'à trois). Avec plus de hauteur, les caractères grossissent un peu. « màj » n'apparaît que pour des données de plus de 5 min.</p>
+<div class="set">
+ <div class="col"><div class="cap">Avant (v0.19)</div>
+  <div class="w m0"><div class="hdr"><span>màj 23:07</span><svg class="rf" style="width:22px;height:22px"><use href="#i-rf"/></svg></div>
+   <div class="fav"><div class="badge">34</div><div class="txt"><div class="l1"><b>Avenue du Chut <em>→ TALENCE Peixotto</em></b></div><div class="l2"><span class="t1">1 <small>min</small></span><span class="t2">· 8 min</span></div></div></div></div></div>
+ <div class="col"><div class="cap">Proposition — données fraîches</div>
+  <div class="w m0 big"><div class="top"><b>Avenue du Chut <em>→ TALENCE Peixotto</em></b><button class="rf" aria-label="Actualiser"><svg><use href="#i-rf"/></svg></button></div>
+   <div class="row2"><div class="badge">34<i></i></div><span class="t1"><svg class="clk"><use href="#i-clk"/></svg>1 <small>min</small></span><span class="t2">8 min</span><span class="t2">23:30</span></div></div></div>
+ <div class="col"><div class="cap">Proposition — données de 5 à 15 min</div>
+  <div class="w m0 big"><div class="top"><b>Avenue du Chut <em>→ TALENCE Peixotto</em></b><button class="rf" aria-label="Actualiser"><svg><use href="#i-rf"/></svg></button></div>
+   <div class="row2"><div class="badge">34</div><span class="t1">23:08</span><span class="t2">23:15</span><span class="t2">23:30</span><span class="maj2">màj 23:01</span></div></div></div>
+</div>
+
+<h2>3 · Grand (4×3 et plus) — plusieurs favoris</h2>
+<p class="note">Même bloc pour chaque favori (ligne « arrêt ➜ direction » au-dessus, pastille et passages dessous), empilés et séparés par un filet. Le refresh est au bout de la ligne du premier favori ; « màj » en petit en bas, seulement si une donnée a plus de 5 min. La liste défile s'il y a plus de favoris que de place.</p>
+<div class="set">
+ <div class="col"><div class="cap">Proposition</div>
+  <div class="w g"><div class="blk"><div class="top"><b>Avenue du Chut <em>→ TALENCE Peixotto</em></b><button class="rf" aria-label="Actualiser"><svg><use href="#i-rf"/></svg></button></div>
+    <div class="row2"><div class="badge">34<i></i></div><span class="t1"><svg class="clk"><use href="#i-clk"/></svg>1 <small>min</small></span><span class="t2">8 min</span><span class="t2">23:30</span></div></div>
+   <div class="sep"></div>
+   <div class="blk"><div class="top"><b>Gare Saint-Jean <em>→ Parc des Expos</em></b></div>
+    <div class="row2"><div class="badge t">C</div><span class="t1">4 <small>min</small></span><span class="t2">11 min</span><span class="t2">23:20</span></div></div>
+   <div class="sep"></div>
+   <div class="blk"><div class="top"><b>Quinconces <em>→ Berges de la Garonne</em></b></div>
+    <div class="row2"><div class="badge b">B</div><span class="t1">À l'approche</span><span class="t2">15 min</span></div></div>
+   <div class="sep"></div>
+   <div class="blk"><div class="top"><b>Peixotto <em>→ Bordeaux Gare</em></b></div>
+    <div class="row2"><div class="badge">34</div><span class="t1"><svg class="clk" style="color:var(--muted)"><use href="#i-nt"/></svg>23:12</span><span class="t2">23:27</span><span class="t2">23:42</span></div></div></div></div>
+ <div class="col"><div class="cap">Grand — une donnée ancienne, un favori sans passage</div>
+  <div class="w g"><div class="blk"><div class="top"><b>Avenue du Chut <em>→ TALENCE Peixotto</em></b><button class="rf" aria-label="Actualiser"><svg><use href="#i-rf"/></svg></button></div>
+    <div class="row2"><div class="badge">34</div><span class="t1">23:08</span><span class="t2">23:15</span><span class="t2">23:30</span><span class="maj2">màj 23:01</span></div></div>
+   <div class="sep"></div>
+   <div class="blk"><div class="top"><b>Gare Saint-Jean <em>→ Parc des Expos</em></b></div>
+    <div class="row2"><div class="badge t">C</div><span class="old">Aucun passage prévu</span></div></div></div></div>
+</div>
+
+<div class="tb"><b>Règles communes</b> : pas de titre « TBMieux » ; la ligne « arrêt ➜ direction » au-dessus de la pastille, jusqu'au refresh ; pastille avec point rouge si perturbation ; icône rouge pour un passage en retard ; icône « pas de suivi » pour un horaire théorique ; « màj » seulement au-delà de 5 min ; « Aucun passage prévu » plutôt que « Données anciennes ».</div>
+
+<script>
+const root=document.documentElement;
+function theme(t){root.dataset.theme=t;document.getElementById('t-l').setAttribute('aria-pressed',t==='light');document.getElementById('t-d').setAttribute('aria-pressed',t==='dark')}
+document.getElementById('t-l').onclick=()=>theme('light');document.getElementById('t-d').onclick=()=>theme('dark');
+if(matchMedia('(prefers-color-scheme: dark)').matches)theme('dark');
+</script>
+</body>
+</html>
