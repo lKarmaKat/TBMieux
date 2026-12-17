@@ -24,7 +24,7 @@ h2{font:600 18px var(--display);margin:10px 0 0;align-self:flex-start;max-width:
 .w.c{width:270px;height:96px}            /* compact 180x64 dp */
 .w.m{width:270px;height:200px}           /* moyen 180x133 dp */
 .w.g{width:375px;min-height:330px;justify-content:flex-start;padding-top:8px;gap:4px}
-.w.m0{width:270px;height:150px}
+.w.m0{width:270px;min-height:150px;justify-content:center}
 .w.m0.big .t1{font-size:28px}.w.m0.big .t2{font-size:17px}.w.m0.big .top b{font-size:15px}
 .blk{display:flex;flex-direction:column;padding:2px 0}           /* grand 250x220 dp */
 .fav{display:flex;align-items:center;gap:9px;flex:1;min-height:0}
@@ -99,18 +99,26 @@ h2{font:600 18px var(--display);margin:10px 0 0;align-self:flex-start;max-width:
    <div class="row2"><div class="badge">34</div><span class="old">Aucun passage prévu</span><span class="maj2">màj 23:01</span></div></div></div>
 </div>
 
-<h2>2 · Moyen (3×2) — un favori</h2>
-<p class="note">Même construction que le compact : pas de titre ni de ligne « màj » en tête ; la ligne « arrêt ➜ direction » prend toute la largeur jusqu'au refresh, la pastille est en dessous avec les passages (jusqu'à trois). Avec plus de hauteur, les caractères grossissent un peu. « màj » n'apparaît que pour des données de plus de 5 min.</p>
+<h2>2 · Moyen (3×2) — deux favoris</h2>
+<p class="note">Comme le compact, mais avec deux favoris empilés (filet entre les deux) et des caractères un peu plus épais. Pas de titre ni de ligne « màj » en tête : refresh au bout de la ligne « arrêt ➜ direction » du premier favori ; « màj » seulement pour des données de plus de 5 min.</p>
 <div class="set">
  <div class="col"><div class="cap">Avant (v0.19)</div>
   <div class="w m0"><div class="hdr"><span>màj 23:07</span><svg class="rf" style="width:22px;height:22px"><use href="#i-rf"/></svg></div>
-   <div class="fav"><div class="badge">34</div><div class="txt"><div class="l1"><b>Avenue du Chut <em>→ TALENCE Peixotto</em></b></div><div class="l2"><span class="t1">1 <small>min</small></span><span class="t2">· 8 min</span></div></div></div></div></div>
+   <div class="fav"><div class="badge">34</div><div class="txt"><div class="l1"><b>Avenue du Chut <em>→ TALENCE Peixotto</em></b></div><div class="l2"><span class="t1">1 <small>min</small></span><span class="t2">· 8 min</span></div></div></div>
+   <div class="sep"></div>
+   <div class="fav"><div class="badge t">C</div><div class="txt"><div class="l1"><b>Gare Saint-Jean <em>→ Parc des Expos</em></b></div><div class="l2"><span class="t1">4 <small>min</small></span><span class="t2">· 11 min</span></div></div></div></div></div>
  <div class="col"><div class="cap">Proposition — données fraîches</div>
-  <div class="w m0 big"><div class="top"><b>Avenue du Chut <em>→ TALENCE Peixotto</em></b><button class="rf" aria-label="Actualiser"><svg><use href="#i-rf"/></svg></button></div>
-   <div class="row2"><div class="badge">34<i></i></div><span class="t1"><svg class="clk"><use href="#i-clk"/></svg>1 <small>min</small></span><span class="t2">8 min</span><span class="t2">23:30</span></div></div></div>
+  <div class="w m0 big"><div class="blk"><div class="top"><b>Avenue du Chut <em>→ TALENCE Peixotto</em></b><button class="rf" aria-label="Actualiser"><svg><use href="#i-rf"/></svg></button></div>
+    <div class="row2"><div class="badge">34<i></i></div><span class="t1"><svg class="clk"><use href="#i-clk"/></svg>1 <small>min</small></span><span class="t2">8 min</span><span class="t2">23:30</span></div></div>
+   <div class="sep"></div>
+   <div class="blk"><div class="top"><b>Gare Saint-Jean <em>→ Parc des Expos</em></b></div>
+    <div class="row2"><div class="badge t">C</div><span class="t1">4 <small>min</small></span><span class="t2">11 min</span><span class="t2">23:20</span></div></div></div></div>
  <div class="col"><div class="cap">Proposition — données de 5 à 15 min</div>
-  <div class="w m0 big"><div class="top"><b>Avenue du Chut <em>→ TALENCE Peixotto</em></b><button class="rf" aria-label="Actualiser"><svg><use href="#i-rf"/></svg></button></div>
-   <div class="row2"><div class="badge">34</div><span class="t1">23:08</span><span class="t2">23:15</span><span class="t2">23:30</span><span class="maj2">màj 23:01</span></div></div></div>
+  <div class="w m0 big"><div class="blk"><div class="top"><b>Avenue du Chut <em>→ TALENCE Peixotto</em></b><button class="rf" aria-label="Actualiser"><svg><use href="#i-rf"/></svg></button></div>
+    <div class="row2"><div class="badge">34</div><span class="t1">23:08</span><span class="t2">23:15</span><span class="t2">23:30</span><span class="maj2">màj 23:01</span></div></div>
+   <div class="sep"></div>
+   <div class="blk"><div class="top"><b>Gare Saint-Jean <em>→ Parc des Expos</em></b></div>
+    <div class="row2"><div class="badge t">C</div><span class="t1">23:04</span><span class="t2">23:19</span></div></div></div></div>
 </div>
 
 <h2>3 · Grand (4×3 et plus) — plusieurs favoris</h2>
