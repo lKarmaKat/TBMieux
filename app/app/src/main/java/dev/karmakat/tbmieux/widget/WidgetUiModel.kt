@@ -65,6 +65,8 @@ data class WidgetUiModel(
     val refreshDescription: String,
     val refreshing: Boolean,
     val target: WidgetTarget,
+    /** La dernière actualisation demandée a échoué : [updatedText] est le message d'échec, affiché en rouge. */
+    val refreshFailed: Boolean = false,
 )
 
 /** Une ligne de la liste des formats moyen et grand : un favori, ses deux prochains passages (ou un message). */
@@ -198,7 +200,7 @@ class WidgetUiModelFactory(private val resources: Resources) {
         val failedSpoken = resources.getString(R.string.spoken_widget_refresh_failed)
         return WidgetModels(
             compact = compact.copy(
-                updatedText = failed, updatedRequired = true,
+                updatedText = failed, updatedRequired = true, refreshFailed = true,
                 bodyDescription = listOf(compact.bodyDescription, failedSpoken).joinToString(", "),
             ),
             list = list.copy(

@@ -1,6 +1,7 @@
 package dev.karmakat.tbmieux.widget
 
 import androidx.compose.runtime.Composable
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.glance.GlanceModifier
@@ -33,10 +34,27 @@ import androidx.glance.text.TextStyle
 import androidx.glance.unit.ColorProvider
 import dev.karmakat.tbmieux.R
 import dev.karmakat.tbmieux.domain.AlertLevel
+import kotlin.math.floor
 
 /** Hauteurs des lignes de favori (deux lignes de texte : « arrêt ➜ direction » puis pastille et passages). */
 internal val RowHeight = 52.dp
 internal val MinTouchTarget = 48.dp
+
+/** Hauteur réservée au repère « + N autres favoris » et à la ligne d'échec d'actualisation (hors hauteur d'une ligne de favori). */
+internal val MoreMarkerHeight = 18.dp
+internal val FailureLineHeight = 16.dp
+
+/**
+ * Nombre de favoris affichés sur [total] pour un widget de [height] : autant que la hauteur le permet. Si tout ne tient pas, le
+ * repère « + N autres favoris » prend sa place en bas (donc une ligne de moins au besoin). Toujours au moins un favori.
+ * [reserved] : hauteur déjà prise par la ligne d'échec.
+ */
+internal fun visibleFavorites(height: Dp, total: Int, reserved: Dp = 0.dp): Int {
+    val available = height.value - reserved.value
+    val fit = floor(available / RowHeight.value).toInt().coerceAtLeast(1)
+    if (total <= fit) return total
+    return floor((available - MoreMarkerHeight.value) / RowHeight.value).toInt().coerceAtLeast(1)
+}
 
 /**
  * Formats moyen et grand : une ligne par favori, dans une liste qui défile quand il y a plus de favoris que de place. Plus d'en-tête :
@@ -47,7 +65,11 @@ internal val MinTouchTarget = 48.dp
 @Composable
 internal fun ListLayout(model: WidgetListUiModel, large: Boolean, staticRows: Boolean = false) {
     val colors = GlanceTheme.colors
-    val wide = LocalSize.current.width >= WidgetSizes.Large.width
+    val size = LocalSize.current
+    val wide = size.width >= WidgetSizes.Large.width
+    val failed = model.refreshFailed && model.updatedText != null
+    val visible = visibleFavorites(size.height, model.rows.size, if (failed) FailureLineHeight else 0.dp)
+    val hidden = model.rows.size - visible
     Column(
         modifier = GlanceModifier
             .fillMaxSize()
@@ -59,19 +81,28 @@ internal fun ListLayout(model: WidgetListUiModel, large: Boolean, staticRows: Bo
         if (staticRows) {
             // Harnais de capture (Robolectric ne lance pas le service d'adaptateur d'une liste) : mêmes lignes, sans défilement.
             Column(modifier = GlanceModifier.fillMaxWidth().defaultWeight()) {
-                model.rows.forEach { row -> FavoriteRow(row, row.favoriteId == first, model, wide) }
+                model.rows.take(visible).forEach { row -> FavoriteRow(row, row.favoriteId == first, model, wide) }
             }
         } else {
             LazyColumn(modifier = GlanceModifier.fillMaxWidth().defaultWeight()) {
                 items(model.rows, itemId = { it.favoriteId }) { row -> FavoriteRow(row, row.favoriteId == first, model, wide) }
             }
         }
-        if (model.refreshFailed && model.updatedText != null) {
+        if (hidden > 0) {
+            // Repère : favoris cachés (la liste défile). Décoratif pour TalkBack : les lignes sont lues une à une.
             Text(
-                text = model.updatedText,
+                text = LocalContext.current.resources.getQuantityString(R.plurals.widget_more_favorites, hidden, hidden),
+                style = TextStyle(color = colors.onSurfaceVariant, fontSize = 11.sp),
+                maxLines = 1,
+                modifier = GlanceModifier.fillMaxWidth().height(MoreMarkerHeight).padding(start = 10.dp),
+            )
+        }
+        if (failed) {
+            Text(
+                text = checkNotNull(model.updatedText),
                 style = TextStyle(color = colors.error, fontSize = 11.sp),
                 maxLines = 1,
-                modifier = GlanceModifier.fillMaxWidth().padding(start = 10.dp, bottom = 2.dp),
+                modifier = GlanceModifier.fillMaxWidth().height(FailureLineHeight).padding(start = 10.dp),
             )
         }
     }

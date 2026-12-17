@@ -2,6 +2,7 @@ package dev.karmakat.tbmieux.widget
 
 import android.content.Context
 import androidx.compose.ui.unit.DpSize
+import androidx.compose.ui.unit.dp
 import androidx.glance.appwidget.testing.unit.GlanceAppWidgetUnitTest
 import androidx.glance.appwidget.testing.unit.hasRunCallbackClickAction
 import androidx.glance.appwidget.testing.unit.hasStartActivityClickAction
@@ -56,12 +57,11 @@ class WidgetListContentTest {
     // --- Choix de la présentation selon la taille ---------------------------------------------------------------------
 
     @Test
-    fun `la variante suit la taille donnee par Glance`() {
+    fun `la variante suit la taille reelle`() {
         assertEquals(WidgetVariant.Compact, WidgetSizes.variantOf(WidgetSizes.CompactNarrow))
         assertEquals(WidgetVariant.Compact, WidgetSizes.variantOf(WidgetSizes.CompactWide))
         assertEquals(WidgetVariant.Medium, WidgetSizes.variantOf(WidgetSizes.Medium))
         assertEquals(WidgetVariant.Large, WidgetSizes.variantOf(WidgetSizes.Large))
-        assertTrue(WidgetSizes.ALL.containsAll(listOf(WidgetSizes.CompactNarrow, WidgetSizes.CompactWide, WidgetSizes.Medium, WidgetSizes.Large)))
     }
 
     @Test
@@ -230,5 +230,80 @@ class WidgetListContentTest {
             // Glance compose tous les éléments de la liste (RemoteViews les fait défiler) : aucun n'est perdu.
             (1..6).forEach { onNode(hasText("Arrêt $it")).assertExists() }
         }
+    }
+
+    // --- Nombre de favoris visibles et repère « + N autres favoris » -----------------------------------------------------
+
+    private fun manyFavorites(n: Int) = (1..n).map { data(favorite = favorite(id = it.toLong(), line = "$it", stop = "Arrêt $it")) }
+
+    @Test
+    fun `nombre de favoris visibles deduit de la hauteur reelle`() {
+        // 52 dp par ligne ; tout tient : aucun repère ; sinon le repère prend 18 dp
+        assertEquals(3, visibleFavorites(160.dp, 3))
+        assertEquals(2, visibleFavorites(110.dp, 2))
+        assertEquals(5, visibleFavorites(260.dp, 5))
+        assertEquals(2, visibleFavorites(160.dp, 5)) // 160 - 18 = 142 -> 2 lignes
+        assertEquals(3, visibleFavorites(180.dp, 6)) // 162 -> 3
+        assertEquals(1, visibleFavorites(40.dp, 4)) // jamais zéro
+        assertEquals(5, visibleFavorites(278.dp, 6))
+    }
+
+    @Test
+    fun `repere - plus de favoris que de place, N = favoris moins visibles`() {
+        val m = models(*manyFavorites(5).toTypedArray())
+        // 160 dp : 2 lignes + repère, 3 favoris cachés
+        render(m, DpSize(250.dp, 160.dp)) {
+            onNode(hasText("+ 3 autres favoris")).assertExists()
+        }
+        render(m, DpSize(250.dp, 230.dp)) {
+            onNode(hasText("+ 1 autre favori")).assertExists()
+        }
+    }
+
+    @Test
+    fun `repere - absent quand tous les favoris tiennent`() {
+        render(models(*manyFavorites(3).toTypedArray()), DpSize(250.dp, 160.dp)) {
+            onNode(hasText("+ 0 autre favori")).assertDoesNotExist()
+            (1..5).forEach { n ->
+                onNode(hasText("+ $n autre favori")).assertDoesNotExist()
+                onNode(hasText("+ $n autres favoris")).assertDoesNotExist()
+            }
+        }
+    }
+
+    @Test
+    fun `repere dans le harnais statique - memes lignes visibles, sans les cachees`() = runGlanceAppWidgetUnitTest {
+        setContext(context)
+        setAppWidgetSize(DpSize(250.dp, 160.dp))
+        provideComposable { WidgetContent(models(*manyFavorites(5).toTypedArray()), staticRows = true) }
+        onNode(hasText("Arrêt 1")).assertExists()
+        onNode(hasText("Arrêt 2")).assertExists()
+        onNode(hasText("Arrêt 3")).assertDoesNotExist()
+        onNode(hasText("+ 3 autres favoris")).assertExists()
+    }
+
+    @Test
+    fun `trois favoris sur une hauteur de pose par defaut (3 cellules)`() {
+        assertTrue(visibleFavorites(190.dp, 3) == 3)
+    }
+
+    // --- Bouton d'actualisation, perturbation, échec ----------------------------------------------------------------------
+
+    @Test
+    fun `un seul bouton d'actualisation en liste, sur le premier favori`() {
+        render(models(manege, quinconces, lineA), WidgetSizes.Large) {
+            onAllNodes(hasContentDescription("Actualiser")).assertCountEquals(1)
+        }
+    }
+
+    @Test
+    fun `echec de l'actualisation - message en bas, dernieres donnees conservees`() {
+        val m = factory.createModels(7, listOf(manege, quinconces), refreshing = false, refreshFailed = true)
+        assertTrue(m.list.refreshFailed)
+        render(m, WidgetSizes.Large) {
+            onNode(hasText("Échec, réessayez")).assertExists()
+            onNode(hasText("Manège")).assertExists()
+        }
+        assertFalse(models(manege).list.refreshFailed)
     }
 }

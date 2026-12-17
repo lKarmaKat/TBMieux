@@ -4,6 +4,7 @@ import android.content.Context
 import android.content.Intent
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
@@ -47,9 +48,9 @@ import dev.karmakat.tbmieux.domain.lineBadgeColors
 enum class WidgetVariant { Compact, Medium, Large }
 
 /**
- * Tailles déclarées à `SizeMode.Responsive` : Glance choisit la plus grande qui tient dans l'espace disponible.
- * Objectifs de conception (specs/03), à ajuster sur appareil réel ; les valeurs suivent la grille usuelle des lanceurs
- * (n cellules ≈ 70n − 30 dp) avec une marge : 3×2 donne ~180×110 dp, 4×3 ~250×180 dp.
+ * Tailles de référence des formats (le widget est en `SizeMode.Exact` : [LocalSize] est la taille réelle donnée par le lanceur,
+ * ces valeurs ne servent qu'à choisir la présentation, voir [variantOf]). Objectifs de conception (specs/03), à ajuster sur
+ * appareil réel ; grille usuelle des lanceurs (n cellules ≈ 70n − 30 dp) : 3×2 donne ~180×110 dp, 4×3 ~250×180 dp.
  */
 object WidgetSizes {
     val CompactNarrow = DpSize(110.dp, 40.dp)
@@ -63,9 +64,7 @@ object WidgetSizes {
     /** Grand (4×3 et plus) : lignes plus hautes, titre de l'application. */
     val Large = DpSize(250.dp, 180.dp)
 
-    val ALL = setOf(CompactNarrow, CompactWide, Medium, Large)
-
-    /** Variante de mise en page pour la taille [size] fournie par Glance (la plus grande taille déclarée qui tient). */
+    /** Variante de mise en page pour la taille [size] fournie par Glance (la plus grande référence qui tient). */
     fun variantOf(size: DpSize): WidgetVariant = when {
         size.width >= Large.width && size.height >= Large.height -> WidgetVariant.Large
         size.width >= Medium.width && size.height >= Medium.height -> WidgetVariant.Medium
@@ -105,16 +104,47 @@ fun bodyIntent(context: Context, model: WidgetUiModel): Intent = when (val targe
     WidgetTarget.Configure -> WidgetIntents.configure(context, model.appWidgetId)
 }
 
+/**
+ * Tailles du compact selon la hauteur réelle : tout grandit avec la hauteur (base à [CompactBaseHeight]), de sorte que le contenu
+ * remplisse le widget sans bande vide.
+ */
+internal data class CompactMetrics(
+    val stop: TextUnit,
+    val badge: TextUnit,
+    val first: TextUnit,
+    val next: TextUnit,
+    val unit: TextUnit,
+    val updated: TextUnit,
+    val gap: Dp,
+) {
+    companion object {
+        /** La largeur plafonne l'agrandissement (base à [CompactBaseWidth]) : le texte ne doit pas se tronquer pour remplir la hauteur. */
+        fun forSize(size: DpSize): CompactMetrics {
+            val k = minOf(size.height.value / CompactBaseHeight.value, size.width.value / CompactBaseWidth.value).coerceIn(1f, CompactMaxScale)
+            return CompactMetrics(
+                stop = (13 * k).sp, badge = (15 * k).sp, first = (22 * k).sp, next = (16 * k).sp,
+                unit = (14 * k).sp, updated = (11 * k).sp, gap = (10 * k).dp,
+            )
+        }
+    }
+}
+
+/** Hauteur pour laquelle les tailles de base du compact sont dessinées ; en dessous, pas de réduction. */
+internal val CompactBaseHeight = 56.dp
+
+/** Largeur pour laquelle les tailles de base tiennent (le compact étroit, 110 dp, ne grandit pas ; 180 dp : ×1,2). */
+internal val CompactBaseWidth = 150.dp
+private const val CompactMaxScale = 1.8f
+
 @Composable
 private fun CompactLayout(model: WidgetUiModel, bodyIntent: Intent) {
     val colors = GlanceTheme.colors
     val textColor: ColorProvider = if (model.dimmed) colors.onSurfaceVariant else colors.onSurface
     val secondaryColor: ColorProvider = colors.onSurfaceVariant
     val size = LocalSize.current
-    val tall = size.height >= CompactTallHeight
+    val m = CompactMetrics.forSize(size)
     val wide = size.width >= WidgetSizes.CompactWide.width
-    val showUpdated = model.updatedText != null && model.updatedRequired
-    val firstSize = if (tall) 26.sp else 22.sp
+    val showUpdated = model.updatedText != null && (model.updatedRequired || model.refreshFailed)
 
     Row(
         modifier = GlanceModifier
@@ -126,6 +156,7 @@ private fun CompactLayout(model: WidgetUiModel, bodyIntent: Intent) {
         verticalAlignment = Alignment.CenterVertically,
     ) {
         // Corps cliquable (une seule cible TalkBack décrite en entier) ; le bouton est un frère, jamais un enfant.
+        // Les deux espaceurs élastiques centrent le contenu verticalement, quelle que soit la hauteur.
         Column(
             modifier = GlanceModifier
                 .defaultWeight()
@@ -134,14 +165,15 @@ private fun CompactLayout(model: WidgetUiModel, bodyIntent: Intent) {
                 .semantics { contentDescription = model.bodyDescription },
             verticalAlignment = Alignment.CenterVertically,
         ) {
+            Spacer(modifier = GlanceModifier.defaultWeight())
             // Ligne du haut : « arrêt ➜ direction », sur toute la largeur jusqu'au bouton d'actualisation.
             model.stopName?.let { stop ->
                 Row(modifier = GlanceModifier.fillMaxWidth()) {
-                    Text(text = stop, style = TextStyle(color = textColor, fontWeight = FontWeight.Bold, fontSize = 13.sp), maxLines = 1)
+                    Text(text = stop, style = TextStyle(color = textColor, fontWeight = FontWeight.Bold, fontSize = m.stop), maxLines = 1)
                     model.directionLabel?.let { direction ->
                         Text(
                             text = " ➜ $direction",
-                            style = TextStyle(color = secondaryColor, fontSize = 13.sp),
+                            style = TextStyle(color = secondaryColor, fontSize = m.stop),
                             maxLines = 1,
                             modifier = GlanceModifier.defaultWeight(),
                         )
@@ -150,38 +182,41 @@ private fun CompactLayout(model: WidgetUiModel, bodyIntent: Intent) {
             }
             Row(verticalAlignment = Alignment.CenterVertically) {
                 model.lineCode?.let { code ->
-                    LineBadgeWidget(code, fontSize = 15.sp, alertDot = model.alert == AlertLevel.Perturbation)
-                    Spacer(modifier = GlanceModifier.width(10.dp))
+                    LineBadgeWidget(code, fontSize = m.badge, alertDot = model.alert == AlertLevel.Perturbation)
+                    Spacer(modifier = GlanceModifier.width(m.gap))
                 }
                 if (model.isDeparture) {
                     val passages = buildList {
                         add(NextPassage(model.primaryText, model.primaryTheoretical, model.primaryApproaching, model.primaryLate))
                         if (wide) addAll(model.nextPassages)
                     }
-                    PassagesLine(passages, textColor, secondaryColor, firstSize, nextSize = 16.sp)
+                    PassagesLine(passages, textColor, secondaryColor, m.first, nextSize = m.next, unitSize = m.unit)
                 } else {
-                    Text(text = model.primaryText, style = TextStyle(color = secondaryColor, fontSize = 15.sp), maxLines = 2)
+                    Text(text = model.primaryText, style = TextStyle(color = secondaryColor, fontSize = m.badge), maxLines = 2)
                 }
                 AlertIcon(model.alert)
                 if (showUpdated) {
                     Spacer(modifier = GlanceModifier.width(8.dp))
-                    Text(text = checkNotNull(model.updatedText), style = TextStyle(color = secondaryColor, fontSize = 11.sp), maxLines = 1)
+                    // Échec de l'actualisation : en rouge ; sinon « màj » discret (donnée de plus de 5 min).
+                    Text(
+                        text = checkNotNull(model.updatedText),
+                        style = TextStyle(color = if (model.refreshFailed) colors.error else secondaryColor, fontSize = m.updated),
+                        maxLines = 1,
+                    )
                 }
             }
+            Spacer(modifier = GlanceModifier.defaultWeight())
         }
         RefreshButton(model.refreshDescription, model.refreshing, fullHeight = true)
     }
 }
-
-/** Hauteur à partir de laquelle le widget compact agrandit le premier passage. */
-private val CompactTallHeight = 56.dp
 
 /**
  * Passages sur une ligne : le premier en gros, les suivants en plus petit, séparés par « · ». L'unité « min » n'est écrite qu'une
  * fois, après le dernier passage en minutes (« 1 · 8 min · 23:30 »).
  */
 @Composable
-internal fun PassagesLine(passages: List<NextPassage>, textColor: ColorProvider, secondaryColor: ColorProvider, firstSize: TextUnit, nextSize: TextUnit) {
+internal fun PassagesLine(passages: List<NextPassage>, textColor: ColorProvider, secondaryColor: ColorProvider, firstSize: TextUnit, nextSize: TextUnit, unitSize: TextUnit = 14.sp) {
     val lastMinutes = passages.indexOfLast { MinutesText.matches(it.text) }
     passages.forEachIndexed { index, passage ->
         val first = index == 0
@@ -199,7 +234,7 @@ internal fun PassagesLine(passages: List<NextPassage>, textColor: ColorProvider,
                 maxLines = 1,
             )
         }
-        if (index == lastMinutes) Text(text = " min", style = TextStyle(color = secondaryColor, fontSize = 14.sp), maxLines = 1)
+        if (index == lastMinutes) Text(text = " min", style = TextStyle(color = secondaryColor, fontSize = unitSize), maxLines = 1)
     }
 }
 

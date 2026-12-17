@@ -96,4 +96,102 @@ class CompactWidgetContentTest {
         val m = model(data(ageSeconds = 30, inMinutes = 4))
         render(m) { onNode(hasContentDescription(m.bodyDescription)).assertExists() }
     }
+
+    // --- Spec « Formats » : construction du compact --------------------------------------------------------------------
+
+    @Test
+    fun `pas de titre TBMieux ni d'en-tete`() = render(model(data())) {
+        onNode(hasText("TBMieux")).assertDoesNotExist()
+    }
+
+    @Test
+    fun `compact etroit - un seul passage, large - jusqu'a trois`() {
+        val m = model(data(ageSeconds = 30, inMinutes = 4, thenInMinutes = 12))
+        render(m, WidgetSizes.CompactNarrow) {
+            onNode(hasText("4")).assertExists()
+            onNode(hasText("12")).assertDoesNotExist()
+        }
+        render(m, WidgetSizes.CompactWide) {
+            onNode(hasText("4")).assertExists()
+            onNode(hasText("12")).assertExists()
+            onAllNodes(hasText(" min")).assertCountEquals(1)
+        }
+    }
+
+    @Test
+    fun `ligne arret - direction presente, arret en premier`() {
+        val m = model(data())
+        assertTrue(m.stopName == "Manège" && m.directionLabel == "ARTIGUES BLANCHERIE")
+        render(m) {
+            onNode(hasText("Manège")).assertExists()
+            onNode(hasText(" ➜ ARTIGUES BLANCHERIE")).assertExists()
+        }
+    }
+
+    @Test
+    fun `aucun passage prevu - jamais Donnees anciennes, grise avec maj au-dela de 5 min`() {
+        val fresh = model(WidgetState.NoDeparture(favorite(), LocalTime.of(12, 59), data().age))
+        render(fresh) {
+            onNode(hasText("Aucun passage prévu")).assertExists()
+            onNode(hasText("màj 12:59")).assertDoesNotExist()
+        }
+        val old = model(WidgetState.OutOfDate(favorite(), LocalTime.of(12, 40)))
+        assertTrue(old.dimmed)
+        render(old) {
+            onNode(hasText("Aucun passage prévu")).assertExists()
+            onNode(hasText("màj 12:40")).assertExists()
+            onNode(hasText("Données anciennes")).assertDoesNotExist()
+        }
+    }
+
+    @Test
+    fun `echec de l'actualisation - message d'echec signale par le modele (rouge), dernieres donnees conservees`() {
+        val m = factory.createModels(7, listOf(data(ageSeconds = 30, inMinutes = 4)), refreshing = false, refreshFailed = true).compact
+        assertTrue(m.refreshFailed)
+        render(m) {
+            onNode(hasText("Échec, réessayez")).assertExists()
+            onNode(hasText("4")).assertExists()
+        }
+        assertFalse(model(data()).refreshFailed)
+    }
+
+    @Test
+    fun `sans favori - message de configuration, le corps ouvre la configuration`() {
+        val m = model(WidgetState.Empty)
+        render(m) {
+            onNode(hasText("Aucun favori — touchez pour configurer")).assertExists()
+            onNode(hasContentDescription(m.bodyDescription) and hasStartActivityClickAction(WidgetIntents.configure(context, 7))).assertExists()
+        }
+    }
+
+    // --- Câblage des clics ---------------------------------------------------------------------------------------------
+
+    @Test
+    fun `le corps ouvre E3 du favori affiche, le bouton lance l'actualisation`() {
+        val m = model(data())
+        render(m) {
+            onNode(hasContentDescription(m.bodyDescription) and hasStartActivityClickAction(WidgetIntents.openFavorite(context, 42))).assertExists()
+            onNode(hasContentDescription("Actualiser") and hasStartActivityClickAction(WidgetActions.refresh(context))).assertExists()
+        }
+    }
+
+    @Test
+    fun `pendant l'actualisation - indicateur de chargement`() = render(model(data(), refreshing = true)) {
+        onNode(isIndeterminateCircularProgressIndicator()).assertExists()
+    }
+
+    // --- Tailles : le contenu grandit avec la hauteur -------------------------------------------------------------------
+
+    @Test
+    fun `les tailles grandissent avec la hauteur et plafonnent`() {
+        val small = CompactMetrics.forSize(DpSize(300.dp, 40.dp))
+        val base = CompactMetrics.forSize(DpSize(300.dp, CompactBaseHeight))
+        val tall = CompactMetrics.forSize(DpSize(300.dp, 90.dp))
+        val huge = CompactMetrics.forSize(DpSize(300.dp, 400.dp))
+        // étroit : la largeur plafonne, rien ne grandit au-delà de ce qui tient
+        assertTrue(CompactMetrics.forSize(DpSize(110.dp, 120.dp)).first.value == base.first.value)
+        assertTrue(small.first.value == base.first.value)
+        assertTrue(tall.first.value > base.first.value && tall.stop.value > base.stop.value && tall.badge.value > base.badge.value)
+        assertTrue(huge.first.value <= base.first.value * 1.8f + 0.01f)
+    }
 }

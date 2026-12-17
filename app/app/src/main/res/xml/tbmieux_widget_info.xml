@@ -1,7 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!--
-  Widget à tailles réactives (SizeMode.Responsive) : compact 2x1 (un favori), moyen 3x2/4x2 et grand 4x3 et plus (liste de favoris,
-  deux passages chacun, défilement). Taille de pose par défaut 3x2 ; redimensionnable jusqu'au compact.
+  Widget à taille exacte (SizeMode.Exact) : compact 2x1 (un favori), moyen 3x2/4x2 et grand 4x3 et plus (liste de favoris,
+  autant que la hauteur le permet, défilement au-delà). Taille de pose par défaut 3x3 (au moins trois favoris, une ligne de favori
+  faisant ~52 dp) ; redimensionnable jusqu'au compact.
   widgetFeatures : « reconfigurable » seul (appui long pour reconfigurer). « configuration_optional » n'est PAS
   déclaré : il ferait sauter l'écran de configuration à la pose (Android 12+), alors que specs/03 et la liste de
   contrôle exigent qu'il s'ouvre et que « Annuler » ne pose aucun widget.
@@ -17,7 +18,7 @@
     android:previewLayout="@layout/widget_preview"
     android:resizeMode="horizontal|vertical"
     android:targetCellWidth="3"
-    android:targetCellHeight="2"
+    android:targetCellHeight="3"
     android:updatePeriodMillis="1800000"
     android:widgetCategory="home_screen"
     android:widgetFeatures="reconfigurable" />
