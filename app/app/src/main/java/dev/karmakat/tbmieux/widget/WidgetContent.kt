@@ -140,6 +140,8 @@ private fun CompactLayout(model: WidgetUiModel, bodyIntent: Intent) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     if (model.primaryTheoretical) {
                         TheoreticalTime(model.primaryText, colors.onSurfaceVariant, 14.sp)
+                    } else if (model.primaryApproaching) {
+                        ApproachingTime(model.primaryText, textColor, 18.sp, FontWeight.Bold)
                     } else {
                         Text(
                             text = model.primaryText,
@@ -200,6 +202,21 @@ internal fun TheoreticalTime(text: String, color: ColorProvider, fontSize: TextU
         )
         Spacer(modifier = GlanceModifier.width(2.dp))
         Text(text = text, style = TextStyle(color = color, fontSize = fontSize), maxLines = 1)
+    }
+}
+
+/** « À l'approche » : icône bus + chevrons (décorative, la description du corps le dit) puis le texte. */
+@Composable
+internal fun ApproachingTime(text: String, color: ColorProvider, fontSize: TextUnit, fontWeight: FontWeight) {
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Image(
+            provider = ImageProvider(R.drawable.ic_widget_approaching),
+            contentDescription = null,
+            modifier = GlanceModifier.size((fontSize.value + 2).dp),
+            colorFilter = ColorFilter.tint(color),
+        )
+        Spacer(modifier = GlanceModifier.width(3.dp))
+        Text(text = text, style = TextStyle(color = color, fontWeight = fontWeight, fontSize = fontSize), maxLines = 1)
     }
 }
 

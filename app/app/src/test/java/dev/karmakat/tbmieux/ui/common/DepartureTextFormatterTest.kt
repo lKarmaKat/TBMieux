@@ -55,6 +55,12 @@ class DepartureTextFormatterTest {
     }
 
     @Test
+    fun `seul a l'approche porte l'icone bus et chevrons`() {
+        val shown = present(dep(30), dep(4 * 60 + 5), dep(92 * 60)).departures
+        assertEquals(listOf(true, false, false), shown.map(formatter::isApproaching))
+    }
+
+    @Test
     fun `libelles courts`() {
         fun shorts(d: FavoriteDepartures) = d.departures.map(formatter::short)
         assertEquals(listOf("À l'approche", "4 min", "14:32"), shorts(present(dep(30), dep(4 * 60 + 5), dep(92 * 60))))

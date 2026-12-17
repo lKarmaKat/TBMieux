@@ -121,6 +121,12 @@ private fun FavoriteRow(row: WidgetRowModel, large: Boolean) {
                 row.passages.forEachIndexed { index, text ->
                     if (row.theoretical.getOrElse(index) { false }) {
                         TheoreticalTime(text, colors.onSurfaceVariant, 12.sp)
+                    } else if (row.approaching.getOrElse(index) { false }) {
+                        ApproachingTime(
+                            text, textColor,
+                            if (index == 0) (if (large) 18.sp else 16.sp) else 12.sp,
+                            if (index == 0) FontWeight.Bold else FontWeight.Normal,
+                        )
                     } else {
                         Text(
                             text = text,

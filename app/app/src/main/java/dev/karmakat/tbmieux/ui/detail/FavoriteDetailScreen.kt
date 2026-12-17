@@ -422,7 +422,14 @@ private fun DepartureRow(departure: DepartureDisplay, formatter: DepartureTextFo
         Column(modifier = Modifier.weight(1f)) {
             // Les minutes restantes n'apparaissent que si elles sont fiables (donnée récente, temps réel).
             if (departure.label !is TimeLabel.Clock) {
-                Text(formatter.short(departure), style = MaterialTheme.typography.bodyLarge)
+                if (formatter.isApproaching(departure)) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Icon(painter = painterResource(R.drawable.ic_approaching), contentDescription = null, modifier = Modifier.size(18.dp))
+                        Text(formatter.short(departure), modifier = Modifier.padding(start = 4.dp), style = MaterialTheme.typography.bodyLarge)
+                    }
+                } else {
+                    Text(formatter.short(departure), style = MaterialTheme.typography.bodyLarge)
+                }
             }
             if (!departure.realTime) {
                 Text(

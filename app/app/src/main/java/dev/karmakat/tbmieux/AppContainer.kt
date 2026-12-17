@@ -48,6 +48,7 @@ import dev.karmakat.tbmieux.widget.systemLiveTripWidgetIds
 import dev.karmakat.tbmieux.data.repository.StopCatalogRepository
 import dev.karmakat.tbmieux.domain.AlertCache
 import dev.karmakat.tbmieux.domain.DepartureCache
+import dev.karmakat.tbmieux.domain.DelayedDepartureSource
 import dev.karmakat.tbmieux.domain.DepartureSource
 import dev.karmakat.tbmieux.domain.DirectionResolver
 import dev.karmakat.tbmieux.domain.FavoriteRepository
@@ -216,11 +217,16 @@ class AppContainer(
 
     /** Source des passages de la fiche d'arrêt : une requête `stop-monitoring` par arrêt ouvert, sans cache (règles de S3 à l'affichage). */
     val mapDepartureSource: DepartureSource by lazy {
-        val real = departureRepository.asRefreshSource()
+        val real = delayedAwareDepartureSource
         DepartureSource { stop, line -> (mapDepartureSourceOverride ?: real).fetch(stop, line) }
     }
 
     val departureRepository: DepartureRepository by lazy { DepartureRepository(tbmApi) }
+
+    /** stop-monitoring complété par les bus en retard (théorique échue, prévue à venir) lus dans estimated-timetable. */
+    val delayedAwareDepartureSource: DepartureSource by lazy {
+        DelayedDepartureSource(departureRepository.asRefreshSource(), estimatedTimetableRepository, clock)
+    }
 
     /** Horaires théoriques du GTFS (cran plein écran de la fiche, détail d'une course : C2). */
     val gtfsTimetable: GtfsTimetableRepository by lazy { GtfsTimetableRepository(database.gtfsDao(), isEmbedded = { gtfsRepository.source() == GtfsRepository.SOURCE_EMBEDDED }) }
@@ -248,7 +254,7 @@ class AppContainer(
 
     /** Une seule instance : deux actualisations simultanées (écrans, plus tard widgets) s'exécutent l'une après l'autre. */
     override val refreshDepartures: RefreshDepartures by lazy {
-        RefreshDepartures(departureRepository.asRefreshSource(), departureCache, favoriteRepository, clock)
+        RefreshDepartures(delayedAwareDepartureSource, departureCache, favoriteRepository, clock)
     }
 
     /** Horaires de course (S9b) : cache mémoire de 60 s, requête mutualisée, chargé à la demande seulement. */

@@ -38,6 +38,9 @@ class DepartureTextFormatter(private val resources: Resources) {
     /** Vrai pour un horaire théorique seul (aucun suivi en temps réel) : à signaler par l'icône « pas de suivi ». */
     fun isTheoretical(departure: DepartureDisplay): Boolean = departure.label is TimeLabel.Clock && !departure.realTime
 
+    /** Vrai pour « À l'approche » (moins d'une minute, temps réel ou non) : à signaler par l'icône bus + chevrons. */
+    fun isApproaching(departure: DepartureDisplay): Boolean = departure.label == TimeLabel.Approaching
+
     /** « +2 min » (retard) ou « −1 min » (avance). */
     fun deviation(minutes: Int): String =
         if (minutes > 0) resources.getString(R.string.departure_late, minutes) else resources.getString(R.string.departure_early, -minutes)

@@ -44,6 +44,11 @@ fun DepartureTimeView(
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
         }
+    } else if (formatter.isApproaching(departure)) {
+        Row(modifier = modifier, verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+            Icon(painter = painterResource(R.drawable.ic_approaching), contentDescription = null, modifier = Modifier.size(18.dp))
+            Text(text = formatter.short(departure), style = style, fontWeight = fontWeight)
+        }
     } else {
         Text(text = formatter.short(departure), style = style, fontWeight = fontWeight, modifier = modifier)
     }
