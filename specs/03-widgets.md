@@ -22,22 +22,43 @@ Technologie : **Jetpack Glance** (widgets Android modernes, Android 15).
 
 ## Formats (adaptatifs)
 
-Le widget utilise des tailles réactives (`SizeMode.Responsive`) ; le contenu s'adapte à la taille choisie par l'utilisateur.
+Le widget utilise des tailles réactives (`SizeMode.Responsive`) ; le contenu s'adapte à la taille choisie par l'utilisateur. Maquette de référence : `specs/widgets/maquette-widgets.html` (validée par KarmaKat, proportions à jour).
 
-| Format | Taille indicative | Contenu par favori |
+| Format | Taille indicative | Contenu |
 |---|---|---|
-| Compact | 2×1 | 1 favori : pastille ligne, arrêt, **prochain passage** |
-| Moyen | 3×2 ou 4×2 | 2 à 3 favoris : pastille, arrêt, direction, **2 prochains passages** |
-| Grand | 4×3 ou plus | jusqu'à ~6 favoris, mêmes infos ; défilement si plus de favoris que de place |
+| Compact | 2×1 | **1 favori** (le premier). Le contenu remplit **toute la hauteur** : il est centré verticalement, les tailles de texte grandissent avec la hauteur disponible, pas de bande vide en haut ou en bas. |
+| Moyen | 3×2 | **Autant de favoris que la hauteur le permet** (au moins 3 sur un widget de la hauteur posée par défaut), liste qui défile au-delà. |
+| Grand | 4×3 et plus | Même présentation que le moyen, avec plus de place ; défilement au-delà. |
 
-Éléments communs à tous les formats :
+### Construction d'un favori (compact, moyen, grand : identique)
 
-- **Bouton de rafraîchissement** (icône) ; pendant l'actualisation, indicateur de chargement.
-- **Heure de dernière mise à jour** discrète (« màj 12:04 »), absente en format compact si la place manque.
-- **Indicateur de perturbation** (icône d'avertissement) sur chaque favori dont la ligne a un message actif ; un appui ouvre l'écran E3 du favori dans l'application.
-- Un appui sur le corps du widget ouvre l'application (E1) ou le détail du favori (E3) selon la zone touchée.
+- **Pas d'en-tête** : ni titre « TBMieux », ni ligne « màj » en tête.
+- **Ligne du haut** : « arrêt ➜ direction » (arrêt en gras), sur toute la largeur jusqu'au bouton d'actualisation ; la direction se tronque par « … » si elle ne tient pas.
+- **Ligne du bas** : la pastille de ligne (en dessous de la ligne du haut, pas à côté), puis les passages : le premier en gros, les suivants plus petits, séparés par « · », **jusqu'à trois**. L'unité « min » n'est écrite qu'une fois, après le dernier passage en minutes (« 1 · 8 min · 23:30 »). Les passages suivants le premier ne s'affichent que si la largeur le permet (compact étroit : un seul).
+- **Pastille** : le **point rouge** de perturbation sur son coin haut droit est conservé. Les icônes de passage sont conservées : horloge rouge (retard), bus et chevrons (à l'approche), onde barrée (horaire théorique, pas de suivi). Icône « information » après les passages si le favori a une information.
+- **Bouton d'actualisation** : au bout de la ligne du haut. Compact : celle du favori affiché. Moyen et grand : celle du **premier** favori seulement ; sa zone tactile occupe toute la hauteur de la ligne (≥ 44 dp de large).
+- **Appui** sur un favori : ouvre son détail (E3). Une seule cible TalkBack par favori (description complète).
 
-Les nombres de favoris par format ci-dessus sont des **objectifs de conception** ; ils seront ajustés sur appareil réel.
+### Ancienneté des données (règles d'affichage)
+
+1. Donnée de moins de 5 min : minutes (« 4 min »), aucune mention « màj ».
+2. De 5 à 15 min : heures de passage figées (heure prévue en temps réel si elle existe, sinon théorique), avec « màj 12:54 » en petit **sur ce favori**.
+3. Plus de 15 min : mêmes heures, grisées, avec « màj ».
+4. Aucun passage exploitable (donnée fraîche ou ancienne) : message **« Aucun passage prévu »** ; grisé avec « màj » si la donnée a plus de 5 min. Le message « Données anciennes » n'existe plus dans les widgets.
+5. Arrêt jamais chargé : « Non chargé ». Échec de l'actualisation demandée : le message d'échec est affiché en petit, en rouge, en bas du widget (les dernières données restent affichées).
+
+### Défilement (moyen et grand)
+
+- Le nombre de favoris visibles se déduit de la hauteur réelle du widget (une ligne de favori ≈ 52 dp). Au-delà, la liste défile verticalement.
+- S'il y a plus de favoris que de place, un petit repère en bas indique le nombre de favoris cachés (« + 2 autres favoris ») ; il n'apparaît pas sinon. Il ne compte pas dans la hauteur d'une ligne.
+- Limite connue : le défilement réel d'une liste de widget ne se teste que sur le téléphone (voir Points restants).
+
+### Éléments communs
+
+- Pendant l'actualisation, le bouton affiche un indicateur de chargement.
+- **Indicateur de perturbation** : le point rouge sur la pastille (voir ci-dessus) ; un appui ouvre E3 du favori.
+- Pas de favori : « Aucun favori — touchez pour configurer » (compact, à toute taille).
+- Le fonctionnement et la rapidité du bouton d'actualisation sont **hors périmètre** de cette tranche (à traiter à part).
 
 ## Problème du temps qui passe entre deux rafraîchissements
 
