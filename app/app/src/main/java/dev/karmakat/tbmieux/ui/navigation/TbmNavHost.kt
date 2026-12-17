@@ -37,6 +37,7 @@ import dev.karmakat.tbmieux.ui.favorites.FavoritesViewModel
 import dev.karmakat.tbmieux.ui.map.MapLibreSurface
 import dev.karmakat.tbmieux.ui.map.MapRoute
 import dev.karmakat.tbmieux.ui.map.MapViewModel
+import dev.karmakat.tbmieux.ui.settings.DemoModeSection
 import dev.karmakat.tbmieux.ui.settings.SettingsRoute
 import dev.karmakat.tbmieux.ui.settings.SettingsViewModel
 import dev.karmakat.tbmieux.ui.trips.TripDetailRoute
@@ -339,7 +340,7 @@ fun TbmNavHost(
                     }
                 },
             )
-            SettingsRoute(viewModel = viewModel, versionName = BuildConfig.VERSION_NAME, onBack = { navController.popBackStack() })
+            SettingsRoute(viewModel = viewModel, versionName = BuildConfig.VERSION_NAME, onBack = { navController.popBackStack() }, debugSection = if (BuildConfig.DEBUG) ({ DemoModeSection(onChanged = container::requestReferentielDownload) }) else null)
         }
         composable(Routes.TRIPS) {
             val viewModel: TripsViewModel = viewModel(

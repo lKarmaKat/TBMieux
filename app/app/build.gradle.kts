@@ -15,6 +15,14 @@ val copyGtfsSample by tasks.registering(Copy::class) {
 }
 tasks.named("preBuild") { dependsOn(copyGtfsSample) }
 
+// Mode démo hors ligne (build debug seulement) : réponses d'exemple de specs/exemples copiées à la compilation.
+val demoAssets = layout.buildDirectory.dir("generated/demoAssets")
+val copyDemoAssets by tasks.registering(Copy::class) {
+    from(rootProject.file("../specs/exemples")) { include("*.json"); exclude("stoppoints-discovery.json") } // arrêts de démo : src/debug/assets/demo
+    into(demoAssets.map { it.dir("demo") })
+}
+tasks.named("preBuild") { dependsOn(copyDemoAssets) }
+
 android {
     namespace = "dev.karmakat.tbmieux"
     compileSdk = 35
@@ -23,8 +31,8 @@ android {
         applicationId = "dev.karmakat.tbmieux"
         minSdk = 31
         targetSdk = 35
-        versionCode = 27
-        versionName = "0.18.0"
+        versionCode = 28
+        versionName = "0.18.1"
         ndk {
             // MapLibre embarque ~15 Mo de natif par ABI : minSdk 31, quasi tous les appareils sont en arm64-v8a.
             // `-PtbmAllAbis` ajoute les autres ABI (émulateur x86_64, appareil 32 bits).
@@ -65,6 +73,7 @@ android {
     }
     sourceSets {
         getByName("main").assets.srcDir(gtfsSampleAssets)
+        getByName("debug").assets.srcDir(demoAssets)
     }
     buildFeatures {
         compose = true

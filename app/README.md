@@ -4,17 +4,35 @@ Code de l'application Android (projet Gradle). Voir [`../specs/05-architecture.m
 
 ## Compiler
 
-Prérequis : JDK 17 et le SDK Android (plateforme 35, build-tools 35.0.0).
+Prérequis : **JDK 17** (celui fourni avec Android Studio convient) et le SDK Android (plateforme 35, build-tools 35.0.0, installés par Android Studio ou `sdkmanager`).
 
-- Android Studio : ouvrir le dossier `app/`.
-- En ligne de commande :
+### Dans Android Studio (ou IntelliJ IDEA avec le plugin Android)
+
+1. `File > Open`, choisir le dossier **`app/`** du dépôt (celui qui contient `settings.gradle.kts`, pas la racine du dépôt). Laisser la synchronisation Gradle se terminer (premier passage : téléchargement des dépendances, quelques minutes).
+2. `Settings > Build, Execution, Deployment > Build Tools > Gradle` : « Gradle JDK » = 17.
+3. Si le SDK n'est pas détecté, créer `app/local.properties` (ignoré par git) avec `sdk.dir=/chemin/vers/sdk`, ou définir `ANDROID_HOME`.
+4. Variante `debug`, puis `Run` sur un émulateur (API 31 ou plus) ou un téléphone. L'APK ne contient que l'ABI arm64 (téléphones) : pour un émulateur x86_64, ajouter `-PtbmAllAbis` (`Settings > Gradle > Command-line options`, ou `gradle.properties` utilisateur).
+
+### En ligne de commande
 
 ```
 cd app
 ./gradlew assembleDebug testDebugUnitTest lintDebug
 ```
 
-Si le SDK n'est pas détecté, définir `ANDROID_HOME` ou créer `app/local.properties` (ignoré par git) avec `sdk.dir=/chemin/vers/sdk`.
+L'APK debug est produit dans `app/app/build/outputs/apk/debug/`.
+
+### Mode démo hors ligne (build debug uniquement)
+
+Pour voir l'appli sans appeler l'API TBM : ouvrir **Réglages**, section « Mode démo (version de test) », activer « Données de démonstration hors ligne », puis attendre la fin de la mise à jour des référentiels (le réglage la relance seul).
+
+- Les réponses SIRI Lite viennent de `specs/exemples/` (copiées dans les assets debug à la compilation) ; leurs horodatages sont décalés sur l'heure courante, donc les passages sont « frais ».
+- Arrêts disponibles : **Manège** et **Blancherie** (ligne 1), définis dans `app/src/debug/assets/demo/stoppoints-discovery.json`. Les passages de l'exemple servent n'importe quel arrêt demandé. Les perturbations sont celles de `general-message.json`.
+- Le GTFS statique n'est pas téléchargé (refus 404) : l'extrait embarqué `specs/exemples/gtfs` sert de repli pour la carte et les horaires.
+- Les tuiles de la carte (OpenFreeMap) ne passent pas par ce mode : sans réseau, le fond de carte reste vide.
+- Désactiver l'interrupteur pour revenir aux vraies données (nouvelle mise à jour des référentiels). Le build release n'embarque ni ce code actif ni les exemples.
+
+Sans mode démo, l'appli appelle l'API réelle (clé open data publique) : c'est possible aussi, avec modération.
 
 ## Architecture des paquets (`app/src/main/java/dev/karmakat/tbmieux`)
 

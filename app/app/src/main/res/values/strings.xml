@@ -321,6 +321,9 @@
     <string name="settings_banner_restore">Réafficher le bandeau d\'aide</string>
     <string name="settings_banner_visible_rule">Le bandeau d\'aide de l\'écran d\'accueil s\'affiche seulement si un widget est posé et que l\'exemption n\'est pas accordée.</string>
     <string name="settings_section_about">À propos</string>
+    <string name="settings_demo_title">Mode démo (version de test)</string>
+    <string name="settings_demo_switch">Données de démonstration hors ligne</string>
+    <string name="settings_demo_help">Quand il est actif, l\'appli n\'appelle plus TBM : lignes, arrêts, passages et perturbations viennent d\'exemples embarqués (trois arrêts de la ligne 1 : Manège et Blancherie), datés de maintenant. Après un changement, attendez la fin de la mise à jour des référentiels.</string>
     <string name="settings_about_version">TBMieux, version %1$s</string>
     <string name="settings_about_data">Données : réseau TBM (Bordeaux Métropole), jeu de données ouvert « Réseau urbain et scolaire TBM » publié sur transport.data.gouv.fr (flux SIRI Lite : lignes, arrêts, prochains passages, perturbations).</string>
     <string name="settings_about_license">Licence : celle du jeu de données ouvert TBM ; consultez sa fiche sur transport.data.gouv.fr pour les conditions de réutilisation et d\'attribution.</string>

@@ -2,6 +2,7 @@ package dev.karmakat.tbmieux.ui.settings
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
@@ -19,10 +20,14 @@ import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Modifier
@@ -36,6 +41,7 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.karmakat.tbmieux.R
+import dev.karmakat.tbmieux.data.api.DemoMode
 import dev.karmakat.tbmieux.domain.ParisZone
 import dev.karmakat.tbmieux.domain.ReferentielDownloadState
 import dev.karmakat.tbmieux.domain.formatClock
@@ -55,6 +61,7 @@ fun SettingsRoute(
     versionName: String,
     onBack: () -> Unit,
     openBatterySettings: (() -> Boolean)? = null,
+    debugSection: (@Composable () -> Unit)? = null,
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     val context = LocalContext.current
@@ -75,6 +82,7 @@ fun SettingsRoute(
             if (!opened) scope.launch { snackbarHostState.showSnackbar(openFailed) }
         },
         onRestoreBanner = viewModel::restoreBanner,
+        debugSection = debugSection,
     )
 }
 
@@ -88,6 +96,7 @@ fun SettingsScreen(
     onUpdateNow: () -> Unit,
     onOpenBatterySettings: () -> Unit,
     onRestoreBanner: () -> Unit,
+    debugSection: (@Composable () -> Unit)? = null,
 ) {
     Scaffold(
         topBar = {
@@ -113,6 +122,10 @@ fun SettingsScreen(
             BatterySection(state, onOpenBatterySettings, onRestoreBanner)
             HorizontalDivider()
             AboutSection(versionName)
+            if (debugSection != null) {
+                HorizontalDivider()
+                debugSection()
+            }
         }
     }
 }
@@ -217,4 +230,25 @@ private fun AboutSection(versionName: String) {
     Body(stringResource(R.string.settings_about_data))
     Body(stringResource(R.string.settings_about_license))
     Body(stringResource(R.string.settings_about_disclaimer))
+}
+
+/** Build debug seulement : interrupteur du mode démo hors ligne (réponses d'exemple de `specs/exemples`, aucun appel à TBM). */
+@Composable
+fun DemoModeSection(onChanged: () -> Unit) {
+    val context = LocalContext.current
+    val demo = remember(context) { DemoMode(context) }
+    var enabled by remember { mutableStateOf(demo.enabled) }
+    SectionHeading(stringResource(R.string.settings_demo_title))
+    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+        Text(stringResource(R.string.settings_demo_switch), modifier = Modifier.weight(1f))
+        Switch(
+            checked = enabled,
+            onCheckedChange = {
+                enabled = it
+                demo.enabled = it
+                onChanged()
+            },
+        )
+    }
+    Body(stringResource(R.string.settings_demo_help))
 }

@@ -7,6 +7,8 @@ import androidx.datastore.preferences.core.PreferenceDataStoreFactory
 import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.preferencesDataStoreFile
 import dev.karmakat.tbmieux.data.api.TbmApi
+import dev.karmakat.tbmieux.data.api.DemoApiInterceptor
+import dev.karmakat.tbmieux.data.api.DemoMode
 import dev.karmakat.tbmieux.data.api.TbmApiFactory
 import dev.karmakat.tbmieux.data.db.TbmDatabase
 import dev.karmakat.tbmieux.data.repository.AlertRepository
@@ -92,11 +94,11 @@ class AppContainer(
     context: Context,
     /** Fabrique du client HTTP ; les tests y injectent un client qui échoue localement (aucun appel à l'API TBM). */
     okHttpClientFactory: () -> OkHttpClient = {
-        TbmApiFactory.createOkHttpClient(userAgent = "TBMieux/${BuildConfig.VERSION_NAME}")
+        TbmApiFactory.createOkHttpClient(userAgent = "TBMieux/${BuildConfig.VERSION_NAME}").withDemoMode(context)
     },
     /** Client du GTFS statique (téléchargement de ~23 Mo) ; les tests y injectent lui aussi un client hors ligne. */
     gtfsHttpClientFactory: () -> OkHttpClient = {
-        TbmApiFactory.createGtfsOkHttpClient(userAgent = "TBMieux/${BuildConfig.VERSION_NAME}")
+        TbmApiFactory.createGtfsOkHttpClient(userAgent = "TBMieux/${BuildConfig.VERSION_NAME}").withDemoMode(context)
     },
 ) : ReferentielWorkerDependencies, GtfsWorkerDependencies, WidgetDependencies {
     private val appContext = context.applicationContext
@@ -389,4 +391,17 @@ class AppContainer(
     val referentielDownloadState: Flow<ReferentielDownloadState> by lazy {
         ReferentielScheduler(appContext).observeDownloadState()
     }
+}
+
+/** Build debug seulement : branche le mode démo hors ligne (inactif tant que le réglage n'est pas activé). */
+private fun OkHttpClient.withDemoMode(context: Context): OkHttpClient {
+    if (!BuildConfig.DEBUG) return this
+    val app = context.applicationContext
+    val demo = DemoMode(app)
+    return newBuilder().addInterceptor(
+        DemoApiInterceptor(
+            enabled = { demo.enabled },
+            readAsset = { name -> runCatching { app.assets.open(name).use { it.readBytes() } }.getOrNull() },
+        ),
+    ).build()
 }

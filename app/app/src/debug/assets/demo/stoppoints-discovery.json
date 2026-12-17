@@ -1,0 +1,74 @@
+{
+ "Siri": {
+  "StopPointsDelivery": {
+   "ResponseTimestamp": "2026-12-15T12:04:44Z",
+   "Version": "2.0",
+   "Status": true,
+   "AnnotatedStopPointRef": [
+    {
+     "StopPointRef": {
+      "value": "bordeaux:StopPoint:BP:279:LOC"
+     },
+     "StopAreaRef": {
+      "value": "bordeaux:StopPoint:BP:MERMANE1:LOC"
+     },
+     "StopName": {
+      "value": "Manège",
+      "lang": "fr"
+     },
+     "Lines": [
+      {
+       "value": "bordeaux:Line:01:LOC"
+      }
+     ],
+     "Location": {
+      "latitude": 44.8402,
+      "longitude": -0.5859
+     }
+    },
+    {
+     "StopPointRef": {
+      "value": "bordeaux:StopPoint:BP:9829:LOC"
+     },
+     "StopAreaRef": {
+      "value": "bordeaux:StopPoint:BP:BLANCH1:LOC"
+     },
+     "StopName": {
+      "value": "Blancherie",
+      "lang": "fr"
+     },
+     "Lines": [
+      {
+       "value": "bordeaux:Line:01:LOC"
+      }
+     ],
+     "Location": {
+      "latitude": 44.8318,
+      "longitude": -0.5232
+     }
+    },
+    {
+     "StopPointRef": {
+      "value": "bordeaux:StopPoint:BP:7553:LOC"
+     },
+     "StopAreaRef": {
+      "value": "bordeaux:StopPoint:BP:BLANCH1:LOC"
+     },
+     "StopName": {
+      "value": "Blancherie",
+      "lang": "fr"
+     },
+     "Lines": [
+      {
+       "value": "bordeaux:Line:01:LOC"
+      }
+     ],
+     "Location": {
+      "latitude": 44.8321,
+      "longitude": -0.5229
+     }
+    }
+   ]
+  }
+ }
+}

@@ -284,3 +284,7 @@ Demande de KarmaKat : l'existant doit correspondre aux maquettes. Fiche mi-haute
 
 **Fiche à un sens (17/12/2026, demande « Applique »)** : quand un seul sens est affiché (`expanded = false`), l'en-tête est centré comme `fiche-*-1-fiche-mi-hauteur` : grande pastille, arrêt, « → sens ▾ (2 sens, 1 autre ligne) » (le ▾ rouvre la liste de tous les sens), pastilles « ☆/★ Favori » et « + Trajet », carte des prochains passages, pastille « Arrêt accessible », « Tous les horaires ». Capture `carte-4-fiche-un-sens`. Écarts : Actualiser et Fermer en haut à droite ; la carte des passages n'affiche pas « Dernier passage 23:12 · prochain 05:48 » ni l'icône horloge (donnée non disponible) ; « Tous les horaires » n'est pas inclus dans la fiche mi-hauteur (cran plein écran) ; bandeau « Arrêt accessible » sur la carte non fait (pastille dans la fiche).
 
+
+## Mode démo hors ligne (v0.18.1, 17/12)
+
+Demande de KarmaKat : pouvoir builder et voir le rendu sans appeler l'API TBM. Livré (build debug uniquement) : `DemoApiInterceptor` sert les réponses de `specs/exemples` (horodatages décalés sur « maintenant », arrêt demandé substitué à l'arrêt 279 de l'exemple), le GTFS statique est refusé (repli sur l'extrait embarqué), arrêts de démo dans `app/src/debug/assets/demo/` (Manège, Blancherie, ligne 1). Interrupteur dans Réglages (section visible seulement en debug) ; il relance la mise à jour des référentiels. Le release ne contient ni les exemples ni l'interrupteur. Guide Android Studio dans `app/README.md`. Limite : les tuiles de carte ne sont pas simulées.
