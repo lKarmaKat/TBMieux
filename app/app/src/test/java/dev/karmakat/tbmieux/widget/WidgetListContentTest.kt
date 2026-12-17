@@ -71,7 +71,7 @@ class WidgetListContentTest {
     }
 
     @Test
-    fun `moyen - tous les favoris, deux passages chacun, direction et heure de mise a jour`() =
+    fun `moyen - tous les favoris, deux passages chacun, direction, sans maj sur donnee fraiche`() =
         render(models(manege, quinconces), WidgetSizes.Medium) {
             onNode(hasText("Manège")).assertExists()
             onNode(hasText(" ➜ ARTIGUES BLANCHERIE")).assertExists()
@@ -80,7 +80,7 @@ class WidgetListContentTest {
             onAllNodes(hasText(" min")).assertCountEquals(2)
             onNode(hasText("Quinconces")).assertExists()
             onNode(hasText(" ➜ LE HAILLAN")).assertExists()
-            onNode(hasText("màj 12:59")).assertExists()
+            onNode(hasText("màj 12:59")).assertDoesNotExist()
         }
 
     @Test
@@ -100,15 +100,15 @@ class WidgetListContentTest {
     }
 
     @Test
-    fun `grand - meme contenu avec le titre de l'application`() = render(models(manege, quinconces), WidgetSizes.Large) {
-        onNode(hasText("TBMieux")).assertExists()
+    fun `grand - meme contenu, sans titre de l'application`() = render(models(manege, quinconces), WidgetSizes.Large) {
+        onNode(hasText("TBMieux")).assertDoesNotExist()
         onNode(hasText("Manège")).assertExists()
         onAllNodes(hasText(" min")).assertCountEquals(2)
         onNode(hasText("Quinconces")).assertExists()
     }
 
     @Test
-    fun `moyen - le titre de l'application est reserve au grand format`() = render(models(manege), WidgetSizes.Medium) {
+    fun `moyen - pas de titre de l'application`() = render(models(manege), WidgetSizes.Medium) {
         onNode(hasText("TBMieux")).assertDoesNotExist()
     }
 
@@ -139,16 +139,17 @@ class WidgetListContentTest {
     }
 
     @Test
-    fun `messages par favori - aucun passage, non charge, donnees anciennes`() {
+    fun `messages par favori - aucun passage, non charge, donnees anciennes (meme message, avec maj)`() {
         val noDeparture = WidgetState.NoDeparture(favorite(id = 1), LocalTime.of(12, 59), manege.age)
         val notLoaded = WidgetState.NotLoaded(favorite(id = 2, stop = "Gare"))
         val outOfDate = WidgetState.OutOfDate(favorite(id = 3, stop = "Pessac"), LocalTime.of(12, 40))
         val m = models(noDeparture, notLoaded, outOfDate).list
-        assertEquals(listOf("Aucun passage prévu", "Non chargé", "Données anciennes"), m.rows.map { it.message })
+        assertEquals(listOf("Aucun passage prévu", "Non chargé", "Aucun passage prévu"), m.rows.map { it.message })
+        assertEquals(listOf(null, null, "màj 12:40"), m.rows.map { it.updatedText })
         assertTrue(m.rows.all { it.passages.isEmpty() })
         assertEquals("màj 12:40", m.updatedText)
         render(models(noDeparture, notLoaded, outOfDate), WidgetSizes.Large) {
-            onNode(hasText("Aucun passage prévu")).assertExists()
+            onAllNodes(hasText("Aucun passage prévu")).assertCountEquals(2)
             onNode(hasText("Non chargé")).assertExists()
         }
     }
@@ -192,15 +193,6 @@ class WidgetListContentTest {
     }
 
     @Test
-    fun `en-tete - description unique, ouvrir l'application et mise a jour vocale`() {
-        val m = models(manege)
-        assertEquals("Ouvrir TBMieux, données mises à jour à 12:59", m.list.headerDescription)
-        render(m, WidgetSizes.Medium) { onNode(hasContentDescription(m.list.headerDescription)).assertExists() }
-    }
-
-    // --- Liens clic vers effet -----------------------------------------------------------------------------------------
-
-    @Test
     fun `chaque ligne ouvre E3 de SON favori`() {
         val m = models(manege, quinconces, lineA)
         render(m, WidgetSizes.Large) {
@@ -215,14 +207,6 @@ class WidgetListContentTest {
                 hasContentDescription(m.list.rows[0].description) and
                     hasStartActivityClickAction(WidgetIntents.openFavorite(context, 43)),
             ).assertDoesNotExist()
-        }
-    }
-
-    @Test
-    fun `l'en-tete ouvre l'application sur E1`() {
-        val m = models(manege)
-        render(m, WidgetSizes.Medium) {
-            onNode(hasContentDescription(m.list.headerDescription) and hasStartActivityClickAction(WidgetIntents.openApp(context))).assertExists()
         }
     }
 

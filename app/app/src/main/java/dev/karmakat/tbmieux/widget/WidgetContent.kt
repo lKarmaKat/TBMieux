@@ -58,7 +58,7 @@ object WidgetSizes {
     val CompactWide = DpSize(180.dp, 40.dp)
 
     /** Moyen (3×2, 4×2) : une liste de favoris avec deux passages chacun. */
-    val Medium = DpSize(180.dp, 100.dp)
+    val Medium = DpSize(180.dp, 104.dp)
 
     /** Grand (4×3 et plus) : lignes plus hautes, titre de l'application. */
     val Large = DpSize(250.dp, 180.dp)
@@ -181,7 +181,7 @@ private val CompactTallHeight = 56.dp
  * fois, après le dernier passage en minutes (« 1 · 8 min · 23:30 »).
  */
 @Composable
-private fun PassagesLine(passages: List<NextPassage>, textColor: ColorProvider, secondaryColor: ColorProvider, firstSize: TextUnit, nextSize: TextUnit) {
+internal fun PassagesLine(passages: List<NextPassage>, textColor: ColorProvider, secondaryColor: ColorProvider, firstSize: TextUnit, nextSize: TextUnit) {
     val lastMinutes = passages.indexOfLast { MinutesText.matches(it.text) }
     passages.forEachIndexed { index, passage ->
         val first = index == 0

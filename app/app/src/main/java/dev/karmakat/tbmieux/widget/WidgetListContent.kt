@@ -6,6 +6,7 @@ import androidx.compose.ui.unit.sp
 import androidx.glance.GlanceModifier
 import androidx.glance.GlanceTheme
 import androidx.glance.LocalContext
+import androidx.glance.LocalSize
 import androidx.glance.action.clickable
 import androidx.glance.appwidget.action.actionStartActivity
 import androidx.glance.appwidget.appWidgetBackground
@@ -33,23 +34,20 @@ import androidx.glance.unit.ColorProvider
 import dev.karmakat.tbmieux.R
 import dev.karmakat.tbmieux.domain.AlertLevel
 
-/** Hauteur de l'en-tête : le bouton d'actualisation y tient en 48 dp. */
-private val HeaderHeight = 48.dp
-
-/** Hauteurs des lignes de favori (cibles tactiles : au moins 48 dp). */
-internal val RowHeight = 60.dp
+/** Hauteurs des lignes de favori (deux lignes de texte : « arrêt ➜ direction » puis pastille et passages). */
+internal val RowHeight = 52.dp
 internal val MinTouchTarget = 48.dp
 
 /**
- * Formats moyen et grand : en-tête (heure de mise à jour, actualisation) puis une ligne par favori, dans une liste qui défile
- * quand il y a plus de favoris que de place. Chaque ligne est une seule cible TalkBack (description complète) qui ouvre E3 ;
- * l'icône d'avertissement n'est pas une cible distincte (elle serait lue deux fois) : un appui dessus ouvre E3 comme la ligne.
+ * Formats moyen et grand : une ligne par favori, dans une liste qui défile quand il y a plus de favoris que de place. Plus d'en-tête :
+ * le bouton d'actualisation est au bout de la ligne « arrêt ➜ direction » du premier favori, « màj » n'apparaît que sur une donnée
+ * de plus de 5 min. Chaque ligne est une seule cible TalkBack (description complète) qui ouvre E3.
  * Pure fonction de [model] : aucune règle, aucun accès aux données.
  */
 @Composable
 internal fun ListLayout(model: WidgetListUiModel, large: Boolean, staticRows: Boolean = false) {
-    val context = LocalContext.current
     val colors = GlanceTheme.colors
+    val wide = LocalSize.current.width >= WidgetSizes.Large.width
     Column(
         modifier = GlanceModifier
             .fillMaxSize()
@@ -57,45 +55,24 @@ internal fun ListLayout(model: WidgetListUiModel, large: Boolean, staticRows: Bo
             .background(colors.widgetBackground)
             .cornerRadius(16.dp),
     ) {
-        Row(
-            modifier = GlanceModifier.fillMaxWidth().height(HeaderHeight).padding(start = 4.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            // Zone « mise à jour » : ouvre l'application (E1). Frère du bouton, jamais son parent.
-            Box(
-                modifier = GlanceModifier
-                    .defaultWeight()
-                    .fillMaxHeight()
-                    .clickable(actionStartActivity(WidgetIntents.openApp(context)))
-                    .semantics { contentDescription = model.headerDescription },
-                contentAlignment = Alignment.CenterStart,
-            ) {
-                Column {
-                    if (large) {
-                        Text(
-                            text = context.getString(R.string.app_name),
-                            style = TextStyle(color = colors.onSurface, fontWeight = FontWeight.Bold, fontSize = 14.sp),
-                            maxLines = 1,
-                        )
-                    }
-                    Text(
-                        text = model.updatedText ?: context.getString(R.string.widget_not_loaded),
-                        style = TextStyle(color = colors.onSurfaceVariant, fontSize = 12.sp),
-                        maxLines = 1,
-                    )
-                }
-            }
-            RefreshButton(model.refreshDescription, model.refreshing)
-        }
+        val first = model.rows.firstOrNull()?.favoriteId
         if (staticRows) {
             // Harnais de capture (Robolectric ne lance pas le service d'adaptateur d'une liste) : mêmes lignes, sans défilement.
             Column(modifier = GlanceModifier.fillMaxWidth().defaultWeight()) {
-                model.rows.forEach { row -> FavoriteRow(row, large) }
+                model.rows.forEach { row -> FavoriteRow(row, row.favoriteId == first, model, wide) }
             }
         } else {
             LazyColumn(modifier = GlanceModifier.fillMaxWidth().defaultWeight()) {
-                items(model.rows, itemId = { it.favoriteId }) { row -> FavoriteRow(row, large) }
+                items(model.rows, itemId = { it.favoriteId }) { row -> FavoriteRow(row, row.favoriteId == first, model, wide) }
             }
+        }
+        if (model.refreshFailed && model.updatedText != null) {
+            Text(
+                text = model.updatedText,
+                style = TextStyle(color = colors.error, fontSize = 11.sp),
+                maxLines = 1,
+                modifier = GlanceModifier.fillMaxWidth().padding(start = 10.dp, bottom = 2.dp),
+            )
         }
     }
 }
@@ -104,62 +81,56 @@ internal fun ListLayout(model: WidgetListUiModel, large: Boolean, staticRows: Bo
 internal val MinutesText = Regex("""^(\d+) min$""")
 
 @Composable
-private fun FavoriteRow(row: WidgetRowModel, large: Boolean) {
+private fun FavoriteRow(row: WidgetRowModel, isFirst: Boolean, model: WidgetListUiModel, wide: Boolean) {
     val context = LocalContext.current
     val colors = GlanceTheme.colors
     val textColor: ColorProvider = if (row.dimmed) colors.onSurfaceVariant else colors.onSurface
-    val timeSize = 24.sp
-    val nextSize = 18.sp
+    val secondaryColor: ColorProvider = colors.onSurfaceVariant
     Row(
-        modifier = GlanceModifier
-            .fillMaxWidth()
-            .height(RowHeight)
-            .padding(horizontal = 4.dp)
-            .clickable(actionStartActivity(WidgetIntents.openFavorite(context, row.favoriteId)))
-            .semantics { contentDescription = row.description },
+        modifier = GlanceModifier.fillMaxWidth().height(RowHeight).padding(start = 10.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        LineBadgeWidget(row.lineCode, fontSize = 16.sp, alertDot = row.alert == AlertLevel.Perturbation)
-        Spacer(modifier = GlanceModifier.width(8.dp))
-        Column(modifier = GlanceModifier.defaultWeight(), verticalAlignment = Alignment.CenterVertically) {
+        // Corps cliquable ; le bouton d'actualisation (premier favori seulement) est un frère, jamais un enfant.
+        Column(
+            modifier = GlanceModifier
+                .defaultWeight()
+                .fillMaxHeight()
+                .clickable(actionStartActivity(WidgetIntents.openFavorite(context, row.favoriteId)))
+                .semantics { contentDescription = row.description },
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
             Row(modifier = GlanceModifier.fillMaxWidth()) {
-                Text(text = row.stopName, style = TextStyle(color = textColor, fontWeight = FontWeight.Bold, fontSize = 17.sp), maxLines = 1)
+                Text(text = row.stopName, style = TextStyle(color = textColor, fontWeight = FontWeight.Bold, fontSize = 14.sp), maxLines = 1)
                 Text(
                     text = " ➜ ${row.directionLabel}",
-                    style = TextStyle(color = colors.onSurfaceVariant, fontSize = 17.sp),
+                    style = TextStyle(color = secondaryColor, fontSize = 14.sp),
                     maxLines = 1,
                     modifier = GlanceModifier.defaultWeight(),
                 )
             }
-            if (row.message != null) {
-                Text(text = row.message, style = TextStyle(color = colors.onSurfaceVariant, fontSize = 15.sp), maxLines = 2)
-            } else {
-                val lastMinutes = row.passages.indexOfLast { MinutesText.matches(it) }
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    row.passages.forEachIndexed { index, raw ->
-                        val first = index == 0
-                        val size = if (first) timeSize else nextSize
-                        val weight = if (first) FontWeight.Bold else FontWeight.Normal
-                        if (!first) {
-                            Text(text = " · ", style = TextStyle(color = colors.onSurfaceVariant, fontSize = nextSize), maxLines = 1)
-                        }
-                        val text = MinutesText.find(raw)?.groupValues?.get(1) ?: raw
-                        val theoretical = row.theoretical.getOrElse(index) { false }
-                        val approaching = row.approaching.getOrElse(index) { false }
-                        val late = row.late.getOrElse(index) { false }
-                        when {
-                            theoretical -> TheoreticalTime(text, colors.onSurfaceVariant, nextSize)
-                            approaching -> ApproachingTime(text, textColor, size, weight)
-                            late -> LateTime(text, textColor, size, weight)
-                            else -> Text(text = text, style = TextStyle(color = if (first) textColor else colors.onSurfaceVariant, fontWeight = weight, fontSize = size), maxLines = 1)
-                        }
-                        if (index == lastMinutes) {
-                            Text(text = " min", style = TextStyle(color = colors.onSurfaceVariant, fontSize = 14.sp), maxLines = 1)
-                        }
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                LineBadgeWidget(row.lineCode, fontSize = 15.sp, alertDot = row.alert == AlertLevel.Perturbation)
+                Spacer(modifier = GlanceModifier.width(10.dp))
+                if (row.message != null) {
+                    Text(text = row.message, style = TextStyle(color = secondaryColor, fontSize = 15.sp), maxLines = 2)
+                } else {
+                    val passages = row.passages.mapIndexed { index, text ->
+                        NextPassage(
+                            text,
+                            row.theoretical.getOrElse(index) { false },
+                            row.approaching.getOrElse(index) { false },
+                            row.late.getOrElse(index) { false },
+                        )
                     }
+                    PassagesLine(if (wide) passages else passages.take(3), textColor, secondaryColor, firstSize = 24.sp, nextSize = 17.sp)
+                }
+                AlertIcon(row.alert)
+                row.updatedText?.let {
+                    Spacer(modifier = GlanceModifier.width(8.dp))
+                    Text(text = it, style = TextStyle(color = secondaryColor, fontSize = 11.sp), maxLines = 1)
                 }
             }
         }
-        AlertIcon(row.alert)
+        if (isFirst) RefreshButton(model.refreshDescription, model.refreshing, fullHeight = true)
     }
 }

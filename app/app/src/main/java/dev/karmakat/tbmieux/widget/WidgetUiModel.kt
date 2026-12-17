@@ -84,6 +84,8 @@ data class WidgetRowModel(
     /** « Aucun passage prévu », « Non chargé », « Données anciennes » ; `null` quand il y a des passages. */
     val message: String?,
     val dimmed: Boolean,
+    /** « màj 12:54 » : seulement pour une donnée de plus de 5 min (heures ou message sans passage) ; `null` sinon. */
+    val updatedText: String? = null,
     val alert: AlertLevel,
     /** Description unique de la ligne pour TalkBack (identité, perturbation, passages, ancienneté) : la ligne est une seule cible. */
     val description: String,
@@ -101,6 +103,8 @@ data class WidgetListUiModel(
     val headerDescription: String,
     val refreshDescription: String,
     val refreshing: Boolean,
+    /** La dernière actualisation demandée par le bouton a échoué : [updatedText] le dit, en bas du widget. */
+    val refreshFailed: Boolean = false,
 )
 
 /** Les deux présentations d'un même widget ; la mise en page choisit selon la taille réellement donnée. */
@@ -198,7 +202,7 @@ class WidgetUiModelFactory(private val resources: Resources) {
                 bodyDescription = listOf(compact.bodyDescription, failedSpoken).joinToString(", "),
             ),
             list = list.copy(
-                updatedText = failed, updatedSpoken = failedSpoken,
+                updatedText = failed, updatedSpoken = failedSpoken, refreshFailed = true,
                 headerDescription = listOf(resources.getString(R.string.widget_open_app), failedSpoken).joinToString(", "),
             ),
         )
@@ -239,6 +243,7 @@ class WidgetUiModelFactory(private val resources: Resources) {
         var late = emptyList<Boolean>()
         var message: String? = null
         var dimmed = false
+        var updated: String? = null
         when (state) {
             is WidgetState.Data -> {
                 passages = state.nextDepartures.map(formatter::short)
@@ -253,14 +258,18 @@ class WidgetUiModelFactory(private val resources: Resources) {
                     spoken += resources.getString(R.string.spoken_widget_updated_at, state.lastUpdate.formatClock())
                 }
                 dimmed = state.mode == WidgetTimeMode.Dimmed
+                if (state.mode != WidgetTimeMode.Minutes) updated = resources.getString(R.string.widget_updated, state.lastUpdate.formatClock())
             }
             is WidgetState.NoDeparture -> {
                 message = resources.getString(R.string.departure_none)
                 spoken += resources.getString(R.string.spoken_none)
             }
             is WidgetState.OutOfDate -> {
-                message = resources.getString(R.string.widget_out_of_date)
-                spoken += resources.getString(R.string.spoken_out_of_date)
+                // Même message qu'une donnée fraîche sans passage, avec « màj » : plus de « Données anciennes ».
+                message = resources.getString(R.string.departure_none)
+                spoken += resources.getString(R.string.spoken_none)
+                spoken += resources.getString(R.string.spoken_widget_updated_at, state.lastUpdate.formatClock())
+                updated = resources.getString(R.string.widget_updated, state.lastUpdate.formatClock())
                 dimmed = true
             }
             is WidgetState.NotLoaded -> {
@@ -289,6 +298,7 @@ class WidgetUiModelFactory(private val resources: Resources) {
             late = late,
             message = message,
             dimmed = dimmed,
+            updatedText = updated,
             alert = favorite.alert,
             description = spoken.joinToString(", "),
         )
