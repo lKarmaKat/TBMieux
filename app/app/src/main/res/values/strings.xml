@@ -773,6 +773,13 @@
     <string name="map_user_nearby_loading">Chargement des arrêts…</string>
     <string name="map_user_nearby_unavailable">Les arrêts ne sont pas disponibles pour le moment. Réessayez, ou cherchez un arrêt par son nom.</string>
     <string name="map_user_nearby_empty">Aucun arrêt à moins de %1$d m de votre position. Cherchez un arrêt par son nom.</string>
+    <string name="sheet_summary_sens">(%1$d sens)</string>
+    <string name="sheet_summary_sens_other">(%1$d sens, %2$s)</string>
+    <plurals name="sheet_other_lines">
+        <item quantity="one">%d autre ligne</item>
+        <item quantity="other">%d autres lignes</item>
+    </plurals>
+    <string name="sheet_favorite_chip">Favori</string>
     <string name="sheet_choose_direction">Choisissez le sens à suivre</string>
     <string name="sheet_accessible_chip">♿ Arrêt accessible</string>
     <string name="sheet_add_trip">+ Trajet</string>

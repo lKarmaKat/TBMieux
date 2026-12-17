@@ -32,6 +32,7 @@ object ScreenshotSupport {
     val MOCKUPS = mapOf(
         "carte-1-arrets-proches" to "specs/carte/maquette-*-1-arret.png",
         "carte-2-fiche-mi-hauteur" to "specs/carte/fiche-*-1-fiche-mi-hauteur.png",
+        "carte-4-fiche-un-sens" to "specs/carte/fiche-*-1-fiche-mi-hauteur.png",
         "carte-3-fiche-plein-ecran" to "specs/carte/fiche-*-2-fiche-plein-ecran.png",
     )
 }
