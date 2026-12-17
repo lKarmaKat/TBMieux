@@ -9,7 +9,7 @@ import android.content.pm.PackageManager
 import android.provider.Settings
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.FilledTonalButton
 import androidx.core.app.ActivityCompat
 import androidx.core.content.ContextCompat
 import androidx.compose.foundation.layout.WindowInsets
@@ -31,6 +31,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.ui.draw.clip
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
@@ -658,9 +659,9 @@ private fun StopSheetContent(
         SheetHandle(sheet.detent, onDetentUp, onDetentDown, onToggleDetent)
         Row(Modifier.fillMaxWidth().padding(start = 16.dp, end = 4.dp), verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f).clearAndSetSemantics { contentDescription = titleDescription; heading() }) {
-                Text(sheet.stop.name, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold, maxLines = 2, overflow = TextOverflow.Ellipsis)
-                if (sheet.wheelchair == Wheelchair.Accessible) {
-                    Text(stringResource(R.string.sheet_accessible), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
+                Text(sheet.stop.name, style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                if (sheet.couples.size > 1 && sheet.expanded) {
+                    Text(stringResource(R.string.sheet_choose_direction), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
             }
             // Désactivé pendant l'actualisation, mais toujours décrit (TalkBack : « Actualisation des passages en cours »).
@@ -684,10 +685,10 @@ private fun StopSheetContent(
             ChooseButton(sheet.stop.name, onChoose, Modifier.padding(horizontal = 16.dp, vertical = 4.dp))
         }
         // « + Trajet » (specs/09 §3.3) : pas en mode « choisir un arrêt » ; sans sens choisi, désactivé et expliqué.
-        if (!state.pickMode) AddToTripButton(sheet.selectedCouple, sheet.couplesReady, onAddToTrip)
         PassagesStatus(sheet)
         if (sheet.couples.isEmpty()) {
             Text(stringResource(R.string.sheet_no_couples), Modifier.padding(16.dp), style = MaterialTheme.typography.bodyMedium)
+            if (!state.pickMode) AddToTripButton(sheet.selectedCouple, sheet.couplesReady, onAddToTrip, sheet.wheelchair == Wheelchair.Accessible)
         } else {
             val visible = if (sheet.expanded) sheet.couples else listOfNotNull(sheet.selectedCouple)
             visible.forEach { couple ->
@@ -703,6 +704,13 @@ private fun StopSheetContent(
                     onSelect = { onSelectCouple(couple.key) },
                     onStar = { onStar(couple.key) },
                 )
+            }
+            // Pastilles « + Trajet » et « Arrêt accessible » sous la liste des sens (maquette parcours-3-fiche-sens).
+            val accessible = sheet.wheelchair == Wheelchair.Accessible
+            if (!state.pickMode) {
+                AddToTripButton(sheet.selectedCouple, sheet.couplesReady, onAddToTrip, accessible)
+            } else if (accessible) {
+                AccessibleChip(Modifier.padding(horizontal = 16.dp, vertical = 4.dp))
             }
             if (sheet.couples.size > 1) {
                 val label = stringResource(if (sheet.expanded) R.string.sheet_collapse else R.string.sheet_expand)
@@ -772,7 +780,8 @@ private fun CoupleRow(
     }
     val description = stringResource(R.string.couple_description, couple.line.code, spokenDirection, passagesSpoken)
     Row(
-        Modifier.fillMaxWidth().background(if (selected) MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.5f) else Color.Transparent),
+        Modifier.fillMaxWidth().padding(horizontal = 8.dp).clip(RoundedCornerShape(16.dp))
+            .background(if (selected) MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.5f) else Color.Transparent),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Row(
@@ -789,12 +798,15 @@ private fun CoupleRow(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            LineBadge(couple.line.code, official = official)
+            LineBadge(couple.line.code, official = official, large = true)
             Column(Modifier.weight(1f)) {
-                Text(direction, fontWeight = if (selected) FontWeight.Bold else FontWeight.Normal, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                Text(stringResource(R.string.timetable_row_terminus, direction), fontWeight = FontWeight.Bold, maxLines = 2, overflow = TextOverflow.Ellipsis)
                 when {
-                    passages.isNotEmpty() -> Row(horizontalArrangement = Arrangement.spacedBy(14.dp), verticalAlignment = Alignment.CenterVertically) {
-                        passages.forEach { DepartureTimeView(it, formatter, MaterialTheme.typography.bodyMedium) }
+                    passages.isNotEmpty() -> Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                        passages.forEachIndexed { i, p ->
+                            if (i > 0) Text("·", color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            DepartureTimeView(p, formatter, MaterialTheme.typography.bodyMedium)
+                        }
                     }
                     status is SheetPassages.Loaded -> Text(stringResource(R.string.sheet_passages_none), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     else -> Unit
@@ -1015,7 +1027,8 @@ private fun UserNearbyContent(nearby: List<NearbyGroup>, stopsAvailable: Boolean
 // --- « + Trajet » (C3) -----------------------------------------------------------------------------------------------------
 
 @Composable
-private fun AddToTripButton(couple: Couple?, couplesReady: Boolean, onAddToTrip: () -> Unit) {
+@OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
+private fun AddToTripButton(couple: Couple?, couplesReady: Boolean, onAddToTrip: () -> Unit, accessible: Boolean = false) {
     val enabled = couple != null
     val description = if (couple != null) {
         stringResource(R.string.sheet_add_trip_description, couple.line.code, couple.spokenLabel ?: couple.label)
@@ -1023,12 +1036,19 @@ private fun AddToTripButton(couple: Couple?, couplesReady: Boolean, onAddToTrip:
         stringResource(R.string.sheet_add_trip_disabled_description)
     }
     Column(Modifier.padding(horizontal = 16.dp, vertical = 2.dp)) {
-        OutlinedButton(
-            onClick = onAddToTrip,
-            enabled = enabled,
-            modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag(MAP_ADD_TRIP_TAG).semantics { contentDescription = description },
+        androidx.compose.foundation.layout.FlowRow(
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalArrangement = Arrangement.spacedBy(4.dp),
         ) {
-            Text(stringResource(R.string.sheet_add_trip))
+            FilledTonalButton(
+                onClick = onAddToTrip,
+                enabled = enabled,
+                shape = androidx.compose.foundation.shape.CircleShape,
+                modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag(MAP_ADD_TRIP_TAG).semantics { contentDescription = description },
+            ) {
+                Text(stringResource(R.string.sheet_add_trip))
+            }
+            if (accessible) AccessibleChip(Modifier.align(Alignment.CenterVertically))
         }
         if (!enabled && couplesReady) {
             Text(
@@ -1038,6 +1058,18 @@ private fun AddToTripButton(couple: Couple?, couplesReady: Boolean, onAddToTrip:
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
         }
+    }
+}
+
+/** Pastille « Arrêt accessible » : décorative, l'accessibilité est déjà dite par le titre de la fiche. */
+@Composable
+private fun AccessibleChip(modifier: Modifier = Modifier) {
+    Surface(modifier.clearAndSetSemantics { }, shape = androidx.compose.foundation.shape.CircleShape, color = MaterialTheme.colorScheme.surfaceVariant) {
+        Text(
+            stringResource(R.string.sheet_accessible_chip),
+            Modifier.padding(horizontal = 16.dp, vertical = 12.dp),
+            style = MaterialTheme.typography.labelLarge,
+        )
     }
 }
 

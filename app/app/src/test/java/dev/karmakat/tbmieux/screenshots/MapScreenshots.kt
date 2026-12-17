@@ -5,6 +5,8 @@ import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onRoot
 import com.github.takahirom.roborazzi.captureRoboImage
 import dev.karmakat.tbmieux.domain.Couple
+import dev.karmakat.tbmieux.domain.DayTimetable
+import dev.karmakat.tbmieux.domain.Wheelchair
 import dev.karmakat.tbmieux.domain.CoupleKey
 import dev.karmakat.tbmieux.domain.GeoPoint
 import dev.karmakat.tbmieux.domain.MapUiState
@@ -46,6 +48,8 @@ abstract class MapScreenshotBase(private val theme: String) {
         selected = couple.key,
         couplesReady = true,
         detent = detent,
+        wheelchair = Wheelchair.Accessible,
+        timetable = DayTimetable(MapScenario.day, loading = false, passages = MapScenario.dayPassages, hour = 13),
         passages = SheetPassages.Loaded(MapScenario.batch(), MapScenario.now),
     )
 

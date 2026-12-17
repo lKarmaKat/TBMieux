@@ -23,18 +23,18 @@ import dev.karmakat.tbmieux.domain.lineBadgeColors
  * de `routes.txt` quand le GTFS est stocké (carte, C1).
  */
 @Composable
-fun LineBadge(code: String, modifier: Modifier = Modifier, name: String? = null, official: RouteColors? = null) {
+fun LineBadge(code: String, modifier: Modifier = Modifier, name: String? = null, official: RouteColors? = null, large: Boolean = false) {
     val colors = remember(code, name, official) { lineBadgeColors(official, code, name) }.forTheme(isSystemInDarkTheme())
     Surface(
-        modifier = modifier.defaultMinSize(minWidth = 44.dp, minHeight = 32.dp).clearAndSetSemantics { },
+        modifier = modifier.defaultMinSize(minWidth = if (large) 56.dp else 44.dp, minHeight = if (large) 44.dp else 32.dp).clearAndSetSemantics { },
         shape = MaterialTheme.shapes.small,
         color = Color(colors.background),
         contentColor = Color(colors.text),
     ) {
         Text(
             text = code,
-            modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
-            style = MaterialTheme.typography.titleSmall,
+            modifier = Modifier.padding(horizontal = 8.dp, vertical = if (large) 6.dp else 4.dp),
+            style = if (large) MaterialTheme.typography.titleLarge else MaterialTheme.typography.titleSmall,
             fontWeight = FontWeight.Bold,
             textAlign = TextAlign.Center,
             maxLines = 1,

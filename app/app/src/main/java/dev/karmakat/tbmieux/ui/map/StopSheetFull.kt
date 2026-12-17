@@ -187,7 +187,7 @@ private fun FullHeader(state: MapUiState, sheet: StopSheet, couple: Couple?, act
             Text(
                 sheet.stop.name,
                 Modifier.semantics { heading() },
-                style = MaterialTheme.typography.titleMedium,
+                style = MaterialTheme.typography.titleLarge,
                 fontWeight = FontWeight.Bold,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
@@ -196,7 +196,7 @@ private fun FullHeader(state: MapUiState, sheet: StopSheet, couple: Couple?, act
                 val directionDescription = stringResource(R.string.sheet_direction_menu_description, couple.spokenLabel ?: couple.label)
                 val canChoose = sheet.couples.size > 1
                 Row(
-                    Modifier.defaultMinSize(minHeight = 48.dp).testTag(FULL_DIRECTION_TAG)
+                    Modifier.defaultMinSize(minHeight = 36.dp).testTag(FULL_DIRECTION_TAG)
                         .then(
                             if (canChoose) {
                                 Modifier.clickable(role = Role.Button) { menuOpen = true }
