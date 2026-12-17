@@ -7,6 +7,7 @@ import android.view.View
 import android.view.ViewGroup
 import android.widget.FrameLayout
 import androidx.compose.ui.unit.DpSize
+import androidx.compose.ui.unit.dp
 import androidx.glance.appwidget.ExperimentalGlanceRemoteViewsApi
 import androidx.glance.appwidget.GlanceRemoteViews
 import androidx.test.core.app.ApplicationProvider
@@ -70,6 +71,9 @@ abstract class WidgetScreenshotBase(private val theme: String) {
 
     @Test
     fun compactAlerte() = capture("3-compact-alerte", WidgetSizes.CompactWide, models(gare))
+
+    @Test
+    fun compactHaut() = capture("7-compact-haut", DpSize(200.dp, 90.dp), models(manege))
 
     // Moyen et grand : `staticRows` remplace le LazyColumn (service d'adaptateur absent sous Robolectric) par une colonne des mêmes lignes.
     private val lignes = arrayOf(
