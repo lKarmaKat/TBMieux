@@ -37,8 +37,7 @@ import dev.karmakat.tbmieux.domain.AlertLevel
 private val HeaderHeight = 48.dp
 
 /** Hauteurs des lignes de favori (cibles tactiles : au moins 48 dp). */
-internal val RowHeightMedium = 48.dp
-internal val RowHeightLarge = 52.dp
+internal val RowHeight = 60.dp
 internal val MinTouchTarget = 48.dp
 
 /**
@@ -48,7 +47,7 @@ internal val MinTouchTarget = 48.dp
  * Pure fonction de [model] : aucune règle, aucun accès aux données.
  */
 @Composable
-internal fun ListLayout(model: WidgetListUiModel, large: Boolean) {
+internal fun ListLayout(model: WidgetListUiModel, large: Boolean, staticRows: Boolean = false) {
     val context = LocalContext.current
     val colors = GlanceTheme.colors
     Column(
@@ -59,7 +58,7 @@ internal fun ListLayout(model: WidgetListUiModel, large: Boolean) {
             .cornerRadius(16.dp),
     ) {
         Row(
-            modifier = GlanceModifier.fillMaxWidth().height(HeaderHeight).padding(start = 12.dp),
+            modifier = GlanceModifier.fillMaxWidth().height(HeaderHeight).padding(start = 4.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             // Zone « mise à jour » : ouvre l'application (E1). Frère du bouton, jamais son parent.
@@ -88,62 +87,75 @@ internal fun ListLayout(model: WidgetListUiModel, large: Boolean) {
             }
             RefreshButton(model.refreshDescription, model.refreshing)
         }
-        LazyColumn(modifier = GlanceModifier.fillMaxWidth().defaultWeight()) {
-            items(model.rows, itemId = { it.favoriteId }) { row -> FavoriteRow(row, large) }
+        if (staticRows) {
+            // Harnais de capture (Robolectric ne lance pas le service d'adaptateur d'une liste) : mêmes lignes, sans défilement.
+            Column(modifier = GlanceModifier.fillMaxWidth().defaultWeight()) {
+                model.rows.forEach { row -> FavoriteRow(row, large) }
+            }
+        } else {
+            LazyColumn(modifier = GlanceModifier.fillMaxWidth().defaultWeight()) {
+                items(model.rows, itemId = { it.favoriteId }) { row -> FavoriteRow(row, large) }
+            }
         }
     }
 }
+
+/** « 4 min » → « 4 » : dans la ligne d'horaires, l'unité n'est écrite qu'une fois, après le dernier passage en minutes. */
+private val MinutesText = Regex("""^(\d+) min$""")
 
 @Composable
 private fun FavoriteRow(row: WidgetRowModel, large: Boolean) {
     val context = LocalContext.current
     val colors = GlanceTheme.colors
     val textColor: ColorProvider = if (row.dimmed) colors.onSurfaceVariant else colors.onSurface
+    val timeSize = 24.sp
+    val nextSize = 18.sp
     Row(
         modifier = GlanceModifier
             .fillMaxWidth()
-            .height(if (large) RowHeightLarge else RowHeightMedium)
-            .padding(horizontal = 12.dp, vertical = 2.dp)
+            .height(RowHeight)
+            .padding(horizontal = 4.dp)
             .clickable(actionStartActivity(WidgetIntents.openFavorite(context, row.favoriteId)))
             .semantics { contentDescription = row.description },
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        LineBadgeWidget(row.lineCode, fontSize = 14.sp, alertDot = row.alert == AlertLevel.Perturbation)
+        LineBadgeWidget(row.lineCode, fontSize = 16.sp, alertDot = row.alert == AlertLevel.Perturbation)
         Spacer(modifier = GlanceModifier.width(8.dp))
         Column(modifier = GlanceModifier.defaultWeight(), verticalAlignment = Alignment.CenterVertically) {
-            Text(text = row.stopName, style = TextStyle(color = textColor, fontWeight = FontWeight.Medium, fontSize = 13.sp), maxLines = 1)
-            Text(text = row.directionLabel, style = TextStyle(color = colors.onSurfaceVariant, fontSize = 11.sp), maxLines = 1)
-        }
-        Spacer(modifier = GlanceModifier.width(8.dp))
-        Column(horizontalAlignment = Alignment.End, verticalAlignment = Alignment.CenterVertically) {
+            Row(modifier = GlanceModifier.fillMaxWidth()) {
+                Text(text = row.stopName, style = TextStyle(color = textColor, fontWeight = FontWeight.Bold, fontSize = 17.sp), maxLines = 1)
+                Text(
+                    text = " ➜ ${row.directionLabel}",
+                    style = TextStyle(color = colors.onSurfaceVariant, fontSize = 17.sp),
+                    maxLines = 1,
+                    modifier = GlanceModifier.defaultWeight(),
+                )
+            }
             if (row.message != null) {
-                Text(text = row.message, style = TextStyle(color = colors.onSurfaceVariant, fontSize = 12.sp), maxLines = 2)
+                Text(text = row.message, style = TextStyle(color = colors.onSurfaceVariant, fontSize = 15.sp), maxLines = 2)
             } else {
-                row.passages.forEachIndexed { index, text ->
-                    if (row.theoretical.getOrElse(index) { false }) {
-                        TheoreticalTime(text, colors.onSurfaceVariant, 12.sp)
-                    } else if (row.late.getOrElse(index) { false } && !row.approaching.getOrElse(index) { false }) {
-                        LateTime(
-                            text, textColor,
-                            if (index == 0) (if (large) 18.sp else 16.sp) else 12.sp,
-                            if (index == 0) FontWeight.Bold else FontWeight.Normal,
-                        )
-                    } else if (row.approaching.getOrElse(index) { false }) {
-                        ApproachingTime(
-                            text, textColor,
-                            if (index == 0) (if (large) 18.sp else 16.sp) else 12.sp,
-                            if (index == 0) FontWeight.Bold else FontWeight.Normal,
-                        )
-                    } else {
-                        Text(
-                            text = text,
-                            style = TextStyle(
-                                color = textColor,
-                                fontWeight = if (index == 0) FontWeight.Bold else FontWeight.Normal,
-                                fontSize = if (index == 0) (if (large) 18.sp else 16.sp) else 12.sp,
-                            ),
-                            maxLines = 1,
-                        )
+                val lastMinutes = row.passages.indexOfLast { MinutesText.matches(it) }
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    row.passages.forEachIndexed { index, raw ->
+                        val first = index == 0
+                        val size = if (first) timeSize else nextSize
+                        val weight = if (first) FontWeight.Bold else FontWeight.Normal
+                        if (!first) {
+                            Text(text = " · ", style = TextStyle(color = colors.onSurfaceVariant, fontSize = nextSize), maxLines = 1)
+                        }
+                        val text = MinutesText.find(raw)?.groupValues?.get(1) ?: raw
+                        val theoretical = row.theoretical.getOrElse(index) { false }
+                        val approaching = row.approaching.getOrElse(index) { false }
+                        val late = row.late.getOrElse(index) { false }
+                        when {
+                            theoretical -> TheoreticalTime(text, colors.onSurfaceVariant, nextSize)
+                            approaching -> ApproachingTime(text, textColor, size, weight)
+                            late -> LateTime(text, textColor, size, weight)
+                            else -> Text(text = text, style = TextStyle(color = if (first) textColor else colors.onSurfaceVariant, fontWeight = weight, fontSize = size), maxLines = 1)
+                        }
+                        if (index == lastMinutes) {
+                            Text(text = " min", style = TextStyle(color = colors.onSurfaceVariant, fontSize = 14.sp), maxLines = 1)
+                        }
                     }
                 }
             }

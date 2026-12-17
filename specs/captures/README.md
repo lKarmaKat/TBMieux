@@ -15,4 +15,4 @@ Commandes (depuis `app/`, avec `ANDROID_HOME`) :
 
 Les tests sont dans `app/app/src/test/java/dev/karmakat/tbmieux/screenshots/` (Roborazzi, Robolectric en mode graphique NATIVE, téléphone 411×891 dp, 3×). Fond de carte : aplat (`BlankMapSurface`), MapLibre ne tourne pas sous Robolectric.
 
-Limites : les widgets moyen et grand (liste `LazyColumn`) ne sont pas capturés (le service d'adaptateur de la liste ne tourne pas sous Robolectric : on obtiendrait un en-tête vide) ; le fond du widget est un aplat, pas un vrai papier peint ; la carte réelle (tuiles, tracés) n'est pas rendue ; les couleurs dynamiques (Material You) sont celles par défaut de Robolectric, pas celles du Redmi.
+Limites : les widgets moyen et grand sont capturés via `staticRows = true` (colonne des mêmes lignes à la place du `LazyColumn`, dont le service d'adaptateur ne tourne pas sous Robolectric) : le défilement n'est donc pas testé ; le fond du widget est un aplat, pas un vrai papier peint ; la carte réelle (tuiles, tracés) n'est pas rendue ; les couleurs dynamiques (Material You) sont celles par défaut de Robolectric, pas celles du Redmi.

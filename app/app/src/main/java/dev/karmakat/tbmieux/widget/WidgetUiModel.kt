@@ -61,7 +61,7 @@ data class WidgetRowModel(
     val lineCode: String,
     val stopName: String,
     val directionLabel: String,
-    /** Au plus deux passages (« 4 min », « 12 min » ou heures) ; vide quand [message] est renseigné. */
+    /** Au plus trois passages (« 4 min », « 12 min » ou heures) ; vide quand [message] est renseigné. */
     val passages: List<String>,
     /** Parallèle à [passages] : vrai pour un horaire théorique seul (icône « pas de suivi » + heure en petit). */
     val theoretical: List<Boolean> = emptyList(),

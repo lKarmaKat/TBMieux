@@ -74,12 +74,12 @@ class WidgetListContentTest {
     fun `moyen - tous les favoris, deux passages chacun, direction et heure de mise a jour`() =
         render(models(manege, quinconces), WidgetSizes.Medium) {
             onNode(hasText("Manège")).assertExists()
-            onNode(hasText("ARTIGUES BLANCHERIE")).assertExists()
-            onNode(hasText("4 min")).assertExists()
-            onNode(hasText("12 min")).assertExists()
+            onNode(hasText(" ➜ ARTIGUES BLANCHERIE")).assertExists()
+            // Les minutes sont des textes nus (« 4 », « 12 ») suivis d'un « min » unique : la recherche par sous-chaîne est ambiguë, on vérifie le modèle.
+            assertEquals(listOf("4 min", "12 min"), models(manege, quinconces).list.rows[0].passages)
+            onAllNodes(hasText(" min")).assertCountEquals(2)
             onNode(hasText("Quinconces")).assertExists()
-            onNode(hasText("LE HAILLAN")).assertExists()
-            onNode(hasText("7 min")).assertExists()
+            onNode(hasText(" ➜ LE HAILLAN")).assertExists()
             onNode(hasText("màj 12:59")).assertExists()
         }
 
@@ -96,15 +96,14 @@ class WidgetListContentTest {
 
     @Test
     fun `cibles tactiles des widgets d'au moins 48 dp`() {
-        assertTrue(RowHeightMedium >= MinTouchTarget)
-        assertTrue(RowHeightLarge >= MinTouchTarget)
+        assertTrue(RowHeight >= MinTouchTarget)
     }
 
     @Test
     fun `grand - meme contenu avec le titre de l'application`() = render(models(manege, quinconces), WidgetSizes.Large) {
         onNode(hasText("TBMieux")).assertExists()
         onNode(hasText("Manège")).assertExists()
-        onNode(hasText("12 min")).assertExists()
+        onAllNodes(hasText(" min")).assertCountEquals(2)
         onNode(hasText("Quinconces")).assertExists()
     }
 
@@ -127,8 +126,7 @@ class WidgetListContentTest {
         render(models(old, fresh), WidgetSizes.Medium) {
             onNode(hasText("13:08")).assertExists()
             onNode(hasText("13:15")).assertExists()
-            onNode(hasText("8 min")).assertDoesNotExist()
-            onNode(hasText("7 min")).assertExists()
+            assertEquals(listOf("13:08", "13:15"), models(old, fresh).list.rows[0].passages)
             onNode(hasText("màj 12:54")).assertExists()
         }
     }

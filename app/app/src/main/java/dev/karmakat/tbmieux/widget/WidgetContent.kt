@@ -86,14 +86,14 @@ fun CompactWidgetContent(model: WidgetUiModel) {
  * à toute taille (« Aucun favori — touchez pour configurer »).
  */
 @Composable
-fun WidgetContent(models: WidgetModels) {
+fun WidgetContent(models: WidgetModels, staticRows: Boolean = false) {
     val context = LocalContext.current
     val variant = WidgetSizes.variantOf(LocalSize.current)
     GlanceTheme {
         if (variant == WidgetVariant.Compact || models.list.rows.isEmpty()) {
             CompactLayout(models.compact, bodyIntent(context, models.compact))
         } else {
-            ListLayout(models.list, large = variant == WidgetVariant.Large)
+            ListLayout(models.list, large = variant == WidgetVariant.Large, staticRows = staticRows)
         }
     }
 }
@@ -117,7 +117,7 @@ private fun CompactLayout(model: WidgetUiModel, bodyIntent: Intent) {
             .appWidgetBackground()
             .background(colors.widgetBackground)
             .cornerRadius(16.dp)
-            .padding(start = 8.dp),
+            .padding(start = 4.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         // Corps cliquable (une seule cible TalkBack décrite en entier) ; le bouton est un frère, jamais un enfant.
@@ -139,18 +139,18 @@ private fun CompactLayout(model: WidgetUiModel, bodyIntent: Intent) {
                 }
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     if (model.primaryTheoretical) {
-                        TheoreticalTime(model.primaryText, colors.onSurfaceVariant, 14.sp)
+                        TheoreticalTime(model.primaryText, colors.onSurfaceVariant, 18.sp)
                     } else if (model.primaryApproaching) {
-                        ApproachingTime(model.primaryText, textColor, 18.sp, FontWeight.Bold)
+                        ApproachingTime(model.primaryText, textColor, 20.sp, FontWeight.Bold)
                     } else if (model.primaryLate) {
-                        LateTime(model.primaryText, textColor, 18.sp, FontWeight.Bold)
+                        LateTime(model.primaryText, textColor, 20.sp, FontWeight.Bold)
                     } else {
                         Text(
                             text = model.primaryText,
                             style = TextStyle(
                                 color = textColor,
                                 fontWeight = if (model.isDeparture) FontWeight.Bold else FontWeight.Medium,
-                                fontSize = if (model.isDeparture) 18.sp else 13.sp,
+                                fontSize = if (model.isDeparture) 20.sp else 14.sp,
                             ),
                             maxLines = if (model.isDeparture) 1 else 2,
                         )
@@ -158,7 +158,7 @@ private fun CompactLayout(model: WidgetUiModel, bodyIntent: Intent) {
                     AlertIcon(model.alert)
                 }
                 if (showUpdated) {
-                    Text(text = checkNotNull(model.updatedText), style = TextStyle(color = secondaryColor, fontSize = 11.sp), maxLines = 1)
+                    Text(text = checkNotNull(model.updatedText), style = TextStyle(color = secondaryColor, fontSize = 12.sp), maxLines = 1)
                 }
             }
         }

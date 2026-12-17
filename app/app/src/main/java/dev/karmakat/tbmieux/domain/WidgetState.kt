@@ -154,7 +154,7 @@ class WidgetStateBuilder(
 
     companion object {
         /** Passages gardés par favori (le format compact en affiche un seul, le moyen deux : S6). */
-        const val MAX_DEPARTURES = 2
+        const val MAX_DEPARTURES = 3
     }
 }
 

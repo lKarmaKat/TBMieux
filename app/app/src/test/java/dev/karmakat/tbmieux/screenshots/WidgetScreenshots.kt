@@ -46,7 +46,7 @@ abstract class WidgetScreenshotBase(private val theme: String) {
 
     private fun capture(name: String, size: DpSize, models: WidgetModels) {
         val remote = runBlocking {
-            GlanceRemoteViews().compose(context, size) { WidgetContent(models) }.remoteViews
+            GlanceRemoteViews().compose(context, size) { WidgetContent(models, staticRows = true) }.remoteViews
         }
         val density = context.resources.displayMetrics.density
         val w = (size.width.value * density).toInt()
@@ -71,8 +71,23 @@ abstract class WidgetScreenshotBase(private val theme: String) {
     @Test
     fun compactAlerte() = capture("3-compact-alerte", WidgetSizes.CompactWide, models(gare))
 
-    // Moyen et grand (liste) : les lignes d'un LazyColumn passent par un service d'adaptateur que Robolectric ne lance pas ; la capture
-    // serait un en-tête vide, trompeur. À juger sur le téléphone (voir specs/06, section Captures).
+    // Moyen et grand : `staticRows` remplace le LazyColumn (service d'adaptateur absent sous Robolectric) par une colonne des mêmes lignes.
+    private val lignes = arrayOf(
+        manege,
+        data(ageSeconds = 30, inMinutes = 7, thenInMinutes = 15, favorite = favorite(id = 43, line = "A", stop = "Gare Saint-Jean", direction = "LE HAILLAN ROCHER DE PALMER")),
+        gare,
+        data(ageSeconds = 30, inMinutes = 90, realTime = false, favorite = favorite(id = 46, line = "B", stop = "Peixotto", direction = "FLOIRAC")),
+        data(ageSeconds = 30, inMinutes = 1, late = 3, favorite = favorite(id = 45, line = "36", stop = "Quinconces", direction = "MÉRIGNAC SOLEIL")),
+    )
+
+    @Test
+    fun moyen() = capture("4-moyen", WidgetSizes.Medium, models(*lignes.take(2).toTypedArray()))
+
+    @Test
+    fun grand() = capture("5-grand", WidgetSizes.Large, models(*lignes))
+
+    @Test
+    fun grandHeure() = capture("6-grand-theorique", WidgetSizes.Large, models(lignes[3], lignes[0]))
 }
 
 @RunWith(RobolectricTestRunner::class)

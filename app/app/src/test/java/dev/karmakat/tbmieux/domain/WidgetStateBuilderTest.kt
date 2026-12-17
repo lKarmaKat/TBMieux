@@ -102,9 +102,9 @@ class WidgetStateBuilderTest {
     // --- Contenu des passages -----------------------------------------------------------------------------------
 
     @Test
-    fun `au plus deux passages tries, echus ignores`() {
+    fun `au plus trois passages tries, echus ignores`() {
         val state = data(build(listOf(stop(departures = arrayOf(departure(20), departure(-3), departure(5), departure(12))))))
-        assertEquals(listOf(5, 12), state.nextDepartures.map { it.minutesAway })
+        assertEquals(listOf(5, 12, 20), state.nextDepartures.map { it.minutesAway })
     }
 
     @Test
