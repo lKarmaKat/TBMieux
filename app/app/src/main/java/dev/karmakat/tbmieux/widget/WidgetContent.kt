@@ -29,6 +29,7 @@ import androidx.glance.layout.Row
 import androidx.glance.layout.Spacer
 import androidx.glance.layout.fillMaxHeight
 import androidx.glance.layout.fillMaxWidth
+import androidx.glance.layout.height
 import androidx.glance.layout.fillMaxSize
 import androidx.glance.layout.padding
 import androidx.glance.layout.size
@@ -53,15 +54,15 @@ enum class WidgetVariant { Compact, Medium, Large }
  * appareil réel ; grille usuelle des lanceurs (n cellules ≈ 70n − 30 dp) : 3×2 donne ~180×110 dp, 4×3 ~250×180 dp.
  */
 object WidgetSizes {
-    val CompactNarrow = DpSize(110.dp, 40.dp)
+    val CompactNarrow = DpSize(140.dp, 48.dp)
 
-    /** Assez large pour « màj HH:mm » à côté du passage. */
-    val CompactWide = DpSize(180.dp, 40.dp)
+    /** Plus large : « màj HH:mm » et plusieurs passages à côté de la pastille. */
+    val CompactWide = DpSize(180.dp, 48.dp)
 
-    /** Moyen (3×2, 4×2) : une liste de favoris avec deux passages chacun. */
+    /** Moyen (3 cellules de large) : une liste de favoris, autant que la hauteur le permet. */
     val Medium = DpSize(180.dp, 104.dp)
 
-    /** Grand (4×3 et plus) : lignes plus hautes, titre de l'application. */
+    /** Grand (4×3 et plus) : même présentation que le moyen, avec plus de place. */
     val Large = DpSize(250.dp, 180.dp)
 
     /** Variante de mise en page pour la taille [size] fournie par Glance (la plus grande référence qui tient). */
@@ -93,7 +94,7 @@ fun WidgetContent(models: WidgetModels, staticRows: Boolean = false) {
         if (variant == WidgetVariant.Compact || models.list.rows.isEmpty()) {
             CompactLayout(models.compact, bodyIntent(context, models.compact))
         } else {
-            ListLayout(models.list, large = variant == WidgetVariant.Large, staticRows = staticRows)
+            ListLayout(models.list, staticRows = staticRows)
         }
     }
 }
@@ -132,9 +133,12 @@ internal data class CompactMetrics(
 /** Hauteur pour laquelle les tailles de base du compact sont dessinées ; en dessous, pas de réduction. */
 internal val CompactBaseHeight = 56.dp
 
-/** Largeur pour laquelle les tailles de base tiennent (le compact étroit, 110 dp, ne grandit pas ; 180 dp : ×1,2). */
+/** Largeur pour laquelle les tailles de base tiennent (le compact étroit, 140 dp, ne grandit pas ; 180 dp : ×1,2). */
 internal val CompactBaseWidth = 150.dp
 private const val CompactMaxScale = 1.8f
+
+/** Hauteur approximative d'une ligne de texte de [size] (interligne de la police par défaut). */
+private fun lineHeight(size: TextUnit): Float = size.value * 1.3f
 
 @Composable
 private fun CompactLayout(model: WidgetUiModel, bodyIntent: Intent) {
@@ -143,8 +147,14 @@ private fun CompactLayout(model: WidgetUiModel, bodyIntent: Intent) {
     val secondaryColor: ColorProvider = colors.onSurfaceVariant
     val size = LocalSize.current
     val m = CompactMetrics.forSize(size)
-    val wide = size.width >= WidgetSizes.CompactWide.width
     val showUpdated = model.updatedText != null && (model.updatedRequired || model.refreshFailed)
+    // Largeur laissée aux passages : le widget moins la marge, le bouton, la pastille, l'écart et la mention « màj » éventuelle.
+    val reserved = 10f + RefreshWidth.value + badgeWidth(model.lineCode, m.badge) + m.gap.value +
+        (if (showUpdated) 8f + checkNotNull(model.updatedText).length * m.updated.value * 0.55f else 0f)
+    // Le bouton d'actualisation est au bout de la ligne du haut : sa zone va du haut du widget au bas de cette ligne.
+    val topLine = lineHeight(m.stop)
+    val content = topLine + maxOf(lineHeight(m.first), lineHeight(m.badge) + 8f)
+    val refreshZone = ((size.height.value - content) / 2f + topLine).coerceAtLeast(24f).dp
 
     Row(
         modifier = GlanceModifier
@@ -153,7 +163,7 @@ private fun CompactLayout(model: WidgetUiModel, bodyIntent: Intent) {
             .background(colors.widgetBackground)
             .cornerRadius(16.dp)
             .padding(start = 10.dp),
-        verticalAlignment = Alignment.CenterVertically,
+        verticalAlignment = Alignment.Top,
     ) {
         // Corps cliquable (une seule cible TalkBack décrite en entier) ; le bouton est un frère, jamais un enfant.
         // Les deux espaceurs élastiques centrent le contenu verticalement, quelle que soit la hauteur.
@@ -186,10 +196,10 @@ private fun CompactLayout(model: WidgetUiModel, bodyIntent: Intent) {
                     Spacer(modifier = GlanceModifier.width(m.gap))
                 }
                 if (model.isDeparture) {
-                    val passages = buildList {
-                        add(NextPassage(model.primaryText, model.primaryTheoretical, model.primaryApproaching, model.primaryLate))
-                        if (wide) addAll(model.nextPassages)
-                    }
+                    val passages = fittingPassages(
+                        listOf(NextPassage(model.primaryText, model.primaryTheoretical, model.primaryApproaching, model.primaryLate)) + model.nextPassages,
+                        (size.width.value - reserved).dp, m.first, m.next, m.unit,
+                    )
                     PassagesLine(passages, textColor, secondaryColor, m.first, nextSize = m.next, unitSize = m.unit)
                 } else {
                     Text(text = model.primaryText, style = TextStyle(color = secondaryColor, fontSize = m.badge), maxLines = 2)
@@ -207,8 +217,42 @@ private fun CompactLayout(model: WidgetUiModel, bodyIntent: Intent) {
             }
             Spacer(modifier = GlanceModifier.defaultWeight())
         }
-        RefreshButton(model.refreshDescription, model.refreshing, fullHeight = true)
+        RefreshButton(model.refreshDescription, model.refreshing, zoneHeight = refreshZone)
     }
+}
+
+/** Largeur réservée au bouton d'actualisation (cible tactile ≥ 44 dp de large). */
+internal val RefreshWidth = 44.dp
+
+/** Largeur estimée d'une pastille de ligne (police de [fontSize], marge de 8 dp de chaque côté). */
+internal fun badgeWidth(code: String?, fontSize: TextUnit): Float =
+    if (code == null) 0f else maxOf(30f, code.length * fontSize.value * 0.62f + 16f)
+
+/** Largeur estimée (dp) d'une ligne de [passages] : chiffres ≈ 0,56 em, séparateurs « · », icônes, unité « min » écrite une fois. */
+internal fun estimatedPassagesWidth(passages: List<NextPassage>, first: TextUnit, next: TextUnit, unit: TextUnit): Float {
+    var width = 0f
+    val lastMinutes = passages.indexOfLast { MinutesText.matches(it.text) }
+    passages.forEachIndexed { index, passage ->
+        val size = if (index == 0) first else next
+        val text = MinutesText.find(passage.text)?.groupValues?.get(1) ?: passage.text
+        if (index > 0) width += 3 * next.value * 0.35f
+        width += text.length * size.value * 0.56f
+        width += when {
+            passage.theoretical -> 16f
+            passage.approaching -> size.value + 5f
+            passage.late -> size.value + 3f
+            else -> 0f
+        }
+        if (index == lastMinutes) width += 4 * unit.value * 0.5f
+    }
+    return width
+}
+
+/** Les premiers passages de [passages] qui tiennent dans [available] (au moins un : le premier est toujours affiché). */
+internal fun fittingPassages(passages: List<NextPassage>, available: Dp, first: TextUnit, next: TextUnit, unit: TextUnit): List<NextPassage> {
+    var count = passages.size.coerceAtMost(3)
+    while (count > 1 && estimatedPassagesWidth(passages.take(count), first, next, unit) > available.value) count--
+    return passages.take(count)
 }
 
 /**
@@ -345,13 +389,22 @@ internal fun AlertIcon(level: AlertLevel) {
 
 /** Bouton « Actualiser » : cible de 48 dp, indicateur de chargement pendant le travail. */
 @Composable
-internal fun RefreshButton(description: String, refreshing: Boolean, fullHeight: Boolean = false) {
-    // Compact : cible tactile sur toute la hauteur, icône alignée en haut (au bout de la ligne « arrêt ➜ direction »).
+internal fun RefreshButton(description: String, refreshing: Boolean, fullHeight: Boolean = false, zoneHeight: Dp? = null) {
+    // [fullHeight] : cible sur toute la hauteur de la ligne (liste). [zoneHeight] : cible de cette hauteur, icône en bas de la zone
+    // (compact : au bout de la ligne « arrêt ➜ direction »).
     Box(
-        modifier = (if (fullHeight) GlanceModifier.width(44.dp).fillMaxHeight() else GlanceModifier.size(48.dp))
+        modifier = (when {
+            zoneHeight != null -> GlanceModifier.width(RefreshWidth).height(zoneHeight)
+            fullHeight -> GlanceModifier.width(RefreshWidth).fillMaxHeight()
+            else -> GlanceModifier.size(48.dp)
+        })
             .clickable(actionStartActivity(WidgetActions.refresh(LocalContext.current)))
             .semantics { contentDescription = description },
-        contentAlignment = if (fullHeight) Alignment.TopCenter else Alignment.Center,
+        contentAlignment = when {
+            zoneHeight != null -> Alignment.BottomCenter
+            fullHeight -> Alignment.TopCenter
+            else -> Alignment.Center
+        },
     ) {
         if (refreshing) {
             CircularProgressIndicator(modifier = GlanceModifier.size(24.dp), color = GlanceTheme.colors.primary)

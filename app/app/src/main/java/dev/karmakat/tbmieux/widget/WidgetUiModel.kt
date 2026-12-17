@@ -99,10 +99,6 @@ data class WidgetListUiModel(
     val rows: List<WidgetRowModel>,
     /** « màj 12:54 » : l'actualisation la plus ancienne parmi les favoris (jamais plus fraîche que la réalité) ; `null` si rien n'est chargé. */
     val updatedText: String?,
-    /** Lecture vocale de [updatedText] (« données mises à jour à 12:54 ») ; `null` si [updatedText] l'est. */
-    val updatedSpoken: String?,
-    /** Description de la zone « mise à jour », qui ouvre l'application (E1). */
-    val headerDescription: String,
     val refreshDescription: String,
     val refreshing: Boolean,
     /** La dernière actualisation demandée par le bouton a échoué : [updatedText] le dit, en bas du widget. */
@@ -204,8 +200,9 @@ class WidgetUiModelFactory(private val resources: Resources) {
                 bodyDescription = listOf(compact.bodyDescription, failedSpoken).joinToString(", "),
             ),
             list = list.copy(
-                updatedText = failed, updatedSpoken = failedSpoken, refreshFailed = true,
-                headerDescription = listOf(resources.getString(R.string.widget_open_app), failedSpoken).joinToString(", "),
+                updatedText = failed, refreshFailed = true,
+                // Pas de seconde cible : l'échec est dit avec le bouton, qui permet de réessayer.
+                refreshDescription = listOf(list.refreshDescription, failedSpoken).joinToString(", "),
             ),
         )
     }
@@ -215,14 +212,10 @@ class WidgetUiModelFactory(private val resources: Resources) {
         val refreshDescription = resources.getString(if (refreshing) R.string.widget_refreshing else R.string.widget_refresh)
         val rows = states.mapNotNull(::row)
         val oldest = states.mapNotNull(::lastUpdateOf).minOrNull()
-        val updatedSpoken = oldest?.let { resources.getString(R.string.spoken_widget_updated_at, it.formatClock()) }
-        val open = resources.getString(R.string.widget_open_app)
         return WidgetListUiModel(
             appWidgetId = appWidgetId,
             rows = rows,
             updatedText = oldest?.let { resources.getString(R.string.widget_updated, it.formatClock()) },
-            updatedSpoken = updatedSpoken,
-            headerDescription = listOfNotNull(open, updatedSpoken).joinToString(", "),
             refreshDescription = refreshDescription,
             refreshing = refreshing,
         )

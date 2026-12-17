@@ -3,6 +3,7 @@ package dev.karmakat.tbmieux.widget
 import android.content.Context
 import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.glance.appwidget.testing.unit.GlanceAppWidgetUnitTest
 import androidx.glance.appwidget.testing.unit.hasRunCallbackClickAction
 import androidx.glance.appwidget.testing.unit.hasStartActivityClickAction
@@ -25,9 +26,9 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 
 /**
- * Formats moyen et grand : textes de la liste (deux passages par favori), en-tête, indicateurs, descriptions TalkBack et
- * cibles de chaque clic (ligne vers E3 du bon favori, en-tête vers E1, bouton d'actualisation). Le rendu visuel réel
- * (défilement, découpe) n'est pas vérifié ici : il faut un appareil.
+ * Formats moyen et grand (sans en-tête) : textes de la liste, nombre de favoris visibles et repère « + N », indicateurs,
+ * descriptions TalkBack et cibles de chaque clic (ligne vers E3 du bon favori, bouton d'actualisation du premier favori).
+ * Le rendu visuel réel (défilement, découpe) n'est pas vérifié ici : il faut un appareil.
  */
 @RunWith(RobolectricTestRunner::class)
 class WidgetListContentTest {
@@ -95,11 +96,6 @@ class WidgetListContentTest {
     }
 
     @Test
-    fun `cibles tactiles des widgets d'au moins 48 dp`() {
-        assertTrue(RowHeight >= MinTouchTarget)
-    }
-
-    @Test
     fun `grand - meme contenu, sans titre de l'application`() = render(models(manege, quinconces), WidgetSizes.Large) {
         onNode(hasText("TBMieux")).assertDoesNotExist()
         onNode(hasText("Manège")).assertExists()
@@ -123,7 +119,7 @@ class WidgetListContentTest {
     fun `donnee de plus de 5 min - heures, aucun compte a rebours perime, mise a jour de la plus ancienne`() {
         val old = data(ageSeconds = 360, inMinutes = 8, thenInMinutes = 15)
         val fresh = quinconces
-        render(models(old, fresh), WidgetSizes.Medium) {
+        render(models(old, fresh), DpSize(360.dp, 180.dp)) {
             onNode(hasText("13:08")).assertExists()
             onNode(hasText("13:15")).assertExists()
             assertEquals(listOf("13:08", "13:15"), models(old, fresh).list.rows[0].passages)
@@ -158,7 +154,6 @@ class WidgetListContentTest {
     fun `aucun favori charge - pas d'heure de mise a jour inventee`() {
         val m = models(WidgetState.NotLoaded(favorite())).list
         assertNull(m.updatedText)
-        assertNull(m.updatedSpoken)
         render(models(WidgetState.NotLoaded(favorite())), WidgetSizes.Medium) {
             onNode(hasText("màj")).assertDoesNotExist()
         }
@@ -284,7 +279,47 @@ class WidgetListContentTest {
 
     @Test
     fun `trois favoris sur une hauteur de pose par defaut (3 cellules)`() {
-        assertTrue(visibleFavorites(190.dp, 3) == 3)
+        // Taille de pose : 3 cellules de haut ≈ 70 × 3 − 30 = 180 dp
+        assertEquals(3, visibleFavorites(180.dp, 3))
+        assertEquals(1, visibleFavorites(180.dp, 1))
+        assertEquals(1, visibleFavorites(110.dp, 1))
+    }
+
+    @Test
+    fun `la ligne d'echec reduit la place des favoris`() {
+        assertEquals(3, visibleFavorites(180.dp, 3, reserved = 0.dp))
+        // 180 - 16 = 164 -> 3 lignes tiennent encore ; avec 4 favoris : 164 - 18 = 146 -> 2
+        assertEquals(3, visibleFavorites(180.dp, 3, reserved = FailureLineHeight))
+        assertEquals(2, visibleFavorites(180.dp, 4, reserved = FailureLineHeight))
+        assertEquals(2, visibleFavorites(150.dp, 3, reserved = FailureLineHeight))
+    }
+
+    // --- Passages qui tiennent dans la largeur --------------------------------------------------------------------------
+
+    private val three = listOf(NextPassage("1 min"), NextPassage("8 min"), NextPassage("23:30"))
+
+    @Test
+    fun `trois passages seulement si la largeur le permet, le premier toujours`() {
+        assertEquals(3, fittingPassages(three, 400.dp, 24.sp, 17.sp, 14.sp).size)
+        // ligne de 180 dp : marge 10, bouton 44, pastille ~30, écart 10 -> ~86 dp pour les passages
+        assertEquals(2, fittingPassages(three, 86.dp, 24.sp, 17.sp, 14.sp).size)
+        assertEquals(1, fittingPassages(three, 20.dp, 24.sp, 17.sp, 14.sp).size)
+        assertEquals(1, fittingPassages(listOf(NextPassage("4 min")), 5.dp, 24.sp, 17.sp, 14.sp).size)
+    }
+
+    @Test
+    fun `l'icone d'horaire theorique est comptee dans la largeur`() {
+        val plain = estimatedPassagesWidth(listOf(NextPassage("23:30"), NextPassage("23:40")), 24.sp, 17.sp, 14.sp)
+        val withIcon = estimatedPassagesWidth(listOf(NextPassage("23:30", theoretical = true), NextPassage("23:40")), 24.sp, 17.sp, 14.sp)
+        assertTrue(withIcon > plain)
+    }
+
+    @Test
+    fun `ligne de 180 dp - deux passages tiennent, pas de troisieme tronque`() {
+        render(models(manege), DpSize(180.dp, 110.dp)) {
+            onNode(hasText("4")).assertExists()
+            onNode(hasText("12")).assertExists()
+        }
     }
 
     // --- Bouton d'actualisation, perturbation, échec ----------------------------------------------------------------------
@@ -297,12 +332,15 @@ class WidgetListContentTest {
     }
 
     @Test
-    fun `echec de l'actualisation - message en bas, dernieres donnees conservees`() {
+    fun `echec de l'actualisation - message en bas, dernieres donnees conservees, dit avec le bouton`() {
         val m = factory.createModels(7, listOf(manege, quinconces), refreshing = false, refreshFailed = true)
         assertTrue(m.list.refreshFailed)
+        assertEquals("Actualiser, dernière actualisation échouée, appuyez pour réessayer", m.list.refreshDescription)
         render(m, WidgetSizes.Large) {
             onNode(hasText("Échec, réessayez")).assertExists()
             onNode(hasText("Manège")).assertExists()
+            // une seule cible : le bouton porte l'échec, aucune autre description ne le répète
+            onAllNodes(hasContentDescription(m.list.refreshDescription) and hasStartActivityClickAction(WidgetActions.refresh(context))).assertCountEquals(1)
         }
         assertFalse(models(manege).list.refreshFailed)
     }

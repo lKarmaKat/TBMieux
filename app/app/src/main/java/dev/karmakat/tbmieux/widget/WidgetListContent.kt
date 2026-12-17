@@ -16,7 +16,6 @@ import androidx.glance.appwidget.lazy.LazyColumn
 import androidx.glance.appwidget.lazy.items
 import androidx.glance.background
 import androidx.glance.layout.Alignment
-import androidx.glance.layout.Box
 import androidx.glance.layout.Column
 import androidx.glance.layout.Row
 import androidx.glance.layout.Spacer
@@ -63,10 +62,10 @@ internal fun visibleFavorites(height: Dp, total: Int, reserved: Dp = 0.dp): Int 
  * Pure fonction de [model] : aucune règle, aucun accès aux données.
  */
 @Composable
-internal fun ListLayout(model: WidgetListUiModel, large: Boolean, staticRows: Boolean = false) {
+internal fun ListLayout(model: WidgetListUiModel, staticRows: Boolean = false) {
     val colors = GlanceTheme.colors
     val size = LocalSize.current
-    val wide = size.width >= WidgetSizes.Large.width
+    val width = size.width
     val failed = model.refreshFailed && model.updatedText != null
     val visible = visibleFavorites(size.height, model.rows.size, if (failed) FailureLineHeight else 0.dp)
     val hidden = model.rows.size - visible
@@ -81,15 +80,15 @@ internal fun ListLayout(model: WidgetListUiModel, large: Boolean, staticRows: Bo
         if (staticRows) {
             // Harnais de capture (Robolectric ne lance pas le service d'adaptateur d'une liste) : mêmes lignes, sans défilement.
             Column(modifier = GlanceModifier.fillMaxWidth().defaultWeight()) {
-                model.rows.take(visible).forEach { row -> FavoriteRow(row, row.favoriteId == first, model, wide) }
+                model.rows.take(visible).forEach { row -> FavoriteRow(row, row.favoriteId == first, model, width) }
             }
         } else {
             LazyColumn(modifier = GlanceModifier.fillMaxWidth().defaultWeight()) {
-                items(model.rows, itemId = { it.favoriteId }) { row -> FavoriteRow(row, row.favoriteId == first, model, wide) }
+                items(model.rows, itemId = { it.favoriteId }) { row -> FavoriteRow(row, row.favoriteId == first, model, width) }
             }
         }
         if (hidden > 0) {
-            // Repère : favoris cachés (la liste défile). Décoratif pour TalkBack : les lignes sont lues une à une.
+            // Repère : favoris cachés (la liste défile). Le texte est lu tel quel par TalkBack, il n'a pas de cible propre.
             Text(
                 text = LocalContext.current.resources.getQuantityString(R.plurals.widget_more_favorites, hidden, hidden),
                 style = TextStyle(color = colors.onSurfaceVariant, fontSize = 11.sp),
@@ -112,7 +111,7 @@ internal fun ListLayout(model: WidgetListUiModel, large: Boolean, staticRows: Bo
 internal val MinutesText = Regex("""^(\d+) min$""")
 
 @Composable
-private fun FavoriteRow(row: WidgetRowModel, isFirst: Boolean, model: WidgetListUiModel, wide: Boolean) {
+private fun FavoriteRow(row: WidgetRowModel, isFirst: Boolean, model: WidgetListUiModel, width: Dp) {
     val context = LocalContext.current
     val colors = GlanceTheme.colors
     val textColor: ColorProvider = if (row.dimmed) colors.onSurfaceVariant else colors.onSurface
@@ -153,7 +152,13 @@ private fun FavoriteRow(row: WidgetRowModel, isFirst: Boolean, model: WidgetList
                             row.late.getOrElse(index) { false },
                         )
                     }
-                    PassagesLine(if (wide) passages else passages.take(3), textColor, secondaryColor, firstSize = 24.sp, nextSize = 17.sp)
+                    // Largeur laissée aux passages : le widget moins la marge, le bouton (premier favori), la pastille, l'écart et « màj ».
+                    val reserved = 10f + (if (isFirst) RefreshWidth.value else 0f) + badgeWidth(row.lineCode, 15.sp) + 10f +
+                        (row.updatedText?.let { 8f + it.length * 11f * 0.55f } ?: 0f) + (if (row.alert == AlertLevel.Information) 22f else 0f)
+                    PassagesLine(
+                        fittingPassages(passages, (width.value - reserved).dp, 24.sp, 17.sp, 14.sp),
+                        textColor, secondaryColor, firstSize = 24.sp, nextSize = 17.sp,
+                    )
                 }
                 AlertIcon(row.alert)
                 row.updatedText?.let {

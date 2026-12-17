@@ -145,7 +145,7 @@ class CompactWidgetContentTest {
     }
 
     @Test
-    fun `echec de l'actualisation - message d'echec signale par le modele (rouge), dernieres donnees conservees`() {
+    fun `echec de l'actualisation - message d'echec affiche (couleur d'erreur non testable ici), dernieres donnees conservees`() {
         val m = factory.createModels(7, listOf(data(ageSeconds = 30, inMinutes = 4)), refreshing = false, refreshFailed = true).compact
         assertTrue(m.refreshFailed)
         render(m) {

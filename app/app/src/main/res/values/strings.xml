@@ -214,12 +214,10 @@
     <string name="widget_empty">Aucun favori — touchez pour configurer</string>
     <string name="widget_empty_spoken">Aucun favori. Touchez pour configurer le widget.</string>
     <string name="widget_not_loaded">Non chargé</string>
-    <string name="widget_out_of_date">Données anciennes</string>
-    <string name="widget_open_app">Ouvrir TBMieux</string>
     <string name="widget_refresh">Actualiser</string>
     <string name="widget_refreshing">Actualisation en cours</string>
     <string name="widget_refresh_failed">Échec, réessayez</string>
-    <string name="spoken_widget_refresh_failed">dernière actualisation échouée, appuyez sur actualiser pour réessayer</string>
+    <string name="spoken_widget_refresh_failed">dernière actualisation échouée, appuyez pour réessayer</string>
     <plurals name="widget_more_favorites">
         <item quantity="one">+ %d autre favori</item>
         <item quantity="other">+ %d autres favoris</item>

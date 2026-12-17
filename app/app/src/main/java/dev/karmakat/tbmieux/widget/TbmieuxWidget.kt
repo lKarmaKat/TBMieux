@@ -14,10 +14,8 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
 /**
- * Widget « prochain passage ». `SizeMode.Exact` (la taille réelle sert à remplir la hauteur et à compter les favoris visibles) : compact (2×1, un favori), moyen et grand (liste de favoris à deux
- * passages, avec défilement), voir [WidgetSizes].
- *
- * L'état affiché est lu dans le cache (jamais le réseau) : [provideGlance] ne fait que lire puis composer.
+ * Widget « prochain passage », en `SizeMode.Exact` : la taille réelle choisit le compact (un favori) ou la liste (moyen et grand),
+ * voir [WidgetSizes]. L'état affiché est lu dans le cache (jamais le réseau).
  */
 class TbmieuxWidget : GlanceAppWidget() {
 
