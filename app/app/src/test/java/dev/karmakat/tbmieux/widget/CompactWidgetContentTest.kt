@@ -44,22 +44,24 @@ class CompactWidgetContentTest {
         }
 
     @Test
-    fun `donnee fraiche - ligne, arret, minutes - sans maj sur la petite taille`() = render(model(data(ageSeconds = 30, inMinutes = 4))) {
+    fun `donnee fraiche - ligne, arret, minutes - sans maj`() = render(model(data(ageSeconds = 30, inMinutes = 4))) {
         onNode(hasText("1")).assertExists()
         onNode(hasText("Manège")).assertExists()
-        onNode(hasText("4 min")).assertExists()
+        // L'unité est écrite une seule fois, à part, après le dernier passage en minutes.
+        onNode(hasText("4")).assertExists()
+        onNode(hasText(" min")).assertExists()
         onNode(hasText("màj 12:59")).assertDoesNotExist()
     }
 
     @Test
-    fun `donnee fraiche - maj affichee quand la place le permet`() = render(model(data(ageSeconds = 30, inMinutes = 4)), WidgetSizes.CompactWide) {
-        onNode(hasText("màj 12:59")).assertExists()
+    fun `donnee fraiche - pas de maj meme sur la grande taille`() = render(model(data(ageSeconds = 30, inMinutes = 4)), WidgetSizes.CompactWide) {
+        onNode(hasText("màj 12:59")).assertDoesNotExist()
     }
 
     @Test
     fun `donnee de plus de 5 min - heure et maj meme sur la petite taille`() = render(model(data(ageSeconds = 360, inMinutes = 8))) {
         onNode(hasText("13:08")).assertExists()
-        onNode(hasText("4 min")).assertDoesNotExist()
+        onNode(hasText(" min")).assertDoesNotExist()
         onNode(hasText("màj 12:54")).assertExists()
     }
 

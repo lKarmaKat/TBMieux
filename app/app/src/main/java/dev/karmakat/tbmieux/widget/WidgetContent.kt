@@ -27,6 +27,7 @@ import androidx.glance.layout.Column
 import androidx.glance.layout.Row
 import androidx.glance.layout.Spacer
 import androidx.glance.layout.fillMaxHeight
+import androidx.glance.layout.fillMaxWidth
 import androidx.glance.layout.fillMaxSize
 import androidx.glance.layout.padding
 import androidx.glance.layout.size
@@ -109,7 +110,11 @@ private fun CompactLayout(model: WidgetUiModel, bodyIntent: Intent) {
     val colors = GlanceTheme.colors
     val textColor: ColorProvider = if (model.dimmed) colors.onSurfaceVariant else colors.onSurface
     val secondaryColor: ColorProvider = colors.onSurfaceVariant
-    val showUpdated = model.updatedText != null && (model.updatedRequired || LocalSize.current.width >= WidgetSizes.CompactWide.width)
+    val size = LocalSize.current
+    val tall = size.height >= CompactTallHeight
+    val wide = size.width >= WidgetSizes.CompactWide.width
+    val showUpdated = model.updatedText != null && model.updatedRequired
+    val firstSize = if (tall) 26.sp else 22.sp
 
     Row(
         modifier = GlanceModifier
@@ -117,11 +122,11 @@ private fun CompactLayout(model: WidgetUiModel, bodyIntent: Intent) {
             .appWidgetBackground()
             .background(colors.widgetBackground)
             .cornerRadius(16.dp)
-            .padding(start = 4.dp),
+            .padding(start = 10.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         // Corps cliquable (une seule cible TalkBack décrite en entier) ; le bouton est un frère, jamais un enfant.
-        Row(
+        Column(
             modifier = GlanceModifier
                 .defaultWeight()
                 .fillMaxHeight()
@@ -129,40 +134,72 @@ private fun CompactLayout(model: WidgetUiModel, bodyIntent: Intent) {
                 .semantics { contentDescription = model.bodyDescription },
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            model.lineCode?.let { code ->
-                LineBadgeWidget(code, fontSize = 16.sp, alertDot = model.alert == AlertLevel.Perturbation)
-                Spacer(modifier = GlanceModifier.width(8.dp))
-            }
-            Column(modifier = GlanceModifier.defaultWeight(), verticalAlignment = Alignment.CenterVertically) {
-                model.stopName?.let { stop ->
-                    Text(text = stop, style = TextStyle(color = secondaryColor, fontSize = 12.sp), maxLines = 1)
-                }
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    if (model.primaryTheoretical) {
-                        TheoreticalTime(model.primaryText, colors.onSurfaceVariant, 18.sp)
-                    } else if (model.primaryApproaching) {
-                        ApproachingTime(model.primaryText, textColor, 20.sp, FontWeight.Bold)
-                    } else if (model.primaryLate) {
-                        LateTime(model.primaryText, textColor, 20.sp, FontWeight.Bold)
-                    } else {
+            // Ligne du haut : « arrêt ➜ direction », sur toute la largeur jusqu'au bouton d'actualisation.
+            model.stopName?.let { stop ->
+                Row(modifier = GlanceModifier.fillMaxWidth()) {
+                    Text(text = stop, style = TextStyle(color = textColor, fontWeight = FontWeight.Bold, fontSize = 13.sp), maxLines = 1)
+                    model.directionLabel?.let { direction ->
                         Text(
-                            text = model.primaryText,
-                            style = TextStyle(
-                                color = textColor,
-                                fontWeight = if (model.isDeparture) FontWeight.Bold else FontWeight.Medium,
-                                fontSize = if (model.isDeparture) 20.sp else 14.sp,
-                            ),
-                            maxLines = if (model.isDeparture) 1 else 2,
+                            text = " ➜ $direction",
+                            style = TextStyle(color = secondaryColor, fontSize = 13.sp),
+                            maxLines = 1,
+                            modifier = GlanceModifier.defaultWeight(),
                         )
                     }
-                    AlertIcon(model.alert)
                 }
+            }
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                model.lineCode?.let { code ->
+                    LineBadgeWidget(code, fontSize = 15.sp, alertDot = model.alert == AlertLevel.Perturbation)
+                    Spacer(modifier = GlanceModifier.width(10.dp))
+                }
+                if (model.isDeparture) {
+                    val passages = buildList {
+                        add(NextPassage(model.primaryText, model.primaryTheoretical, model.primaryApproaching, model.primaryLate))
+                        if (wide) addAll(model.nextPassages)
+                    }
+                    PassagesLine(passages, textColor, secondaryColor, firstSize, nextSize = 16.sp)
+                } else {
+                    Text(text = model.primaryText, style = TextStyle(color = secondaryColor, fontSize = 15.sp), maxLines = 2)
+                }
+                AlertIcon(model.alert)
                 if (showUpdated) {
-                    Text(text = checkNotNull(model.updatedText), style = TextStyle(color = secondaryColor, fontSize = 12.sp), maxLines = 1)
+                    Spacer(modifier = GlanceModifier.width(8.dp))
+                    Text(text = checkNotNull(model.updatedText), style = TextStyle(color = secondaryColor, fontSize = 11.sp), maxLines = 1)
                 }
             }
         }
-        RefreshButton(model.refreshDescription, model.refreshing)
+        RefreshButton(model.refreshDescription, model.refreshing, fullHeight = true)
+    }
+}
+
+/** Hauteur à partir de laquelle le widget compact agrandit le premier passage. */
+private val CompactTallHeight = 56.dp
+
+/**
+ * Passages sur une ligne : le premier en gros, les suivants en plus petit, séparés par « · ». L'unité « min » n'est écrite qu'une
+ * fois, après le dernier passage en minutes (« 1 · 8 min · 23:30 »).
+ */
+@Composable
+private fun PassagesLine(passages: List<NextPassage>, textColor: ColorProvider, secondaryColor: ColorProvider, firstSize: TextUnit, nextSize: TextUnit) {
+    val lastMinutes = passages.indexOfLast { MinutesText.matches(it.text) }
+    passages.forEachIndexed { index, passage ->
+        val first = index == 0
+        val size = if (first) firstSize else nextSize
+        val weight = if (first) FontWeight.Bold else FontWeight.Normal
+        if (!first) Text(text = " · ", style = TextStyle(color = secondaryColor, fontSize = nextSize), maxLines = 1)
+        val text = MinutesText.find(passage.text)?.groupValues?.get(1) ?: passage.text
+        when {
+            passage.theoretical -> TheoreticalTime(text, secondaryColor, if (first) firstSize else nextSize)
+            passage.approaching -> ApproachingTime(text, textColor, size, weight)
+            passage.late -> LateTime(text, textColor, size, weight)
+            else -> Text(
+                text = text,
+                style = TextStyle(color = if (first) textColor else secondaryColor, fontWeight = weight, fontSize = size),
+                maxLines = 1,
+            )
+        }
+        if (index == lastMinutes) Text(text = " min", style = TextStyle(color = secondaryColor, fontSize = 14.sp), maxLines = 1)
     }
 }
 
@@ -273,13 +310,13 @@ internal fun AlertIcon(level: AlertLevel) {
 
 /** Bouton « Actualiser » : cible de 48 dp, indicateur de chargement pendant le travail. */
 @Composable
-internal fun RefreshButton(description: String, refreshing: Boolean) {
+internal fun RefreshButton(description: String, refreshing: Boolean, fullHeight: Boolean = false) {
+    // Compact : cible tactile sur toute la hauteur, icône alignée en haut (au bout de la ligne « arrêt ➜ direction »).
     Box(
-        modifier = GlanceModifier
-            .size(48.dp)
+        modifier = (if (fullHeight) GlanceModifier.width(44.dp).fillMaxHeight() else GlanceModifier.size(48.dp))
             .clickable(actionStartActivity(WidgetActions.refresh(LocalContext.current)))
             .semantics { contentDescription = description },
-        contentAlignment = Alignment.Center,
+        contentAlignment = if (fullHeight) Alignment.TopCenter else Alignment.Center,
     ) {
         if (refreshing) {
             CircularProgressIndicator(modifier = GlanceModifier.size(24.dp), color = GlanceTheme.colors.primary)

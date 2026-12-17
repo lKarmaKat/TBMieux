@@ -120,10 +120,12 @@ class WidgetUiModelFactoryTest {
     @Test
     fun `donnees trop anciennes - grise`() {
         val m = model(WidgetState.OutOfDate(favorite(), LocalTime.of(12, 40)))
-        assertEquals("Données anciennes", m.primaryText)
+        // Plus de « Données anciennes » : même message qu'une donnée fraîche, avec « màj » obligatoire et le grisé.
+        assertEquals("Aucun passage prévu", m.primaryText)
         assertEquals("màj 12:40", m.updatedText)
+        assertTrue(m.updatedRequired)
         assertTrue(m.dimmed)
-        assertTrue(m.bodyDescription.endsWith("données trop anciennes"))
+        assertTrue(m.bodyDescription.endsWith("données mises à jour à 12:40"))
     }
 
     @Test

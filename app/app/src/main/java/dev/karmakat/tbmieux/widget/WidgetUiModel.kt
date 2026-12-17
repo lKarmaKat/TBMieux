@@ -20,6 +20,14 @@ sealed interface WidgetTarget {
     data object Configure : WidgetTarget
 }
 
+/** Un passage suivant le premier, affiché en plus petit dans le widget compact (texte déjà résolu, mêmes indicateurs que le premier). */
+data class NextPassage(
+    val text: String,
+    val theoretical: Boolean = false,
+    val approaching: Boolean = false,
+    val late: Boolean = false,
+)
+
 /**
  * Tout ce que la mise en page du widget compact affiche, avec les textes déjà résolus : la composition Glance ne contient
  * aucune règle, ce qui la rend triviale à tester et laisse la logique dans des fonctions pures.
@@ -29,6 +37,8 @@ data class WidgetUiModel(
     /** `null` : état « aucun favori ». */
     val lineCode: String?,
     val stopName: String?,
+    /** Direction (« TALENCE Peixotto »), affichée après l'arrêt sur la ligne du haut ; `null` sans favori. */
+    val directionLabel: String? = null,
     /** Texte principal : prochain passage (« 4 min », « 13:08 », « ~13:08 ») ou message (« Aucun passage prévu »). */
     val primaryText: String,
     /** « màj 12:04 » ; `null` quand l'heure de mise à jour n'a pas de sens (aucun favori, non chargé). */
@@ -45,6 +55,8 @@ data class WidgetUiModel(
     val primaryApproaching: Boolean = false,
     /** Le passage affiché est en retard (heure estimée) : icône « retard » devant le texte. */
     val primaryLate: Boolean = false,
+    /** Passages après le premier (au plus deux), affichés seulement quand la largeur le permet ; vide pour un message. */
+    val nextPassages: List<NextPassage> = emptyList(),
     val alert: AlertLevel,
     /** Libellé de l'icône d'alerte (« Perturbation », « Information ») ; `null` sans alerte. */
     val alertLabel: String?,
@@ -123,6 +135,9 @@ class WidgetUiModelFactory(private val resources: Resources) {
                     primaryTheoretical = formatter.isTheoretical(first),
                     primaryApproaching = formatter.isApproaching(first),
                     primaryLate = formatter.isLate(first),
+                    nextPassages = state.nextDepartures.drop(1).map {
+                        NextPassage(formatter.short(it), formatter.isTheoretical(it), formatter.isApproaching(it), formatter.isLate(it))
+                    },
                     description = spoken.joinToString(", "),
                     refreshDescription = refreshDescription, refreshing = refreshing,
                 )
@@ -131,9 +146,10 @@ class WidgetUiModelFactory(private val resources: Resources) {
                 appWidgetId, state.favorite, R.string.departure_none, R.string.spoken_none, state.lastUpdate.formatClock(),
                 refreshDescription, refreshing,
             )
+            // Plus aucun passage exploitable et donnée de plus de 5 min : même message qu'une donnée fraîche, avec « màj » en plus.
             is WidgetState.OutOfDate -> message(
-                appWidgetId, state.favorite, R.string.widget_out_of_date, R.string.spoken_out_of_date, state.lastUpdate.formatClock(),
-                refreshDescription, refreshing, dimmed = true,
+                appWidgetId, state.favorite, R.string.departure_none, R.string.spoken_none, state.lastUpdate.formatClock(),
+                refreshDescription, refreshing, dimmed = true, updatedRequired = true,
             )
             is WidgetState.NotLoaded -> message(
                 appWidgetId, state.favorite, R.string.widget_not_loaded, R.string.spoken_no_data, null,
@@ -290,17 +306,19 @@ class WidgetUiModelFactory(private val resources: Resources) {
         refreshDescription: String,
         refreshing: Boolean,
         dimmed: Boolean = false,
+        updatedRequired: Boolean = false,
     ): WidgetUiModel {
         val spoken = buildList {
             add(identity(favorite))
             alertFormatter.levelSpoken(favorite.alert)?.let(::add)
             add(resources.getString(spokenRes))
+            if (updatedRequired && lastUpdate != null) add(resources.getString(R.string.spoken_widget_updated_at, lastUpdate))
             if (refreshing) add(resources.getString(R.string.widget_refreshing))
         }
         return model(
             appWidgetId, favorite, resources.getString(textRes),
             lastUpdate?.let { resources.getString(R.string.widget_updated, it) },
-            updatedRequired = false, dimmed = dimmed, isDeparture = false,
+            updatedRequired = updatedRequired, dimmed = dimmed, isDeparture = false,
             description = spoken.joinToString(", "), refreshDescription = refreshDescription, refreshing = refreshing,
         )
     }
@@ -316,6 +334,7 @@ class WidgetUiModelFactory(private val resources: Resources) {
         primaryTheoretical: Boolean = false,
         primaryApproaching: Boolean = false,
         primaryLate: Boolean = false,
+        nextPassages: List<NextPassage> = emptyList(),
         description: String,
         refreshDescription: String,
         refreshing: Boolean,
@@ -323,6 +342,7 @@ class WidgetUiModelFactory(private val resources: Resources) {
         appWidgetId = appWidgetId,
         lineCode = favorite.lineCode,
         stopName = favorite.stopName,
+        directionLabel = favorite.directionLabel,
         primaryText = primary,
         updatedText = updated,
         updatedRequired = updatedRequired,
@@ -331,6 +351,7 @@ class WidgetUiModelFactory(private val resources: Resources) {
         primaryTheoretical = primaryTheoretical,
         primaryApproaching = primaryApproaching,
         primaryLate = primaryLate,
+        nextPassages = nextPassages,
         alert = favorite.alert,
         alertLabel = when (favorite.alert) {
             AlertLevel.None -> null

@@ -101,7 +101,7 @@ internal fun ListLayout(model: WidgetListUiModel, large: Boolean, staticRows: Bo
 }
 
 /** « 4 min » → « 4 » : dans la ligne d'horaires, l'unité n'est écrite qu'une fois, après le dernier passage en minutes. */
-private val MinutesText = Regex("""^(\d+) min$""")
+internal val MinutesText = Regex("""^(\d+) min$""")
 
 @Composable
 private fun FavoriteRow(row: WidgetRowModel, large: Boolean) {
