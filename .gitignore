@@ -15,3 +15,5 @@ captures/
 # IDE
 .idea/
 *.iml
+!/specs/captures/
+!/scripts/captures/

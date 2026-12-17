@@ -1,0 +1,94 @@
+package dev.karmakat.tbmieux.screenshots
+
+import androidx.compose.material3.SnackbarHostState
+import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onRoot
+import com.github.takahirom.roborazzi.captureRoboImage
+import dev.karmakat.tbmieux.domain.Couple
+import dev.karmakat.tbmieux.domain.CoupleKey
+import dev.karmakat.tbmieux.domain.GeoPoint
+import dev.karmakat.tbmieux.domain.MapUiState
+import dev.karmakat.tbmieux.domain.NearbyGroup
+import dev.karmakat.tbmieux.domain.SheetDetent
+import dev.karmakat.tbmieux.domain.SheetPassages
+import dev.karmakat.tbmieux.domain.StopSheet
+import dev.karmakat.tbmieux.domain.UserFix
+import dev.karmakat.tbmieux.testutil.MapScenario
+import dev.karmakat.tbmieux.testutil.MapScenario.l1
+import dev.karmakat.tbmieux.testutil.MapScenario.manege
+import dev.karmakat.tbmieux.ui.map.FullSheetActions
+import dev.karmakat.tbmieux.ui.map.LocateActions
+import dev.karmakat.tbmieux.ui.map.MapScreen
+import dev.karmakat.tbmieux.ui.theme.TBMieuxTheme
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
+
+/**
+ * Captures de l'écran de la carte (fond remplacé par `FakeMapSurface`) : volet des arrêts proches, fiche d'arrêt à mi-hauteur,
+ * fiche en plein écran. Une capture par écran et par thème ; la maquette correspondante est citée dans [ScreenshotSupport.MOCKUPS].
+ */
+abstract class MapScreenshotBase(private val theme: String) {
+    @get:Rule
+    val compose = createComposeRule()
+
+    private val dark get() = theme == "dark"
+    private val base = MapUiState(ready = true, stops = MapScenario.stops, now = MapScenario.now)
+    private val here = UserFix(GeoPoint(44.8401, -0.6402), 25f)
+
+    private val couple = Couple(CoupleKey(l1.lineRef, "0"), l1, "Beaudésert")
+    private fun sheet(detent: SheetDetent) = StopSheet(
+        stop = manege,
+        couples = listOf(couple, Couple(CoupleKey(l1.lineRef, "1"), l1, "Artigues Blancherie")),
+        selected = couple.key,
+        couplesReady = true,
+        detent = detent,
+        passages = SheetPassages.Loaded(MapScenario.batch(), MapScenario.now),
+    )
+
+    private fun capture(name: String, state: MapUiState) {
+        compose.setContent {
+            TBMieuxTheme(darkTheme = dark) {
+                MapScreen(
+                    state = state,
+                    surface = BlankMapSurface(dark),
+                    snackbarHostState = SnackbarHostState(),
+                    onBack = {}, onQueryChange = {}, onClearSearch = {}, onSelectGroup = {}, onStopTapped = {},
+                    onCameraIdle = { _, _, _ -> }, onCloseSheet = {}, onSelectCouple = {}, onToggleExpanded = {},
+                    onStar = {}, onConfirmRemove = {}, onDismissRemove = {}, onRefresh = {}, onChoose = {}, onRetryLoad = {},
+                    onSetDetent = {}, onDetentUp = {}, onDetentDown = {}, onToggleDetent = {}, onCloseCourse = {},
+                    fullActions = FullSheetActions({}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}),
+                    locateActions = LocateActions(),
+                    onAddToTrip = {},
+                )
+            }
+        }
+        compose.waitForIdle()
+        compose.onRoot().captureRoboImage(ScreenshotSupport.path("carte-$name", theme))
+    }
+
+    @Test
+    fun arretsProchesReduit() = capture(
+        "1-arrets-proches",
+        base.copy(userFix = here, userNearby = listOf(NearbyGroup("Manège", manege.stopPointRef, 12, listOf(l1), 1)), nearbyDetent = SheetDetent.Half),
+    )
+
+    @Test
+    fun ficheMiHauteur() = capture("2-fiche-mi-hauteur", base.copy(sheet = sheet(SheetDetent.Half)))
+
+    @Test
+    fun fichePleinEcran() = capture("3-fiche-plein-ecran", base.copy(sheet = sheet(SheetDetent.Full)))
+}
+
+@RunWith(RobolectricTestRunner::class)
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
+@Config(qualifiers = "w411dp-h891dp-port-notnight-xxhdpi")
+class MapScreenshotsLight : MapScreenshotBase("light")
+
+@RunWith(RobolectricTestRunner::class)
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
+@Config(qualifiers = "w411dp-h891dp-port-night-xxhdpi")
+class MapScreenshotsDark : MapScreenshotBase("dark")
