@@ -14,7 +14,7 @@ data class StopRowDeparture(val display: DepartureDisplay, val late: Boolean)
  * officielle à l'affichage, comme les autres).
  *
  * États vides, à distinguer à l'affichage (et en T4 : échec sans cache, échec avec cache précédent grisé, quai sans passage) :
- * - [unavailable] : aucun quai du groupe n'a jamais été lu (« Passages indisponibles », rien d'autre à montrer) ;
+ * - [unavailable] : aucun quai du groupe n'a jamais été lu (« Données indisponibles », rien d'autre à montrer) ;
  * - [emptyReason] = [EmptyReason.NoDeparture] : donnée fraîche, tous les quais lus, rien d'annoncé pour ce sens (« Aucun passage prévu ») ;
  * - [emptyReason] = [EmptyReason.OutOfDate] : plus rien à montrer mais la donnée est périmée (passages échus) ou incomplète
  *   ([missingQuays]) : jamais « Aucun passage prévu », car ce serait annoncer une fin de service sans preuve ;

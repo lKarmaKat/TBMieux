@@ -45,8 +45,6 @@ import dev.karmakat.tbmieux.ui.map.MAP_SHEET_CLOSE_TAG
 import dev.karmakat.tbmieux.ui.map.MAP_USER_NEARBY_TAG
 import dev.karmakat.tbmieux.ui.map.NEARBY_TOP_COVER
 import dev.karmakat.tbmieux.ui.map.PanelHeights
-import dev.karmakat.tbmieux.ui.map.mapNearbyPassageTag
-import dev.karmakat.tbmieux.ui.map.mapNearbyRefreshTag
 import dev.karmakat.tbmieux.ui.map.mapNearbyTag
 import dev.karmakat.tbmieux.ui.map.mapUserNearbyTag
 import java.util.concurrent.TimeUnit
@@ -224,30 +222,6 @@ class MapNearbyPanelWiringTest {
         compose.onNode(hasTestTag(MAP_PANEL_TAG)).assertExists()
         (activity as OnBackPressedDispatcherOwner).onBackPressedDispatcher.onBackPressed()
         waitFor("retour aux favoris") { compose.onNodeWithText("Mes favoris").assertExists() }
-    }
-
-    @Test
-    fun `bouton de rafraichissement d'un groupe - appelle la source pour ses quais, 5 secondes apres le dernier releve, donc force`() {
-        val calls = java.util.Collections.synchronizedList(mutableListOf<String>())
-        container.mapDepartureSourceOverride = DepartureSource { stop, _ -> calls += stop; MapScenario.batch(stop) }
-        val clock = TestClock(MapScenario.now)
-        (container.clock as SwitchableClock).use(clock)
-        openMap()
-        click(MAP_PANEL_TOGGLE_TAG)
-        waitForTag(mapNearbyTag(manege2.stopPointRef))
-        waitFor("premier chargement des quais") { assertEquals(4, calls.toSet().size) }
-        // Chargement initial écrit dans le cache (les passages sont affichés) : un ↻ pendant une écriture en cours serait sauté (`force` ignoré).
-        waitFor("passages du groupe affichés") {
-            compose.onNode(hasTestTag(mapNearbyPassageTag(manege2.stopPointRef, dev.karmakat.tbmieux.domain.CoupleKey(l1.lineRef, "0"), 0)), useUnmergedTree = true).assertExists()
-        }
-        ShadowLooper.idleMainLooper(300, TimeUnit.MILLISECONDS)
-        val before = calls.size
-        clock.advance(java.time.Duration.ofSeconds(5))
-        compose.onNode(hasTestTag(mapNearbyRefreshTag(manege2.stopPointRef)), useUnmergedTree = true).performSemanticsAction(SemanticsActions.OnClick)
-        compose.waitForIdle()
-        waitFor("appel de la source pour les deux quais apres le toucher") { assertEquals(setOf(manege.stopPointRef, manege2.stopPointRef), calls.drop(before).toSet()) }
-        val added = calls.drop(before)
-        assertEquals(setOf(manege.stopPointRef, manege2.stopPointRef), added.toSet())
     }
 
     @Test

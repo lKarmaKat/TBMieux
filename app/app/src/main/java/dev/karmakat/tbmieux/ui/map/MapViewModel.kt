@@ -305,7 +305,7 @@ class MapViewModel(
             launch {
                 refreshQuaysSafely(quayRefs.toSet())
                 // L'attente ne tombe qu'après une lecture du cache POSTÉRIEURE à la fin du premier chargement : sinon les lignes
-                // encore vides passeraient par « Passages indisponibles » avant l'arrivée des vrais passages (clignotement).
+                // encore vides passeraient par « Données indisponibles » avant l'arrivée des vrais passages (clignotement).
                 val couples = couplesJob.await()
                 val read = try {
                     cache.observe(quayRefs).first()
@@ -371,27 +371,9 @@ class MapViewModel(
         startNearbyRows()
     }
 
-    /**
-     * ↻ d'un groupe : rafraîchit ses quais hors plafond de 15 s (`force`). Un quai que viennent d'écrire les favoris est quand même
-     * sauté (RefreshDepartures) : le ↻ peut alors ne rien changer pendant 15 s. Un seul ↻ à la fois par groupe (les touchers pendant
-     * l'actualisation sont ignorés) ; `nearbyRefreshing` pilote l'état du bouton.
-     */
-    fun refreshNearbyGroup(groupRef: String) {
-        val group = _state.value.nearby.firstOrNull { it.stopPointRef == groupRef } ?: return
-        if (refreshDepartures == null || groupRef in _state.value.nearbyRefreshing) return
-        _state.update { it.copy(nearbyRefreshing = it.nearbyRefreshing + groupRef) }
-        viewModelScope.launch {
-            try {
-                refreshQuaysSafely(group.quayRefs.toSet(), force = true)
-            } finally {
-                _state.update { it.copy(nearbyRefreshing = it.nearbyRefreshing - groupRef) }
-            }
-        }
-    }
-
-    private suspend fun refreshQuaysSafely(quays: Set<String>, force: Boolean = false) {
+    private suspend fun refreshQuaysSafely(quays: Set<String>) {
         try {
-            refreshDepartures?.refreshQuays(quays, force)
+            refreshDepartures?.refreshQuays(quays)
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {

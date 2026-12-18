@@ -437,7 +437,7 @@ class MapWiringTest {
         compose.onNode(hasTestTag(MAP_ZOOM_HINT_TAG)).assertDoesNotExist()
         surface.callbacks!!.onCameraIdle(44.84, -0.64, 12.0)
         waitForTag(MAP_ZOOM_HINT_TAG)
-        compose.onNodeWithText("Zoomez pour voir plus d'arrêts").assertExists()
+        compose.onNodeWithText("Zoomez pour voir les arrêts de la zone").assertExists()
         surface.callbacks!!.onCameraIdle(44.84, -0.64, 15.0)
         waitFor("message masqué") { compose.onNode(hasTestTag(MAP_ZOOM_HINT_TAG)).assertDoesNotExist() }
     }

@@ -50,7 +50,6 @@ class MapNearbyPanelUiTest {
     private val tapped = mutableListOf<String>()
     private val locates = mutableListOf<String>()
     private val clears = mutableListOf<String>()
-    private val refreshTaps = mutableListOf<String>()
     private val passageTaps = mutableListOf<Triple<String, dev.karmakat.tbmieux.domain.CoupleKey, String?>>()
     private var state by mutableStateOf(MapUiState(ready = true, stops = MapScenario.stops, now = MapScenario.now))
 
@@ -93,7 +92,6 @@ class MapNearbyPanelUiTest {
                     onCoverChanged = { covers += it },
                     onClearLocation = { clears += "clear" },
                     onOpenPassage = { g, k, j -> passageTaps += Triple(g, k, j) },
-                    onRefreshGroup = { refreshTaps += it },
                 ),
             )
             }
@@ -367,7 +365,7 @@ class MapNearbyPanelUiTest {
         showCards(emptyMap(), group("Manège", "Q-MAN", 300))
         assertEquals("Manège, à 300 mètres, lignes 1", description(mapNearbyTag("Q-MAN")))
         compose.onNodeWithText("Manège", useUnmergedTree = true).assertExists()
-        compose.onNodeWithText("Passages indisponibles", useUnmergedTree = true).assertDoesNotExist()
+        compose.onNodeWithText("Données indisponibles", useUnmergedTree = true).assertDoesNotExist()
         compose.onNodeWithText("Aucun passage prévu", useUnmergedTree = true).assertDoesNotExist()
     }
 
@@ -382,12 +380,12 @@ class MapNearbyPanelUiTest {
             ),
             chut,
         )
-        compose.onNodeWithText("Passages indisponibles", useUnmergedTree = true).assertExists()
+        compose.onNodeWithText("Données indisponibles", useUnmergedTree = true).assertExists()
         compose.onNodeWithText("Données anciennes", useUnmergedTree = true).assertExists()
         compose.onNodeWithText("màj 10:53", useUnmergedTree = true).assertExists()
         compose.onNodeWithText("Aucun passage prévu", useUnmergedTree = true).assertDoesNotExist()
         val d = description(mapNearbyTag("Q-CHUT"))
-        assertTrue(d, "passages indisponibles" in d && "données anciennes" in d && "Mis à jour à 10:53." in d)
+        assertTrue(d, "données indisponibles" in d && "données anciennes" in d && "Mis à jour à 10:53." in d)
     }
 
     @Test
@@ -422,19 +420,19 @@ class MapNearbyPanelUiTest {
     }
 
     @Test
-    fun `premier chargement - Chargement et jamais Passages indisponibles, un vrai echec dit indisponible`() {
+    fun `premier chargement - Chargement et jamais Donnees indisponibles, un vrai echec dit indisponible`() {
         val unavailable = mapOf(chut.stopPointRef to listOf(row(c34a, unavailable = true), row(c34b, unavailable = true)))
         showCards(unavailable, chut, pending = setOf("Q-CHUT"))
         compose.onAllNodesWithText("Chargement…", useUnmergedTree = true).assertCountEquals(2)
-        compose.onNodeWithText("Passages indisponibles", useUnmergedTree = true).assertDoesNotExist()
+        compose.onNodeWithText("Données indisponibles", useUnmergedTree = true).assertDoesNotExist()
         val waiting = description(mapNearbyTag("Q-CHUT"))
         assertTrue(waiting, "chargement en cours" in waiting && "indisponibles" !in waiting)
         // Chargement terminé en échec : le vrai état.
         state = state.copy(nearbyPending = emptySet())
         compose.waitForIdle()
-        compose.onAllNodesWithText("Passages indisponibles", useUnmergedTree = true).assertCountEquals(2)
+        compose.onAllNodesWithText("Données indisponibles", useUnmergedTree = true).assertCountEquals(2)
         compose.onNodeWithText("Chargement…", useUnmergedTree = true).assertDoesNotExist()
-        assertTrue("passages indisponibles" in description(mapNearbyTag("Q-CHUT")))
+        assertTrue("données indisponibles" in description(mapNearbyTag("Q-CHUT")))
     }
 
     @Test
@@ -462,26 +460,10 @@ class MapNearbyPanelUiTest {
     }
 
     @Test
-    fun `bouton de rafraichissement du groupe - porte le libelle et rapporte le groupe`() {
-        showCards(mapOf(chut.stopPointRef to listOf(row(c34a, 4, 11, 80))), chut)
-        val button = compose.onNode(hasTestTag(mapNearbyRefreshTag("Q-CHUT")), useUnmergedTree = true)
-        assertEquals(
-            "Actualiser les passages d'Avenue du Chut",
-            button.fetchSemanticsNode().config.getOrNull(SemanticsProperties.ContentDescription)!!.joinToString(" "),
-        )
-        button.performSemanticsAction(SemanticsActions.OnClick)
-        compose.waitForIdle()
-        assertEquals(listOf("Q-CHUT"), refreshTaps)
-        assertTrue(tapped.isEmpty())
-    }
-
-    @Test
     fun `TalkBack - la carte expose chaque passage comme action et le toucher de la carte ouvre toujours la fiche`() {
         showCards(mapOf(chut.stopPointRef to listOf(row(c34a, 4, 11), row(c34b, 9))), chut)
         val actions = node(mapNearbyTag("Q-CHUT")).fetchSemanticsNode().config.getOrNull(SemanticsActions.CustomActions)!!
-        // Adapte en T7 : le ↻ du groupe est la dernière action de la carte, les passages restent les trois premières.
-        assertEquals("Actualiser les passages d'Avenue du Chut", actions.last().label)
-        assertEquals(3, actions.size - 1)
+        assertEquals(3, actions.size)
         assertEquals("Ouvrir le détail de la course, ligne 34 vers Mérignac Les Pins, dans 4 minutes", actions[0].label)
         actions[2].action()
         compose.waitForIdle()

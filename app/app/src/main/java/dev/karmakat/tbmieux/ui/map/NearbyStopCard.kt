@@ -13,8 +13,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -32,7 +30,6 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.customActions
-import androidx.compose.ui.semantics.disabled
 import androidx.compose.ui.semantics.onClick
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.text.font.FontWeight
@@ -51,8 +48,6 @@ import dev.karmakat.tbmieux.ui.common.DepartureTextFormatter
 import dev.karmakat.tbmieux.ui.common.DepartureTimeView
 import dev.karmakat.tbmieux.ui.common.LineBadge
 import dev.karmakat.tbmieux.ui.common.rememberDepartureTextFormatter
-
-fun mapNearbyRefreshTag(groupRef: String) = "map_nearby_refresh_$groupRef"
 
 fun mapNearbyPassageTag(groupRef: String, key: CoupleKey, index: Int) = "map_nearby_passage_${groupRef}_${key.lineRef}_${key.directionRef}_$index"
 
@@ -84,7 +79,7 @@ private fun spokenRow(row: StopRow, pending: Boolean, formatter: DepartureTextFo
  * Carte d'un arrêt (groupe de quais de même nom) du volet « Proches » (specs/11 §4) : nom et distance du quai le plus proche, puis
  * une ligne par direction ([rows], vide tant que rien n'est lu : seul le nom et la distance sont montrés, sans texte d'erreur).
  * Un seul élément TalkBack (spec §6) ; le toucher de la carte ouvre la fiche du quai le plus proche. Le toucher d'un passage
- * (détail de la course) et le bouton ↻ viennent en T6 et T7 : ils n'ont aucun effet ici.
+ * (détail de la course) est un bouton par passage ; pas de bouton ↻ : le rafraîchissement du volet est automatique (30 s).
  */
 @Composable
 fun NearbyStopCard(
@@ -94,9 +89,6 @@ fun NearbyStopCard(
     onOpen: () -> Unit,
     pending: Boolean = false,
     onOpenPassage: (StopRow, StopRowDeparture) -> Unit = { _, _ -> },
-    /** ↻ du groupe (C7 T7) ; [refreshing] : actualisation en cours, bouton inactif. */
-    onRefresh: () -> Unit = {},
-    refreshing: Boolean = false,
     modifier: Modifier = Modifier,
 ) {
     val formatter = rememberDepartureTextFormatter()
@@ -106,7 +98,6 @@ fun NearbyStopCard(
     } else {
         (listOf(res.getString(R.string.map_stop_spoken_head, group.name, group.distanceMeters)) + rows.map { spokenRow(it, pending, formatter, res) }).joinToString(" ")
     }
-    val refreshLabel = stringResource(R.string.map_stop_refresh, group.name)
     Surface(
         modifier = modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp).testTag(mapNearbyTag(group.stopPointRef))
             .clip(MaterialTheme.shapes.medium)
@@ -120,10 +111,7 @@ fun NearbyStopCard(
                     r.departures.map { d ->
                         CustomAccessibilityAction(passageLabel(r, d, formatter, res)) { onOpenPassage(r, d); true }
                     }
-                } + listOfNotNull(
-                    // Toujours la dernière ; absente pendant l'actualisation (elle ne ferait rien).
-                    CustomAccessibilityAction(refreshLabel) { onRefresh(); true }.takeIf { !refreshing },
-                )
+                }
             },
         shape = MaterialTheme.shapes.medium,
         color = MaterialTheme.colorScheme.surfaceVariant,
@@ -132,23 +120,6 @@ fun NearbyStopCard(
             Row(Modifier.fillMaxWidth().defaultMinSize(minHeight = 32.dp), verticalAlignment = Alignment.CenterVertically) {
                 Text(group.name, Modifier.weight(1f), fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 Text(stringResource(R.string.map_nearby_distance, group.distanceMeters), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                // 32 dp (spec 11 §4) ; TalkBack passe par l'action personnalisée de la carte, ce bouton sert aux autres services et aux tests.
-                Box(
-                    Modifier.size(32.dp).testTag(mapNearbyRefreshTag(group.stopPointRef)).clip(CircleShape)
-                        .clickable(enabled = !refreshing, onClick = onRefresh)
-                        .clearAndSetSemantics {
-                            contentDescription = refreshLabel
-                            role = Role.Button
-                            if (refreshing) disabled() else onClick(label = refreshLabel) { onRefresh(); true }
-                        },
-                    contentAlignment = Alignment.Center,
-                ) {
-                    if (refreshing) {
-                        androidx.compose.material3.CircularProgressIndicator(Modifier.size(16.dp), strokeWidth = 2.dp)
-                    } else {
-                        Icon(Icons.Default.Refresh, contentDescription = null, Modifier.size(20.dp))
-                    }
-                }
             }
             if (rows.isEmpty() && pending) Text(stringResource(R.string.map_stop_loading), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             rows.forEachIndexed { index, row ->

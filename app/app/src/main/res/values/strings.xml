@@ -640,7 +640,7 @@
     <string name="map_search_loading">Recherche en cours…</string>
     <string name="map_search_several">Plusieurs quais : touchez celui voulu sur la carte ou dans la liste.</string>
     <string name="map_search_result_description">%1$s, lignes %2$s</string>
-    <string name="map_zoom_hint">Zoomez pour voir plus d\'arrêts</string>
+    <string name="map_zoom_hint">Zoomez pour voir les arrêts de la zone</string>
     <string name="map_attribution">© OpenStreetMap contributors · OpenFreeMap</string>
     <string name="map_base_unavailable_detail">Détail : %1$s</string>
     <string name="map_base_unavailable">Fond de carte indisponible : les arrêts restent utilisables.</string>
@@ -654,16 +654,15 @@
     <string name="map_stop_direction">→ %1$s</string>
     <string name="map_stop_updated_at">màj %1$s</string>
     <string name="map_stop_old_data">Données anciennes</string>
-    <string name="map_stop_unavailable">Passages indisponibles</string>
+    <string name="map_stop_unavailable">Données indisponibles</string>
     <string name="map_stop_missing_quay">Un quai n\'a pas pu être lu</string>
     <string name="map_stop_spoken_head">%1$s, à %2$d mètres.</string>
     <string name="map_stop_spoken_row">Ligne %1$s vers %2$s : %3$s.</string>
     <string name="map_stop_spoken_then">%1$s, puis %2$s</string>
     <string name="map_stop_spoken_none">aucun passage prévu</string>
     <string name="map_stop_spoken_old">données anciennes</string>
-    <string name="map_stop_spoken_unavailable">passages indisponibles</string>
+    <string name="map_stop_spoken_unavailable">données indisponibles</string>
     <string name="map_stop_spoken_missing">Un quai n\'a pas pu être lu.</string>
-    <string name="map_stop_refresh">Actualiser les passages d\'%1$s</string>
     <string name="map_stop_open_course">Ouvrir la course</string>
     <string name="map_stop_open_course_description">Ouvrir le détail de la course, ligne %1$s vers %2$s, %3$s</string>
     <string name="map_stop_loading">Chargement…</string>

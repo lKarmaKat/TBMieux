@@ -22,7 +22,7 @@ object MapDefaults {
     /** Zoom initial : un quartier. */
     const val DEFAULT_ZOOM = 14.5
 
-    /** Sous ce zoom, aucun arrêt n'est dessiné et « Zoomez pour voir plus d'arrêts » s'affiche. */
+    /** Sous ce zoom, aucun arrêt n'est dessiné et « Zoomez pour voir les arrêts de la zone » s'affiche. */
     const val MIN_STOP_ZOOM = 14.0
 
     /** En dessous, les arrêts proches sont regroupés en amas. */
@@ -194,8 +194,6 @@ data class MapUiState(
      * (texte neutre « Chargement… »), pas « indisponibles » ; seul un échec réel, une fois le chargement terminé, l'est.
      */
     val nearbyPending: Set<String> = emptySet(),
-    /** Groupes (clé : quai du groupe) dont le ↻ est en cours (C7 T7). */
-    val nearbyRefreshing: Set<String> = emptySet(),
     /** Zone masquée de la carte (volet en bas, recherche en haut), rapportée par l'écran ; sert de marge de caméra. */
     val cover: CameraPadding = CameraPadding.None,
     /** « Ma position » actif : la caméra recentre la position dans la zone visible quand le volet change de cran, jusqu'à un geste sur la carte. */
