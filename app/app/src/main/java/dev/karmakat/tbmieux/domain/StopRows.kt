@@ -44,7 +44,7 @@ fun DepartureDisplay.isLate(): Boolean = realTime && (deviationMinutes ?: 0) > 0
 /**
  * Lignes d'une carte d'arrêt : une par couple de [couples] (dans cet ordre). [expectedQuays] : `stopPointRef` de tous les quais
  * du groupe ; [stops] : le cache réellement lu. L'âge retenu est celui de la donnée la plus ancienne (fraîcheur puis âge, donc
- * indépendant de l'ordre des quais). [alerts] et [alertsFetchedAt] suivent la règle commune [displayable] ; seules les
+ * indépendant de l'ordre des quais ; un [expectedQuays] vide donne `missingQuays = false`). [alerts] et [alertsFetchedAt] suivent la règle commune [displayable] ; seules les
  * perturbations comptent. Les règles de temps sont celles de [DeparturePresenter] (`presentFavorite` pour les états vides).
  */
 fun buildStopRows(

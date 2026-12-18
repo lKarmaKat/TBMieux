@@ -148,6 +148,18 @@ class StopRowsTest {
     }
 
     @Test
+    fun `fraicheur forcee par derive d'horloge prime sur un age plus grand mais frais`() {
+        // Derive : reponse a 10:00, reception a 9:58 (ecart > 60 s) : age 2 min mais Stale.
+        val skewed = StopDepartures("Q1", now, now.minus(Duration.ofMinutes(2)), listOf(dep("34", "0", 5)))
+        val plain = StopDepartures("Q2", now.minus(Duration.ofMinutes(4)), now.minus(Duration.ofMinutes(4)), listOf(dep("34", "0", 7)))
+        val a = rows(listOf(c34a), listOf(skewed, plain)).single()
+        val b = rows(listOf(c34a), listOf(plain, skewed)).single()
+        assertEquals(a, b)
+        assertTrue(a.departures.all { it.display.label is TimeLabel.Clock })
+        assertEquals(LocalTime.of(11, 0), a.updatedAt)
+    }
+
+    @Test
     fun `bornes - 4 min 59 s fraiche, 5 min et 15 min ni grisees, 15 min 1 s grisee`() {
         fun row(seconds: Long) = rows(listOf(c34a), listOf(StopDepartures("Q", now.minusSeconds(seconds), now.minusSeconds(seconds), listOf(dep("34", "0", 30))))).single()
         assertNull(row(299).updatedAt)
