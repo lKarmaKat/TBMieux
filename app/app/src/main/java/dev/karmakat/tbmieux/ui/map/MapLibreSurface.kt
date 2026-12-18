@@ -453,7 +453,7 @@ class MapLibreSurface : MapSurface {
                 PropertyFactory.circleRadius(10f),
                 PropertyFactory.circleStrokeColor(palette.fill),
                 PropertyFactory.circleStrokeWidth(3f),
-            ),
+            ).also { it.minZoom = MapDefaults.MIN_STOP_ZOOM.toFloat() }, // comme les arrêts : rien d'individuel sous le zoom 14 (D4)
         )
     }
 

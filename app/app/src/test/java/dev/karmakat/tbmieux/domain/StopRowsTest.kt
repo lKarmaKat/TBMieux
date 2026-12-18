@@ -6,7 +6,6 @@ import dev.karmakat.tbmieux.data.api.dto.StopMonitoringResponse
 import dev.karmakat.tbmieux.data.mapper.toDomain
 import java.time.Duration
 import java.time.Instant
-import java.time.LocalTime
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull

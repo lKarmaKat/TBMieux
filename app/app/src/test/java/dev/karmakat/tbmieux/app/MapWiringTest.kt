@@ -430,6 +430,8 @@ class MapWiringTest {
     }
 
     @Test
+    // Garde-fou faible : rien n'attend ici un état observable lié au zoom (la carte factice n'en expose pas) ; la logique du seuil est
+    // couverte par MapViewModelTest (showZoomHint, zoom 12 puis MIN_STOP_ZOOM).
     fun `sous le seuil de zoom - aucune pastille de message sur la carte`() {
         seed()
         openMapFromHome()

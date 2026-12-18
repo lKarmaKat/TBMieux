@@ -42,7 +42,6 @@ import dev.karmakat.tbmieux.ui.map.MAP_PANEL_TAG
 import dev.karmakat.tbmieux.ui.map.MAP_PANEL_TOGGLE_TAG
 import dev.karmakat.tbmieux.ui.map.MAP_SCREEN_TAG
 import dev.karmakat.tbmieux.ui.map.MAP_SHEET_CLOSE_TAG
-import dev.karmakat.tbmieux.ui.map.MAP_USER_NEARBY_TAG
 import dev.karmakat.tbmieux.ui.map.NEARBY_TOP_COVER
 import dev.karmakat.tbmieux.ui.map.PanelHeights
 import dev.karmakat.tbmieux.ui.map.mapNearbyTag

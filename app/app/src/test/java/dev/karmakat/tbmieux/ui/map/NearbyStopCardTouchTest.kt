@@ -15,7 +15,6 @@ import dev.karmakat.tbmieux.domain.NearbyGroup
 import dev.karmakat.tbmieux.domain.StopRow
 import dev.karmakat.tbmieux.domain.StopRowDeparture
 import dev.karmakat.tbmieux.testutil.MapScenario
-import androidx.compose.ui.semantics.getOrNull
 import org.junit.Assert.assertEquals
 import org.junit.Rule
 import org.junit.Test
