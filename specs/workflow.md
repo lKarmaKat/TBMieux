@@ -12,7 +12,7 @@ Ce document décrit comment TBMieux a été développé jusqu'à la v0.19.0 (tra
 
 | Rôle | Modèle | Effort | Ce qu'il fait | Ce qu'il ne fait pas |
 |---|---|---|---|---|
-| Coordinateur (session principale) | Sonnet 5.5 | par défaut | lit les specs, découpe la tranche, lance les agents, **vérifie lui-même**, met les specs à jour, fusionne, pousse, envoie l'APK | n'écrit pas le gros du code |
+| Coordinateur (session principale) | Sonnet 5.5 | par défaut | lit les specs, découpe la tranche, lance les agents, **vérifie lui-même**, met l'état des tranches (`06`) à jour, fusionne, pousse, envoie l'APK | n'écrit pas le gros du code |
 | Agent d'implémentation | Sonnet 5.5 | **low** | branche `slice/sN-…` depuis `dev`, code + tests, commits atomiques en français | ne pousse jamais |
 | Agent de relecture | Sonnet 5.5 | **medium** (escalade **high** si le changement est risqué) | relit la branche (diff, tests, câblage, accessibilité, captures), **liste les défauts** | ne corrige pas |
 
@@ -25,7 +25,7 @@ Règle : pas d'Opus, sauf problème réel que Sonnet n'arrive pas à résoudre. 
 3. **Relecture** : un second agent (medium, high si risqué) relit la **même branche**, avec le diff, la spec, et pour l'interface les captures `specs/captures/comparaison/` (capture à gauche, maquette à droite). Il rend une liste numérotée de défauts, classés Bloquant / Important / Mineur.
 4. **Boucle de correction** (voir §4).
 5. **Vérification par le coordinateur** (voir §7) : build complet, nombre de tests relu dans les XML de résultats, lint lu en entier, signature et manifeste de l'APK.
-6. **Specs** : mise à jour de la fiche de la tranche (`specs/tranches/SX.md` : constats, écarts, points restants), de l'état dans `06-plan-versions.md`, et de `app/CODE.ai.md` si un paquet ou une fonctionnalité a changé.
+6. **Specs** : l'implémenteur met à jour, dans son commit, la fiche de la tranche (`specs/tranches/SX.md` : constats, écarts, points restants) et `app/CODE.ai.md` si un paquet ou une fonctionnalité a changé. Le relecteur ne modifie rien : une doc absente ou fausse est un défaut. Le coordinateur met l'état dans `06-plan-versions.md` à la fusion, et ajoute après le test de KarmaKat les points « à vérifier sur appareil » dans la fiche.
 7. **Fusion** : `git merge --ff-only slice/sN-… ` dans `dev`, puis `git push origin dev`.
 8. **Livraison** : APK debug envoyé à KarmaKat avec un message court (nouveautés, quoi tester sur le Redmi Note 13 / HyperOS). Puis la session s'arrête.
 

@@ -34,6 +34,11 @@ Tu implémentes une tâche de code Kotlin ou Java sur un projet Android construi
 - Ne commite que si la consigne le demande, en un seul commit clair. Ne pousse jamais.
 - Ne commite pas les fichiers qui ne font pas partie de la tâche.
 
+## Documentation (dans le même commit que le code)
+- Mets à jour `app/CODE.ai.md` si tu ajoutes, déplaces ou renommes un fichier ou une fonctionnalité qui y figurent.
+- Ajoute à la section « constats » de la fiche de ta tranche (`specs/tranches/SX.md`, chemin donné dans la consigne) ce que tu as fait, ce que tu as écarté et ce qui reste en suspens.
+- Ne modifie pas les autres fiches ni `specs/06-plan-versions.md` : c'est le coordinateur qui met l'état des tranches à jour.
+
 ## Compte rendu final (court)
 1. **Changements** : fichiers modifiés et raison, une ligne chacun, plus le commit éventuel.
 2. **Commandes** : ce que tu as lancé et le résultat (nombre de tests, échecs).

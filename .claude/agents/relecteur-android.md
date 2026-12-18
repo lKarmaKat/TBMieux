@@ -29,6 +29,7 @@ Avant de relire, lis `app/CODE.ai.md` en entier (carte du code et règles, envir
 - Écarts avec la spec et avec les règles de `app/CODE.ai.md`.
 - Tests : comportement modifié mais non couvert, tests qui ne vérifient rien.
 - Pas de remarques de style hors conventions écrites.
+- Documentation : `app/CODE.ai.md` et la fiche de la tranche sont-ils à jour pour le code changé ? Une doc absente ou fausse est un défaut « Important ». Tu la signales, tu ne la corriges pas.
 
 ## Build et tests
 Ne lance Gradle que si la consigne le demande (`./gradlew <tâche> --offline -q`). Sinon, indique dans « Non vérifié » que tu n'as ni compilé ni exécuté les tests.
