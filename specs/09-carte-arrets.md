@@ -108,7 +108,7 @@ Bouton « Choisir sur la carte » (3.1) ; « Voir sur la carte » dans la fiche 
 
 ## 4. Règles d'affichage
 
-- **Passages** : règles de S3 (minutes arrondies vers le bas, « À l'approche » sous 1 min, HH:mm à partir de 60 min, `~HH:mm` pour un horaire théorique seul).
+- **Passages** : règles de S3 (minutes arrondies vers le bas, « Proche » sous 1 min, HH:mm à partir de 60 min, `~HH:mm` pour un horaire théorique seul).
 - **Horaires du jour** : toujours théoriques (GTFS) ; la liste d'une heure peut mêler passages temps réel (en gras avec minutes) et théoriques.
 - **Favoris** : l'étoile lit la base ; un couple déjà favori est plein ; retirer un favori demande confirmation. Les homonymes restent regroupés comme en S2 ; la carte montre le quai réel au zoom fort.
 - **Arrêts sur la carte** : aucun sous un seuil de zoom, puis pastilles, amas si dense ; l'arrêt sélectionné est plein, les autres cerclés.
