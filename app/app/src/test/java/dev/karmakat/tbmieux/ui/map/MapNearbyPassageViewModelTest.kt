@@ -33,7 +33,7 @@ class MapNearbyPassageViewModelTest {
     private val catalog = MapScenario.catalog()
     private val clock = TestClock(MapScenario.now)
     private val cache = FakeDepartureCache()
-    // Passages différents par quai du Manège : le 13:04 est annoncé au quai 100, le 13:34 au quai 101 (le plus proche du centre).
+    // Passages différents par quai du Manège : le 13:04 est annoncé au quai 100, le 13:34 au quai 101 (`manege2`, source séparée ci-dessous, le plus proche du centre).
     private val source = FakeDepartureSource().also { s ->
         listOf(manege, MapScenario.quinconces, MapScenario.lointain).forEach { s.batches[it.stopPointRef] = MapScenario.batch(it.stopPointRef) }
         s.batches[MapScenario.manege2.stopPointRef] = dev.karmakat.tbmieux.domain.DepartureBatch(
@@ -173,6 +173,29 @@ class MapNearbyPassageViewModelTest {
         gate.complete(Unit)
         runCurrent()
         assertNull(vm.uiState.value.sheet!!.course)
+    }
+
+    @Test
+    fun `detail ouvert pendant la lecture des horaires - le detail du passage touche ne l'ecrase pas`() = runTest(main.dispatcher) {
+        val vm = started()
+        val gate = blockedSchedule()
+        vm.openNearbyPassage(vm.manegeGroup().stopPointRef, key, "j-1-0-4")
+        runCurrent()
+        val other = schedule.passages.values.flatten().first { it.tripId != 3L }
+        vm.openCourse(other)
+        runCurrent()
+        gate.complete(Unit)
+        runCurrent()
+        assertEquals(other.tripId, vm.uiState.value.sheet!!.course?.passage?.tripId)
+    }
+
+    @Test
+    fun `groupe dont le quai est inconnu - rien n'est pose, aucune fiche`() = runTest(main.dispatcher) {
+        val vm = started()
+        // Un groupe present dans Proches mais dont aucun quai n'est dans les arrets du modele : cas du groupe retire entre-temps.
+        vm.openNearbyPassage("Q-INCONNU", key, "j-1-0-4")
+        runCurrent()
+        assertNull(vm.uiState.value.sheet)
     }
 
     @Test
