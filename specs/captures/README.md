@@ -16,3 +16,7 @@ Commandes (depuis `app/`, avec `ANDROID_HOME`) :
 Les tests sont dans `app/app/src/test/java/dev/karmakat/tbmieux/screenshots/` (Roborazzi, Robolectric en mode graphique NATIVE, téléphone 411×891 dp, 3×). Fond de carte : aplat (`BlankMapSurface`), MapLibre ne tourne pas sous Robolectric.
 
 Limites : les widgets moyen et grand sont capturés via `staticRows = true` (colonne des mêmes lignes à la place du `LazyColumn`, dont le service d'adaptateur ne tourne pas sous Robolectric) : le défilement n'est donc pas testé ; le fond du widget est un aplat, pas un vrai papier peint ; la carte réelle (tuiles, tracés) n'est pas rendue ; les couleurs dynamiques (Material You) sont celles par défaut de Robolectric, pas celles du Redmi.
+
+Limites des maquettes : `specs/carte/maquette-volet-arrets.html` n'est pas dans `render-mockups.js` ; les PNG `maquettes/maquette-volet-arrets-proches-*.png` viennent d'un rendu Chrome sans écran recadré à la main (non reproductible par la commande documentée ; Playwright absent). La maquette plein écran n'existe pas : `carte-6` est comparée à la même maquette que `carte-5`.
+
+Remarque : les noms de fichiers de `reference/applitbm/` (captures de l'application officielle) contiennent des espaces et une apostrophe ; ils n'ont pas été renommés (guillemets nécessaires en ligne de commande).
