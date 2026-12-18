@@ -55,7 +55,10 @@ import org.robolectric.shadows.ShadowLooper
  */
 @RunWith(RobolectricTestRunner::class)
 class MapNearbyPassageWiringTest {
-    @get:Rule
+    @get:Rule(order = 0)
+    val leak = dev.karmakat.tbmieux.testutil.UncaughtLeakRule()
+
+    @get:Rule(order = 1)
     val compose = createEmptyComposeRule()
 
     private val context: Context get() = ApplicationProvider.getApplicationContext()

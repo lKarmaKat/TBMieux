@@ -66,6 +66,8 @@
 ## Pièges de test
 
 - Un ticker infini collecté dans un ViewModel fait que `runTest` ne finit jamais. Arrêter la collecte dans un `finally`, ne pas appeler `advanceUntilIdle()` pendant qu'un ticker tourne, et utiliser `tickMillis <= 0` en test.
+- Fuite d'exceptions entre tests : une coroutine qui échoue après la fin d'un test câblé (activité détruite) est rapportée au `runTest` suivant (`UncaughtExceptionsBeforeTest`), donc dans un test innocent. `MapNearbyPanelWiringTest` l'a montré par intermittence (comme `FavoriteMapWiringTest`, `TripsFlowUiTest`). La rule `testutil/UncaughtLeakRule` (`@get:Rule(order = 0)`, la rule Compose en `order = 1`) vide le looper puis relance l'exception dans le test fautif ; appliquée à `MapNearbyPanelWiringTest` et `MapNearbyPassageWiringTest`.
+- Tests de câblage de la carte : écrire les passages dans le cache seulement une fois le panneau ouvert, car le démarrage de l'application purge les quais non favoris.
 - Avancer `TestClock` avec le temps virtuel des coroutines.
 - Noms de test : ni accent, ni « ; », ni « : ».
 - Dans les tests Compose sous Robolectric, la condition d'un `waitUntil` doit appeler `waitForIdle()`.

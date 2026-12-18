@@ -101,7 +101,7 @@ fun NearbyStopCard(
     Surface(
         modifier = modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp).testTag(mapNearbyTag(group.stopPointRef))
             .clip(MaterialTheme.shapes.medium)
-            .clickable(role = Role.Button, onClick = onOpen)
+            .clickable(onClick = onOpen)
             .clearAndSetSemantics {
                 contentDescription = description
                 role = Role.Button
@@ -163,7 +163,7 @@ private fun StopRowView(group: NearbyGroup, row: StopRow, colors: Map<String, Ro
                             Modifier.defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
                                 .testTag(mapNearbyPassageTag(group.stopPointRef, row.couple.key, i))
                                 .clip(MaterialTheme.shapes.small)
-                                .clickable(role = Role.Button, onClickLabel = openLabel) { onOpenPassage(row, d) }
+                                .clickable { onOpenPassage(row, d) }
                                 .clearAndSetSemantics {
                                     contentDescription = passageDescription
                                     role = Role.Button
