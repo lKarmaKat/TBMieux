@@ -32,6 +32,8 @@ data class SettingsUiState(
     /** Dernière actualisation des widgets (diagnostic) ; `null` : aucune depuis l'installation. */
     val widgetRun: WidgetRunInfo? = null,
     val widgetClick: WidgetClickInfo? = null,
+    /** Délai (secondes) de l'actualisation à l'écran ; 0 = désactivée. */
+    val liveRefreshSeconds: Int = DEFAULT_LIVE_REFRESH_SECONDS,
 ) {
     /** Une mise à jour est déjà demandée ou en cours : le bouton est désactivé (pas de doublon). */
     val updating: Boolean
@@ -48,6 +50,7 @@ class SettingsViewModel(
     referentiel: ReferentielInfoSource,
     private val batteryStatus: BatteryOptimizationStatus,
     private val bannerPreferences: BatteryBannerPreferences,
+    private val liveRefreshPreferences: LiveRefreshPreferences = NoLiveRefreshPreferences,
     private val requestUpdate: () -> Unit,
     downloadState: Flow<ReferentielDownloadState> = flowOf(ReferentielDownloadState.Unknown),
     private val lastWidgetRun: suspend () -> WidgetRunInfo? = { null },
@@ -63,7 +66,7 @@ class SettingsViewModel(
         Triple(lines, stops, updated)
     }
 
-    val uiState: StateFlow<SettingsUiState> = combine(referentielInfo, downloadState, exempt, bannerPreferences.dismissed, widgetRun.combine(widgetClick) { r, c -> r to c }) { (lines, stops, updated), download, exempt, dismissed, (run, click) ->
+    val uiState: StateFlow<SettingsUiState> = combine(referentielInfo, downloadState, exempt, bannerPreferences.dismissed, combine(widgetRun, widgetClick, liveRefreshPreferences.seconds) { r, c, l -> Triple(r, c, l) }) { (lines, stops, updated), download, exempt, dismissed, (run, click, liveSeconds) ->
         SettingsUiState(
             lineCount = lines,
             stopPointCount = stops,
@@ -73,6 +76,7 @@ class SettingsViewModel(
             bannerDismissed = dismissed,
             widgetRun = run,
             widgetClick = click,
+            liveRefreshSeconds = liveSeconds,
         )
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), SettingsUiState())
 
@@ -92,6 +96,19 @@ class SettingsViewModel(
             } catch (e: CancellationException) {
                 throw e
             } catch (_: Exception) {
+            }
+        }
+    }
+
+    /** Mémorise le délai de l'actualisation à l'écran (pris en compte à la prochaine ouverture de E1 ou E3). */
+    fun setLiveRefreshSeconds(seconds: Int) {
+        viewModelScope.launch {
+            try {
+                liveRefreshPreferences.setSeconds(seconds)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                // Stockage indisponible : le choix précédent reste affiché.
             }
         }
     }

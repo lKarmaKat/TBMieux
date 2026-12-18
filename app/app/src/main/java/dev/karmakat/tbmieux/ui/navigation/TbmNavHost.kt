@@ -252,6 +252,7 @@ fun TbmNavHost(
                             refreshAlerts = container.refreshAlerts,
                             clock = container.clock,
                             suspectTracker = container.suspectDirectionTracker,
+                            liveRefresh = container.liveRefreshPreferences,
                         )
                     }
                 },
@@ -296,6 +297,7 @@ fun TbmNavHost(
                             clock = container.clock,
                             widgetPinner = container.widgetPinner,
                             suspectTracker = container.suspectDirectionTracker,
+                            liveRefresh = container.liveRefreshPreferences,
                         )
                     }
                 },
@@ -332,6 +334,7 @@ fun TbmNavHost(
                             referentiel = container.referentielRepository,
                             batteryStatus = container.batteryOptimizationHelper,
                             bannerPreferences = container.batteryBannerPreferences,
+                            liveRefreshPreferences = container.liveRefreshPreferences,
                             requestUpdate = container::requestReferentielDownload,
                             downloadState = container.referentielDownloadState,
                             lastWidgetRun = container.widgetRefreshState::lastRun,

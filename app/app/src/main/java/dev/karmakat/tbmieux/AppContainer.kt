@@ -384,6 +384,7 @@ class AppContainer(
     val batteryOptimizationHelper: BatteryOptimizationHelper by lazy { BatteryOptimizationHelper(appContext) }
 
     val batteryBannerPreferences: BatteryBannerPreferences by lazy { DataStoreBatteryBannerPreferences(dataStore) }
+    val liveRefreshPreferences: dev.karmakat.tbmieux.ui.settings.LiveRefreshPreferences by lazy { dev.karmakat.tbmieux.ui.settings.DataStoreLiveRefreshPreferences(dataStore) }
 
     /** Relance le téléchargement des référentiels (sans doubler une exécution déjà en cours). */
     fun requestReferentielDownload() = ReferentielScheduler(appContext).schedule(refreshNow = true, replaceRunning = true)

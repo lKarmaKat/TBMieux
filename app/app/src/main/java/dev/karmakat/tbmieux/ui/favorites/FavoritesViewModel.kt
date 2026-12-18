@@ -22,11 +22,14 @@ import dev.karmakat.tbmieux.domain.RefreshFailure
 import dev.karmakat.tbmieux.domain.RefreshProblem
 import dev.karmakat.tbmieux.domain.SuspectDirectionTracker
 import dev.karmakat.tbmieux.domain.ReferentielInfoSource
+import dev.karmakat.tbmieux.ui.settings.LiveRefreshPreferences
+import dev.karmakat.tbmieux.ui.settings.NoLiveRefreshPreferences
 import java.time.Clock
 import java.time.Duration
 import java.time.Instant
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
@@ -128,6 +131,7 @@ class FavoritesViewModel(
     private val suspectTracker: SuspectDirectionTracker = SuspectDirectionTracker(),
     private val tickInterval: Duration = DEFAULT_TICK,
     private val autoRefreshInterval: Duration = DEFAULT_AUTO_REFRESH_INTERVAL,
+    private val liveRefresh: LiveRefreshPreferences = NoLiveRefreshPreferences,
 ) : ViewModel() {
 
     private val referentielInfo: Flow<ReferentielInfo> = combine(
@@ -149,6 +153,10 @@ class FavoritesViewModel(
     private val refreshState = MutableStateFlow(RefreshState())
     private val alertRefresh = AlertRefreshLauncher(refreshAlerts)
     private var lastRefreshStartedAt: Instant? = null
+
+    /** Une actualisation est en cours (silencieuse ou non) : garde contre les appels concurrents. */
+    private var inFlight = false
+    private var liveJob: Job? = null
 
     /** Top émis toutes les [tickInterval] tant que le flux est collecté (écran visible) : déclenche le recalcul. */
     private val ticker: Flow<Unit> = flow {
@@ -254,12 +262,41 @@ class FavoritesViewModel(
      * contournée, pour ne pas laisser « Passages non chargés » jusqu'à 30 s.
      */
     fun onScreenStarted() {
+        startLiveRefresh()
         val last = lastRefreshStartedAt
         if (last == null || Duration.between(last, clock.instant()) >= autoRefreshInterval) {
             refresh(force = false)
             return
         }
         viewModelScope.launch { if (hasUnfetchedFavorite()) refresh(force = false) }
+    }
+
+    /** Sortie de l'écran (ON_STOP) : arrête l'actualisation automatique. */
+    fun onScreenStopped() {
+        liveJob?.cancel()
+        liveJob = null
+    }
+
+    /**
+     * Actualisation automatique tant que l'écran est visible (specs/02, v0.20) : le délai est lu à l'ouverture de l'écran ;
+     * 0 = désactivée. Chaque tour est silencieux et sauté si une actualisation est déjà en cours.
+     */
+    private fun startLiveRefresh() {
+        liveJob?.cancel()
+        liveJob = viewModelScope.launch {
+            val seconds = try {
+                liveRefresh.seconds.first()
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                0
+            }
+            if (seconds <= 0) return@launch
+            while (true) {
+                delay(seconds * 1_000L)
+                refresh(force = false, silent = true)
+            }
+        }
     }
 
     private suspend fun hasUnfetchedFavorite(): Boolean {
@@ -275,21 +312,25 @@ class FavoritesViewModel(
     /** Tirer pour rafraîchir : toujours exécuté (sans plafond), sauf si une actualisation est déjà en cours. */
     fun refresh() = refresh(force = true)
 
-    private fun refresh(force: Boolean) {
-        if (refreshState.value.refreshing) return
+    /** @param silent actualisation périodique : pas d'indicateur de chargement (un échec reste signalé). */
+    private fun refresh(force: Boolean, silent: Boolean = false) {
+        if (inFlight) return
+        inFlight = true
         lastRefreshStartedAt = clock.instant()
-        refreshState.update { it.copy(refreshing = true) }
+        if (!silent) refreshState.update { it.copy(refreshing = true) }
         alertRefresh.launch(viewModelScope, force)
         viewModelScope.launch {
             val problem = try {
                 val result = refreshDepartures(force = force)
                 result.dominantFailure?.let { RefreshProblem(it, partial = result.succeeded.isNotEmpty()) }
             } catch (e: CancellationException) {
+                inFlight = false
                 refreshState.update { it.copy(refreshing = false) }
                 throw e
             } catch (e: Exception) {
                 RefreshProblem(RefreshFailure.Storage, partial = false)
             }
+            inFlight = false
             refreshState.value = RefreshState(refreshing = false, problem = problem)
         }
     }

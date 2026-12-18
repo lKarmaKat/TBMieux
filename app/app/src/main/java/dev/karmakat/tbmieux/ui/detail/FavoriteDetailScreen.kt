@@ -83,6 +83,7 @@ fun FavoriteDetailRoute(viewModel: FavoriteDetailViewModel, onClose: () -> Unit,
     val alertFormatter = rememberAlertTextFormatter()
 
     LifecycleEventEffect(Lifecycle.Event.ON_START) { viewModel.onScreenStarted() }
+    LifecycleEventEffect(Lifecycle.Event.ON_STOP) { viewModel.onScreenStopped() }
     // Favori supprimé (ici ou ailleurs) : l'écran se referme une seule fois, par ce chemin unique.
     LaunchedEffect(state is FavoriteDetailUiState.NotFound) {
         if (state is FavoriteDetailUiState.NotFound) onClose()

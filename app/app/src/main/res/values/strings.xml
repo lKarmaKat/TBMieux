@@ -298,6 +298,14 @@
     <string name="settings_update_downloading">Mise à jour en cours…</string>
     <string name="settings_update_waiting">En attente d\'une connexion Internet…</string>
     <string name="settings_update_failed">La dernière tentative a échoué ; une nouvelle tentative est prévue.</string>
+    <string name="settings_section_live_refresh">Actualisation à l\'écran</string>
+    <string name="settings_live_refresh_help">Délai entre deux actualisations automatiques des passages tant que Mes favoris ou le détail d\'un favori est ouvert. Chaque actualisation interroge le réseau ; prise en compte à la prochaine ouverture de l\'écran.</string>
+    <string name="settings_live_refresh_off">Désactivée</string>
+    <string name="settings_live_refresh_15s">15 secondes</string>
+    <string name="settings_live_refresh_30s">30 secondes</string>
+    <string name="settings_live_refresh_1min">1 minute</string>
+    <string name="settings_live_refresh_2min">2 minutes</string>
+    <string name="settings_live_refresh_5min">5 minutes</string>
     <string name="settings_section_widgets">Actualisation des widgets</string>
     <string name="settings_widgets_click_never">Bouton Actualiser : aucun appui reçu par l\'application.</string>
     <string name="settings_widgets_click">Bouton Actualiser : dernier appui reçu à %1$s, %2$s.</string>

@@ -2,6 +2,9 @@ package dev.karmakat.tbmieux.ui.settings
 
 import android.content.Context
 import androidx.compose.material3.SnackbarHostState
+import androidx.compose.runtime.getValue
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
@@ -12,12 +15,18 @@ import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.assertIsSelected
+import androidx.compose.ui.test.assertIsNotSelected
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.test.SemanticsMatcher
 import androidx.test.core.app.ApplicationProvider
 import app.cash.turbine.test
 import dev.karmakat.tbmieux.domain.ReferentielDownloadState
 import dev.karmakat.tbmieux.domain.ReferentielInfoSource
 import dev.karmakat.tbmieux.testutil.FakeBatteryBannerPreferences
 import dev.karmakat.tbmieux.testutil.FakeBatteryStatus
+import dev.karmakat.tbmieux.testutil.FakeLiveRefreshPreferences
 import dev.karmakat.tbmieux.testutil.MainDispatcherRule
 import dev.karmakat.tbmieux.ui.theme.TBMieuxTheme
 import java.time.Instant
@@ -140,6 +149,7 @@ class SettingsTest {
         var update = 0
         var battery = 0
         var restore = 0
+        var live = -1
     }
 
     private fun show(state: SettingsUiState, clicks: Clicks) {
@@ -153,6 +163,7 @@ class SettingsTest {
                     onUpdateNow = { clicks.update++ },
                     onOpenBatterySettings = { clicks.battery++ },
                     onRestoreBanner = { clicks.restore++ },
+                    onSelectLiveRefresh = { clicks.live = it },
                 )
             }
         }
@@ -209,5 +220,48 @@ class SettingsTest {
     fun `jamais mis a jour - message dedie`() {
         show(base.copy(referentielUpdated = null), Clicks())
         compose.onNodeWithText("Aucune mise à jour réussie pour le moment.").assertExists()
+    }
+
+    // --- Actualisation à l'écran (v0.20) -----------------------------------------------------------------------------
+
+    @Test
+    fun `actualisation a l'ecran - six choix, le choix courant est coche, role bouton radio`() {
+        show(base.copy(liveRefreshSeconds = 30), Clicks())
+        for (label in listOf("Désactivée", "15 secondes", "30 secondes", "1 minute", "2 minutes", "5 minutes")) {
+            compose.onNodeWithText(label).performScrollTo().assertIsDisplayed()
+                .assert(SemanticsMatcher.expectValue(SemanticsProperties.Role, Role.RadioButton))
+        }
+        compose.onNodeWithText("30 secondes").assertIsSelected()
+        compose.onNodeWithText("1 minute").assertIsNotSelected()
+        compose.onNodeWithText("Désactivée").assertIsNotSelected()
+    }
+
+    @Test
+    fun `actualisation a l'ecran - un clic appelle le rappel`() {
+        val clicks = Clicks()
+        show(base, clicks)
+        compose.onNodeWithText("1 minute").performScrollTo().performClick()
+        assertEquals(60, clicks.live)
+    }
+
+    @Test
+    fun `actualisation a l'ecran - cocher 1 min persiste et se relit (ViewModel et ecran)`() = runTest {
+        val live = FakeLiveRefreshPreferences(30)
+        val vm = SettingsViewModel(referentiel, battery, prefs, requestUpdate = {}, downloadState = download, liveRefreshPreferences = live)
+        compose.setContent {
+            val state by vm.uiState.collectAsStateWithLifecycle()
+            TBMieuxTheme {
+                SettingsScreen(
+                    state = state, versionName = "9.9.9", snackbarHostState = SnackbarHostState(), onBack = {},
+                    onUpdateNow = {}, onOpenBatterySettings = {}, onRestoreBanner = {}, onSelectLiveRefresh = vm::setLiveRefreshSeconds,
+                )
+            }
+        }
+        compose.onNodeWithText("30 secondes").performScrollTo().assertIsSelected()
+        compose.onNodeWithText("1 minute").performScrollTo().performClick()
+        compose.waitForIdle()
+        assertEquals(60, live.current)
+        compose.onNodeWithText("1 minute").assertIsSelected()
+        compose.onNodeWithText("30 secondes").assertIsNotSelected()
     }
 }

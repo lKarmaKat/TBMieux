@@ -127,6 +127,8 @@ fun FavoritesRoute(
         viewModel.onScreenStarted()
         batteryBanner?.refreshStatus() // retour des réglages de batterie
     }
+    // Sortie de l'écran ou de l'appli : l'actualisation automatique s'arrête (aucune requête en arrière-plan).
+    LifecycleEventEffect(Lifecycle.Event.ON_STOP) { viewModel.onScreenStopped() }
 
     LaunchedEffect(viewModel) {
         viewModel.events.collect { event ->

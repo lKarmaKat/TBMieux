@@ -5,6 +5,9 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
@@ -17,6 +20,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
@@ -34,6 +38,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
@@ -82,6 +87,7 @@ fun SettingsRoute(
             if (!opened) scope.launch { snackbarHostState.showSnackbar(openFailed) }
         },
         onRestoreBanner = viewModel::restoreBanner,
+        onSelectLiveRefresh = viewModel::setLiveRefreshSeconds,
         debugSection = debugSection,
     )
 }
@@ -96,6 +102,7 @@ fun SettingsScreen(
     onUpdateNow: () -> Unit,
     onOpenBatterySettings: () -> Unit,
     onRestoreBanner: () -> Unit,
+    onSelectLiveRefresh: (Int) -> Unit,
     debugSection: (@Composable () -> Unit)? = null,
 ) {
     Scaffold(
@@ -116,6 +123,8 @@ fun SettingsScreen(
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             ReferentielSection(state, onUpdateNow)
+            HorizontalDivider()
+            LiveRefreshSection(state.liveRefreshSeconds, onSelectLiveRefresh)
             HorizontalDivider()
             WidgetsSection(state.widgetRun, state.widgetClick)
             HorizontalDivider()
@@ -169,6 +178,36 @@ private fun ReferentielSection(state: SettingsUiState, onUpdateNow: () -> Unit) 
     Button(onClick = onUpdateNow, enabled = !state.updating, modifier = Modifier.fillMaxWidth()) {
         Text(stringResource(R.string.settings_update_now))
     }
+}
+
+@Composable
+private fun LiveRefreshSection(selectedSeconds: Int, onSelect: (Int) -> Unit) {
+    SectionHeading(stringResource(R.string.settings_section_live_refresh))
+    Body(stringResource(R.string.settings_live_refresh_help))
+    Column(modifier = Modifier.selectableGroup()) {
+        for (seconds in LIVE_REFRESH_CHOICES) {
+            val label = stringResource(liveRefreshLabel(seconds))
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .heightIn(min = 48.dp)
+                    .selectable(selected = seconds == selectedSeconds, role = Role.RadioButton, onClick = { onSelect(seconds) }),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                RadioButton(selected = seconds == selectedSeconds, onClick = null)
+                Text(label, style = MaterialTheme.typography.bodyLarge, modifier = Modifier.padding(start = 12.dp))
+            }
+        }
+    }
+}
+
+private fun liveRefreshLabel(seconds: Int): Int = when (seconds) {
+    0 -> R.string.settings_live_refresh_off
+    15 -> R.string.settings_live_refresh_15s
+    30 -> R.string.settings_live_refresh_30s
+    60 -> R.string.settings_live_refresh_1min
+    120 -> R.string.settings_live_refresh_2min
+    else -> R.string.settings_live_refresh_5min
 }
 
 @Composable
