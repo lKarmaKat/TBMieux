@@ -90,6 +90,16 @@ class NearbyGroupsTest {
     }
 
     @Test
+    fun `quais jumeaux a distance egale - le groupe retient le plus petit identifiant`() {
+        val origin = GeoPoint(44.8400, -0.6400)
+        val b = stop("2", "Gare", 44.8405, -0.6400, l1)
+        val a2 = stop("1", "Gare", 44.8405, -0.6400, l34)
+        val group = nearbyGroups(listOf(b, a2), origin).single()
+        assertEquals(a2.stopPointRef, group.stopPointRef)
+        assertEquals(2, group.quays)
+    }
+
+    @Test
     fun `cercle de precision - ferme, au bon rayon, 48 points plus la fermeture`() {
         val center = GeoPoint(44.84, -0.64)
         val ring = accuracyRing(center, 100.0)
