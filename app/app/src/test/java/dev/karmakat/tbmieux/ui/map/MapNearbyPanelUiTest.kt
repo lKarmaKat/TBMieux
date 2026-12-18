@@ -326,7 +326,6 @@ class MapNearbyPanelUiTest {
         perturbation: Boolean = false,
         missingQuays: Boolean = false,
         dimmed: Boolean = false,
-        updatedAt: java.time.LocalTime? = null,
     ) = dev.karmakat.tbmieux.domain.StopRow(
         couple = couple,
         departures = minutes.map { dev.karmakat.tbmieux.domain.StopRowDeparture(shown(it, late), late > 0) },
@@ -335,7 +334,6 @@ class MapNearbyPanelUiTest {
         missingQuays = missingQuays,
         perturbation = perturbation,
         dimmed = dimmed,
-        updatedAt = updatedAt,
     )
 
     private fun showCards(rows: Map<String, List<dev.karmakat.tbmieux.domain.StopRow>>, vararg groups: NearbyGroup, pending: Set<String> = emptySet()) =
@@ -375,17 +373,17 @@ class MapNearbyPanelUiTest {
             mapOf(
                 chut.stopPointRef to listOf(
                     row(c34a, unavailable = true),
-                    row(c34b, empty = dev.karmakat.tbmieux.domain.EmptyReason.OutOfDate, dimmed = true, updatedAt = java.time.LocalTime.of(10, 53)),
+                    row(c34b, empty = dev.karmakat.tbmieux.domain.EmptyReason.OutOfDate, dimmed = true),
                 ),
             ),
             chut,
         )
         compose.onNodeWithText("Données indisponibles", useUnmergedTree = true).assertExists()
         compose.onNodeWithText("Données anciennes", useUnmergedTree = true).assertExists()
-        compose.onNodeWithText("màj 10:53", useUnmergedTree = true).assertExists()
+        compose.onNodeWithText("màj", substring = true, useUnmergedTree = true).assertDoesNotExist() // la mise à jour n'est jamais écrite sur le volet
         compose.onNodeWithText("Aucun passage prévu", useUnmergedTree = true).assertDoesNotExist()
         val d = description(mapNearbyTag("Q-CHUT"))
-        assertTrue(d, "données indisponibles" in d && "données anciennes" in d && "Mis à jour à 10:53." in d)
+        assertTrue(d, "données indisponibles" in d && "données anciennes" in d && "Mis à jour" !in d)
     }
 
     @Test

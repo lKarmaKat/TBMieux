@@ -50,7 +50,6 @@ class StopRowsTest {
         assertEquals(listOf(2, 5, 9), rows[1].departures.map { it.display.minutesAway })
         assertEquals(listOf(4), rows[2].departures.map { it.display.minutesAway })
         assertFalse(rows.any { it.emptyReason != null || it.unavailable || it.dimmed || it.perturbation })
-        assertNull(rows[0].updatedAt)
     }
 
     @Test
@@ -95,11 +94,10 @@ class StopRowsTest {
     }
 
     @Test
-    fun `donnees de plus de cinq minutes - heures de passage et mise a jour, pas encore grise`() {
+    fun `donnees de plus de cinq minutes - heures de passage, pas encore grise`() {
         val row = rows(listOf(c34a), listOf(cache(7, dep("34", "0", 12))), emptyList()).single()
         assertTrue(row.departures.single().display.label is TimeLabel.Clock)
         assertFalse(row.dimmed)
-        assertEquals(LocalTime.of(10, 53), row.updatedAt) // 10:00 UTC - 7 min = 10:53 en hiver a Paris (UTC+1)
     }
 
     @Test
@@ -108,7 +106,6 @@ class StopRowsTest {
         val old = cache(20, dep("34", "0", 7))
         val row = rows(listOf(c34a), listOf(fresh, old), emptyList()).single()
         assertTrue(row.dimmed)
-        assertEquals(LocalTime.of(10, 40), row.updatedAt)
         assertEquals(listOf(5, 7), row.departures.map { it.display.minutesAway })
     }
 
@@ -144,7 +141,6 @@ class StopRowsTest {
         val b = rows(listOf(c34a), listOf(old, fresh)).single()
         assertEquals(a, b)
         assertTrue(a.dimmed)
-        assertEquals(LocalTime.of(10, 40), a.updatedAt)
     }
 
     @Test
@@ -156,17 +152,13 @@ class StopRowsTest {
         val b = rows(listOf(c34a), listOf(plain, skewed)).single()
         assertEquals(a, b)
         assertTrue(a.departures.all { it.display.label is TimeLabel.Clock })
-        assertEquals(LocalTime.of(11, 0), a.updatedAt)
     }
 
     @Test
     fun `bornes - 4 min 59 s fraiche, 5 min et 15 min ni grisees, 15 min 1 s grisee`() {
         fun row(seconds: Long) = rows(listOf(c34a), listOf(StopDepartures("Q", now.minusSeconds(seconds), now.minusSeconds(seconds), listOf(dep("34", "0", 30))))).single()
-        assertNull(row(299).updatedAt)
         assertFalse(row(299).dimmed)
-        assertEquals(LocalTime.of(10, 55), row(300).updatedAt)
         assertFalse(row(300).dimmed)
-        assertEquals(LocalTime.of(10, 45), row(900).updatedAt)
         assertFalse(row(900).dimmed)
         assertTrue(row(901).dimmed)
     }

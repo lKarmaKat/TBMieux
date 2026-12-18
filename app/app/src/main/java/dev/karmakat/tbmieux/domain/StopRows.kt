@@ -1,7 +1,6 @@
 package dev.karmakat.tbmieux.domain
 
 import java.time.Instant
-import java.time.LocalTime
 
 /** Nombre maximal de passages montrés par ligne d'arrêt (specs/11 §4). */
 const val STOP_ROW_MAX_DEPARTURES = 3
@@ -19,13 +18,12 @@ data class StopRowDeparture(val display: DepartureDisplay, val late: Boolean)
  * - [emptyReason] = [EmptyReason.OutOfDate] : plus rien à montrer mais la donnée est périmée (passages échus) ou incomplète
  *   ([missingQuays]) : jamais « Aucun passage prévu », car ce serait annoncer une fin de service sans preuve ;
  * - [missingQuays] : au moins un quai attendu du groupe n'a pas de cache (échec de lecture sans cache précédent) ; les autres quais s'affichent.
- *   Un échec AVEC cache précédent apparaît simplement comme une donnée ancienne ([dimmed], [updatedAt]).
+ *   Un échec AVEC cache précédent apparaît simplement comme une donnée ancienne ([dimmed]).
  *
  * @property departures au plus [STOP_ROW_MAX_DEPARTURES] passages, du plus proche au plus lointain.
  * @property emptyReason renseigné seulement si des données existent et qu'aucun passage n'est à montrer.
  * @property perturbation vrai si une perturbation affichable touche la ligne (point rouge sur la pastille).
  * @property dimmed vrai si la donnée a plus de 15 min (ligne grisée).
- * @property updatedAt heure « màj HH:mm » (Paris) à partir de 5 min d'âge (exactement 5 min inclus), `null` avant.
  */
 data class StopRow(
     val couple: Couple,
@@ -35,7 +33,6 @@ data class StopRow(
     val missingQuays: Boolean,
     val perturbation: Boolean,
     val dimmed: Boolean,
-    val updatedAt: LocalTime?,
 )
 
 /** Règle de retard de S3 (le formatter de l'interface y délègue) : temps réel et écart positif. */
@@ -57,12 +54,7 @@ fun buildStopRows(
     presenter: DeparturePresenter = DeparturePresenter(),
 ): List<StopRow> {
     val aged = stops.map { it to DataAge.of(it.responseAt, it.fetchedAt, now) }
-    val (oldest, age) = aged.maxWithOrNull(compareBy({ it.second.freshness.ordinal }, { it.second.age })) ?: (null to null)
-    val updatedAt = if (oldest != null && age != null && age.showClockTimes) {
-        (oldest.responseAt ?: oldest.fetchedAt).atZone(ParisZone).toLocalTime().withSecond(0).withNano(0)
-    } else {
-        null
-    }
+    val age = aged.maxWithOrNull(compareBy({ it.second.freshness.ordinal }, { it.second.age }))?.second
     val missing = age != null && expectedQuays.any { ref -> stops.none { it.stopPointRef == ref } }
     val perturbed = alerts.displayable(now, alertsFetchedAt).filter { it.channel == AlertChannel.Perturbation }.map { it.lineRef }.toSet()
     val all = stops.flatMap { it.departures }
@@ -87,7 +79,6 @@ fun buildStopRows(
             missingQuays = missing,
             perturbation = couple.key.lineRef in perturbed,
             dimmed = age?.dimmed ?: false,
-            updatedAt = updatedAt,
         )
     }
 }

@@ -43,7 +43,6 @@ import dev.karmakat.tbmieux.domain.NearbyGroup
 import dev.karmakat.tbmieux.domain.RouteColors
 import dev.karmakat.tbmieux.domain.StopRow
 import dev.karmakat.tbmieux.domain.StopRowDeparture
-import dev.karmakat.tbmieux.domain.formatClock
 import dev.karmakat.tbmieux.ui.common.DepartureTextFormatter
 import dev.karmakat.tbmieux.ui.common.DepartureTimeView
 import dev.karmakat.tbmieux.ui.common.LineBadge
@@ -71,7 +70,6 @@ private fun spokenRow(row: StopRow, pending: Boolean, formatter: DepartureTextFo
     val parts = mutableListOf(res.getString(R.string.map_stop_spoken_row, row.couple.line.code, label, body))
     if (row.missingQuays) parts += res.getString(R.string.map_stop_spoken_missing)
     if (row.perturbation) parts += res.getString(R.string.map_stop_spoken_perturbation)
-    row.updatedAt?.let { parts += res.getString(R.string.map_stop_spoken_updated, it.formatClock()) }
     return parts.joinToString(" ")
 }
 
@@ -186,9 +184,6 @@ private fun StopRowView(group: NearbyGroup, row: StopRow, colors: Map<String, Ro
                     row.emptyReason == EmptyReason.NoDeparture -> Text(stringResource(R.string.departure_none), style = MaterialTheme.typography.bodyMedium)
                     else -> Text(stringResource(R.string.map_stop_old_data), style = MaterialTheme.typography.bodyMedium)
                 }
-            }
-            row.updatedAt?.let {
-                Text(stringResource(R.string.map_stop_updated_at, it.formatClock()), Modifier.align(Alignment.CenterVertically), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
         }
         if (row.missingQuays && !row.unavailable) {

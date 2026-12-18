@@ -45,7 +45,7 @@ class NearbyStopCardTouchTest {
         val row = StopRow(
             couple = couple,
             departures = listOf(4L, 11L).map { StopRowDeparture(shown(it), false) },
-            emptyReason = null, unavailable = false, missingQuays = false, perturbation = false, dimmed = false, updatedAt = null,
+            emptyReason = null, unavailable = false, missingQuays = false, perturbation = false, dimmed = false,
         )
         compose.setContent {
             MaterialTheme {

@@ -104,11 +104,10 @@ abstract class MapScreenshotBase(private val theme: String) {
         vararg minutes: Long,
         late: Long = 0,
         perturbation: Boolean = false,
-        updatedAt: java.time.LocalTime? = null,
     ) = dev.karmakat.tbmieux.domain.StopRow(
         couple = couple,
         departures = minutes.map { dev.karmakat.tbmieux.domain.StopRowDeparture(shown(it, late), late > 0) },
-        emptyReason = null, unavailable = false, missingQuays = false, perturbation = perturbation, dimmed = false, updatedAt = updatedAt,
+        emptyReason = null, unavailable = false, missingQuays = false, perturbation = perturbation, dimmed = false,
     )
 
     private val chut = NearbyGroup("Avenue du Chut", "Q-CHUT", 120, listOf(MapScenario.l34), 2, listOf("Q-CHUT", "Q-CHUT2"))
@@ -121,7 +120,7 @@ abstract class MapScreenshotBase(private val theme: String) {
         nearby = listOf(chut, casals),
         nearbyRows = mapOf(
             chut.stopPointRef to listOf(row(toMerignac, 4, 11, 80, perturbation = true), row(toTalence, 8, 15, 30, late = 2)),
-            casals.stopPointRef to listOf(row(toMerignac, 9, 17, 31, updatedAt = java.time.LocalTime.of(23, 1))),
+            casals.stopPointRef to listOf(row(toMerignac, 9, 17, 31)),
         ),
     )
 
