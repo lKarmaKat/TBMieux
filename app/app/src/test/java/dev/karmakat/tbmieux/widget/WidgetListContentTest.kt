@@ -4,6 +4,7 @@ import android.content.Context
 import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.glance.EmittableImage
 import androidx.glance.EmittableWithText
 import androidx.glance.GlanceTheme
 import androidx.glance.testing.GlanceNodeMatcher
@@ -13,6 +14,7 @@ import androidx.glance.appwidget.testing.unit.hasRunCallbackClickAction
 import androidx.glance.appwidget.testing.unit.hasStartActivityClickAction
 import androidx.glance.appwidget.testing.unit.isIndeterminateCircularProgressIndicator
 import androidx.glance.appwidget.testing.unit.runGlanceAppWidgetUnitTest
+import androidx.glance.testing.unit.hasAnyDescendant
 import androidx.glance.testing.unit.hasContentDescription
 import androidx.glance.testing.unit.hasText
 import androidx.test.core.app.ApplicationProvider
@@ -210,14 +212,17 @@ class WidgetListContentTest {
     }
 
     @Test
-    fun `le bouton d'actualisation lance le callback du widget et affiche l'indicateur pendant le travail`() {
+    fun `le bouton d'actualisation lance le callback du widget et grise la fleche (sans indicateur tournant) pendant le travail`() {
         render(models(manege), WidgetSizes.Medium) {
             onNode(hasContentDescription("Actualiser") and hasStartActivityClickAction(WidgetActions.refresh(context))).assertExists()
             onNode(isIndeterminateCircularProgressIndicator()).assertDoesNotExist()
         }
         val busy = models(manege, refreshing = true)
         assertEquals("Actualisation en cours", busy.list.refreshDescription)
-        render(busy, WidgetSizes.Medium) { onNode(isIndeterminateCircularProgressIndicator()).assertExists() }
+        render(busy, WidgetSizes.Medium) {
+            onNode(isIndeterminateCircularProgressIndicator()).assertDoesNotExist()
+            onNode(hasContentDescription("Actualisation en cours") and hasStartActivityClickAction(WidgetActions.refresh(context)) and hasAnyDescendant(isImage)).assertExists()
+        }
     }
 
     @Test
@@ -249,6 +254,8 @@ class WidgetListContentTest {
         assertEquals(4, visibleFavorites(208.dp, 6))
         assertEquals(5, visibleFavorites(278.dp, 6)) // 5,35 -> 5
     }
+
+    private val isImage = GlanceNodeMatcher<MappedNode>("image") { it.value.emittable is EmittableImage }
 
     private val startsWithPlus = GlanceNodeMatcher<MappedNode>("texte commençant par « + »") { node ->
         val emittable = node.value.emittable

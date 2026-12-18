@@ -17,7 +17,6 @@ import androidx.glance.ImageProvider
 import androidx.glance.LocalContext
 import androidx.glance.LocalSize
 import androidx.glance.action.clickable
-import androidx.glance.appwidget.CircularProgressIndicator
 import androidx.glance.appwidget.action.actionStartActivity
 import androidx.glance.appwidget.appWidgetBackground
 import androidx.glance.appwidget.cornerRadius
@@ -370,7 +369,7 @@ internal fun AlertIcon(level: AlertLevel) {
     )
 }
 
-/** Bouton « Actualiser » : cible de 48 dp, indicateur de chargement pendant le travail. */
+/** Bouton « Actualiser » : cible de 48 dp, flèche grisée (sans animation) pendant le travail. */
 @Composable
 internal fun RefreshButton(description: String, refreshing: Boolean, fullHeight: Boolean = false, zoneHeight: Dp? = null) {
     // [fullHeight] : cible sur toute la hauteur de la ligne (liste). [zoneHeight] : cible de cette hauteur, icône en bas de la zone
@@ -389,15 +388,12 @@ internal fun RefreshButton(description: String, refreshing: Boolean, fullHeight:
             else -> Alignment.Center
         },
     ) {
-        if (refreshing) {
-            CircularProgressIndicator(modifier = GlanceModifier.size(24.dp), color = GlanceTheme.colors.primary)
-        } else {
-            Image(
-                provider = ImageProvider(R.drawable.ic_widget_refresh),
-                contentDescription = null,
-                modifier = GlanceModifier.size(24.dp),
-                colorFilter = ColorFilter.tint(GlanceTheme.colors.onSurfaceVariant),
-            )
-        }
+        // Aucune animation : pendant le travail, la même flèche, grisée (« outline », plus pâle que le gris habituel).
+        Image(
+            provider = ImageProvider(R.drawable.ic_widget_refresh),
+            contentDescription = null,
+            modifier = GlanceModifier.size(24.dp),
+            colorFilter = ColorFilter.tint(if (refreshing) GlanceTheme.colors.outline else GlanceTheme.colors.onSurfaceVariant),
+        )
     }
 }

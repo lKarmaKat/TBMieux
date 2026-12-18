@@ -7,6 +7,10 @@ import androidx.glance.appwidget.testing.unit.hasRunCallbackClickAction
 import androidx.glance.appwidget.testing.unit.hasStartActivityClickAction
 import androidx.glance.appwidget.testing.unit.isIndeterminateCircularProgressIndicator
 import androidx.glance.appwidget.testing.unit.runGlanceAppWidgetUnitTest
+import androidx.glance.EmittableImage
+import androidx.glance.testing.GlanceNodeMatcher
+import androidx.glance.testing.unit.MappedNode
+import androidx.glance.testing.unit.hasAnyDescendant
 import androidx.glance.testing.unit.hasContentDescription
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertEquals
@@ -177,9 +181,13 @@ class CompactWidgetContentTest {
     }
 
     @Test
-    fun `pendant l'actualisation - indicateur de chargement`() = render(model(data(), refreshing = true)) {
-        onNode(isIndeterminateCircularProgressIndicator()).assertExists()
+    fun `pendant l'actualisation - fleche grisee fixe, pas d'indicateur tournant`() = render(model(data(), refreshing = true)) {
+        onNode(isIndeterminateCircularProgressIndicator()).assertDoesNotExist()
+        onNode(hasContentDescription("Actualisation en cours") and hasStartActivityClickAction(WidgetActions.refresh(context)) and hasAnyDescendant(isImage)).assertExists()
     }
+
+    private val isImage = GlanceNodeMatcher<MappedNode>("image") { it.value.emittable is EmittableImage }
+
 
     // --- Tailles : identiques au moyen, quelle que soit la hauteur ----------------------------------------------------------
 
