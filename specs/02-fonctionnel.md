@@ -52,6 +52,24 @@ Règles :
 - Fréquence de rafraîchissement automatique des widgets (au mieux ; voir 03-widgets.md).
 - Date de dernière mise à jour du cache arrêts/lignes + bouton « Mettre à jour maintenant ».
 - À propos : sources de données, licence, avertissement de non-affiliation.
+- **Actualisation à l'écran** (v0.20) : choix du délai entre deux actualisations automatiques pendant que l'appli est ouverte (règle ci-dessous).
+
+### Actualisation automatique pendant que l'appli est ouverte (v0.20)
+
+Demande de KarmaKat : les passages se mettent à jour tout seuls tant que l'appli est ouverte, à un délai qu'il règle lui-même dans Réglages.
+
+- **Écrans concernés** : la liste des favoris (E1) et le détail d'un favori (E3). La fiche d'arrêt de la carte n'est pas concernée pour l'instant (point restant).
+- **Quand** : pendant que l'écran est visible (de l'ouverture à la sortie de l'écran ou de l'appli). Aucune requête en arrière-plan, appli réduite ou écran verrouillé.
+- **Réglage** (Réglages, section « Actualisation à l'écran ») : une liste à choix unique, délai entre deux actualisations : **Désactivée**, **15 s**, **30 s** (par défaut), **1 min**, **2 min**, **5 min**. Le choix est mémorisé dans les préférences (`DataStore`, clé `live_refresh_seconds`, 0 = désactivée, valeur absente = 30).
+- **Comportement** : à l'ouverture, l'actualisation habituelle se fait comme aujourd'hui (règle « au plus une fois toutes les 30 s »). Ensuite, tant que l'écran reste visible, une actualisation a lieu après chaque délai réglé. Le délai se mesure de la **fin** de l'actualisation précédente (ou de celle de l'ouverture) au début de la suivante : avec 0,5 s de latence, un réglage de 15 s donne une actualisation toutes les 15,5 s, et aucun tour n'est sauté par le plafond. E1 actualise tous les favoris, E3 actualise l'arrêt de son favori. Un tour est sauté si une actualisation est déjà en cours.
+- **Réglage inférieur à 15 s** : une valeur positive inférieure à 15 s est relevée à 15 s (borne basse `MIN_LIVE_SECONDS`).
+- **Silencieuse** : l'actualisation périodique n'affiche pas l'indicateur de chargement (pas de clignotement toutes les 30 s). Un échec reste signalé comme aujourd'hui (message discret, dernières données conservées).
+- **Tirer pour rafraîchir** : il garde son indicateur. Pendant une actualisation silencieuse en cours, il n'en lance pas une seconde : il affiche l'indicateur jusqu'à la fin de l'actualisation en cours, qui rend ensuite la main.
+- **Plafonds inchangés** : un arrêt n'est jamais interrogé deux fois à moins de 15 s d'intervalle (`RefreshDepartures.MIN_INTERVAL`), ce qui borne le délai minimal à 15 s. Les perturbations gardent leur propre plafond (5 min).
+- **Coût** : une requête par arrêt distinct des favoris à chaque tour. Exemple : 6 arrêts à 30 s = 12 requêtes par minute tant que l'écran est ouvert ; à 5 min = 1,2 requête par minute. Le réglage existe pour que KarmaKat choisisse ce compromis.
+- **Modification du réglage** : prise en compte à la prochaine ouverture de l'écran (le réglage ne se modifie pas écran visible, puisque Réglages est au premier plan).
+- **Accessibilité** : liste à choix unique accessible (rôle « bouton radio », libellé lu par TalkBack pour chaque délai).
+- **Points restants** : tests manquants pour l'annulation à ON_STOP pendant un appel réseau dans le détail, pour un double ON_START, pour la relecture du délai à chaque ouverture, pour un favori obsolète dans le détail, et pour la zone tactile de 48 dp. L'appel silencieux de la liste n'est pas annulé à ON_STOP : il se termine seul, sans nouveau tour. Aucun essai sur téléphone pour l'instant (aspect de la liste de réglage, comportement réel à ON_STOP, appli réduite).
 
 ## Règles d'affichage des temps
 
