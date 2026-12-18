@@ -663,6 +663,8 @@
     <string name="map_stop_spoken_old">données anciennes</string>
     <string name="map_stop_spoken_unavailable">passages indisponibles</string>
     <string name="map_stop_spoken_missing">Un quai n\'a pas pu être lu.</string>
+    <string name="map_stop_open_course">Ouvrir la course</string>
+    <string name="map_stop_open_course_description">Ouvrir le détail de la course, ligne %1$s vers %2$s, %3$s</string>
     <string name="map_stop_loading">Chargement…</string>
     <string name="map_stop_spoken_loading">chargement en cours</string>
     <string name="map_stop_spoken_perturbation">Perturbation en cours.</string>

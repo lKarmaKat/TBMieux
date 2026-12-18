@@ -50,6 +50,7 @@ class MapNearbyPanelUiTest {
     private val tapped = mutableListOf<String>()
     private val locates = mutableListOf<String>()
     private val clears = mutableListOf<String>()
+    private val passageTaps = mutableListOf<Triple<String, dev.karmakat.tbmieux.domain.CoupleKey, String?>>()
     private var state by mutableStateOf(MapUiState(ready = true, stops = MapScenario.stops, now = MapScenario.now))
 
     private fun group(name: String, ref: String, meters: Int) = NearbyGroup(name, ref, meters, listOf(l1), 1)
@@ -90,6 +91,7 @@ class MapNearbyPanelUiTest {
                     onToggle = { state = state.copy(nearbyDetent = state.nearbyDetent.cycle()) },
                     onCoverChanged = { covers += it },
                     onClearLocation = { clears += "clear" },
+                    onOpenPassage = { g, k, j -> passageTaps += Triple(g, k, j) },
                 ),
             )
             }
@@ -431,5 +433,43 @@ class MapNearbyPanelUiTest {
         compose.onAllNodesWithText("Passages indisponibles", useUnmergedTree = true).assertCountEquals(2)
         compose.onNodeWithText("Chargement…", useUnmergedTree = true).assertDoesNotExist()
         assertTrue("passages indisponibles" in description(mapNearbyTag("Q-CHUT")))
+    }
+
+    @Test
+    fun `chaque passage est un bouton Ouvrir la course, de 48 dp au moins, et son toucher est rapporte`() {
+        showCards(mapOf(chut.stopPointRef to listOf(row(c34a, 4, 11, 80))), chut)
+        for (i in 0..2) {
+            val tag = mapNearbyPassageTag("Q-CHUT", c34a.key, i)
+            val node = compose.onNode(hasTestTag(tag), useUnmergedTree = true)
+            node.assertExists()
+            val config = node.fetchSemanticsNode().config
+            assertEquals(androidx.compose.ui.semantics.Role.Button, config.getOrNull(SemanticsProperties.Role))
+            assertEquals("Ouvrir la course", config.getOrNull(SemanticsActions.OnClick)?.label)
+            val size = node.fetchSemanticsNode().size
+            assertTrue("cible >= 48 dp", size.width >= 48 * density() - 1 && size.height >= 48 * density() - 1)
+        }
+        val first = compose.onNode(hasTestTag(mapNearbyPassageTag("Q-CHUT", c34a.key, 0)), useUnmergedTree = true)
+        assertEquals(
+            "Ouvrir le détail de la course, ligne 34 vers Mérignac Les Pins, dans 4 minutes",
+            first.fetchSemanticsNode().config.getOrNull(SemanticsProperties.ContentDescription)!!.joinToString(" "),
+        )
+        first.performSemanticsAction(SemanticsActions.OnClick)
+        compose.waitForIdle()
+        assertEquals(listOf(Triple("Q-CHUT", c34a.key, "J4")), passageTaps)
+        assertTrue("le toucher d'un passage n'ouvre pas la fiche directement", tapped.isEmpty())
+    }
+
+    @Test
+    fun `TalkBack - la carte expose chaque passage comme action et le toucher de la carte ouvre toujours la fiche`() {
+        showCards(mapOf(chut.stopPointRef to listOf(row(c34a, 4, 11), row(c34b, 9))), chut)
+        val actions = node(mapNearbyTag("Q-CHUT")).fetchSemanticsNode().config.getOrNull(SemanticsActions.CustomActions)!!
+        assertEquals(3, actions.size)
+        assertEquals("Ouvrir le détail de la course, ligne 34 vers Mérignac Les Pins, dans 4 minutes", actions[0].label)
+        actions[2].action()
+        compose.waitForIdle()
+        assertEquals(listOf(Triple("Q-CHUT", c34b.key, "J9")), passageTaps)
+        node(mapNearbyTag("Q-CHUT")).performSemanticsAction(SemanticsActions.OnClick)
+        compose.waitForIdle()
+        assertEquals(listOf("Q-CHUT"), tapped)
     }
 }

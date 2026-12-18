@@ -27,7 +27,9 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.CustomAccessibilityAction
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.customActions
 import androidx.compose.ui.semantics.onClick
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.text.font.FontWeight
@@ -40,13 +42,20 @@ import dev.karmakat.tbmieux.domain.EmptyReason
 import dev.karmakat.tbmieux.domain.NearbyGroup
 import dev.karmakat.tbmieux.domain.RouteColors
 import dev.karmakat.tbmieux.domain.StopRow
+import dev.karmakat.tbmieux.domain.StopRowDeparture
 import dev.karmakat.tbmieux.domain.formatClock
 import dev.karmakat.tbmieux.ui.common.DepartureTextFormatter
 import dev.karmakat.tbmieux.ui.common.DepartureTimeView
 import dev.karmakat.tbmieux.ui.common.LineBadge
 import dev.karmakat.tbmieux.ui.common.rememberDepartureTextFormatter
 
+fun mapNearbyPassageTag(groupRef: String, key: CoupleKey, index: Int) = "map_nearby_passage_${groupRef}_${key.lineRef}_${key.directionRef}_$index"
+
 fun mapNearbyRowTag(groupRef: String, key: CoupleKey) = "map_nearby_row_${groupRef}_${key.lineRef}_${key.directionRef}"
+
+/** Libellé d'un passage touchable : « Ouvrir le détail de la course, ligne 34 vers Mérignac Les Pins, dans 4 minutes ». */
+private fun passageLabel(row: StopRow, departure: StopRowDeparture, formatter: DepartureTextFormatter, res: android.content.res.Resources): String =
+    res.getString(R.string.map_stop_open_course_description, row.couple.line.code, row.couple.spokenLabel ?: row.couple.label, formatter.spoken(departure.display))
 
 /** Libellé vocal d'une ligne d'arrêt : « Ligne 34 vers Mérignac Les Pins : 4 minutes, puis 11 minutes. » */
 private fun spokenRow(row: StopRow, pending: Boolean, formatter: DepartureTextFormatter, res: android.content.res.Resources): String {
@@ -79,6 +88,7 @@ fun NearbyStopCard(
     colors: Map<String, RouteColors>,
     onOpen: () -> Unit,
     pending: Boolean = false,
+    onOpenPassage: (StopRow, StopRowDeparture) -> Unit = { _, _ -> },
     modifier: Modifier = Modifier,
 ) {
     val formatter = rememberDepartureTextFormatter()
@@ -96,6 +106,12 @@ fun NearbyStopCard(
                 contentDescription = description
                 role = Role.Button
                 onClick { onOpen(); true }
+                // TalkBack ne voit que la carte : chaque passage y est une action (spec 11 §6).
+                customActions = rows.flatMap { r ->
+                    r.departures.map { d ->
+                        CustomAccessibilityAction(passageLabel(r, d, formatter, res)) { onOpenPassage(r, d); true }
+                    }
+                }
             },
         shape = MaterialTheme.shapes.medium,
         color = MaterialTheme.colorScheme.surfaceVariant,
@@ -108,7 +124,7 @@ fun NearbyStopCard(
             if (rows.isEmpty() && pending) Text(stringResource(R.string.map_stop_loading), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             rows.forEachIndexed { index, row ->
                 if (index > 0) androidx.compose.material3.HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-                StopRowView(group, row, colors, pending)
+                StopRowView(group, row, colors, pending, onOpenPassage)
             }
         }
     }
@@ -116,7 +132,7 @@ fun NearbyStopCard(
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun StopRowView(group: NearbyGroup, row: StopRow, colors: Map<String, RouteColors>, pending: Boolean) {
+private fun StopRowView(group: NearbyGroup, row: StopRow, colors: Map<String, RouteColors>, pending: Boolean, onOpenPassage: (StopRow, StopRowDeparture) -> Unit) {
     val formatter = rememberDepartureTextFormatter()
     Column(Modifier.fillMaxWidth().alpha(if (row.dimmed) 0.5f else 1f).testTag(mapNearbyRowTag(group.stopPointRef, row.couple.key))) {
         Text(
@@ -138,7 +154,24 @@ private fun StopRowView(group: NearbyGroup, row: StopRow, colors: Map<String, Ro
                     row.unavailable && pending -> Text(stringResource(R.string.map_stop_loading), style = MaterialTheme.typography.bodyMedium)
                     row.unavailable -> Text(stringResource(R.string.map_stop_unavailable), style = MaterialTheme.typography.bodyMedium)
                     row.departures.isNotEmpty() -> row.departures.forEachIndexed { i, d ->
-                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(2.dp)) {
+                        val res = androidx.compose.ui.platform.LocalContext.current.resources
+                        val passageDescription = passageLabel(row, d, formatter, res)
+                        val openLabel = stringResource(R.string.map_stop_open_course)
+                        // Cible d'au moins 48 dp, ondulation arrondie ; sémantique propre (bouton « Ouvrir la course ») pour les tests et
+                        // les services d'accessibilité qui descendent dans la carte ; TalkBack passe aussi par les actions de la carte.
+                        Row(
+                            Modifier.defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                                .testTag(mapNearbyPassageTag(group.stopPointRef, row.couple.key, i))
+                                .clip(MaterialTheme.shapes.small)
+                                .clickable(role = Role.Button, onClickLabel = openLabel) { onOpenPassage(row, d) }
+                                .clearAndSetSemantics {
+                                    contentDescription = passageDescription
+                                    role = Role.Button
+                                    onClick(label = openLabel) { onOpenPassage(row, d); true }
+                                },
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(2.dp),
+                        ) {
                             if (d.late) {
                                 Icon(painterResource(R.drawable.ic_widget_late), contentDescription = null, Modifier.size(if (i == 0) 18.dp else 14.dp), tint = MaterialTheme.colorScheme.error)
                             }

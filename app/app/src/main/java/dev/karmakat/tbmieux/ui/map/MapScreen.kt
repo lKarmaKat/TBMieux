@@ -234,6 +234,7 @@ fun MapRoute(
         onCoverChanged = viewModel::onCoverChanged,
         onUserMovedMap = viewModel::onUserMovedMap,
         onClearLocation = viewModel::clearLocation,
+        onOpenPassage = viewModel::openNearbyPassage,
     )
     val fullActions = FullSheetActions(
         onSelectCouple = viewModel::selectCouple,
@@ -387,7 +388,7 @@ fun MapScreen(
                             if (state.userFix != null) {
                                 UserNearbyContent(state.userNearby, state.stopsAvailable, state.ready, onStopTapped, locateActions.onClear)
                             } else {
-                                NearbyContent(state.nearby, state.nearbyRows, state.nearbyPending, state.colors, state.ready, onStopTapped)
+                                NearbyContent(state.nearby, state.nearbyRows, state.nearbyPending, state.colors, state.ready, onStopTapped, nearbyActions.onOpenPassage)
                             }
                         }
                     } else {
@@ -604,6 +605,7 @@ private fun NearbyContent(
     colors: Map<String, RouteColors>,
     ready: Boolean,
     onStopTapped: (String) -> Unit,
+    onOpenPassage: (String, dev.karmakat.tbmieux.domain.CoupleKey, String?) -> Unit,
 ) {
     // Le titre est dans l'en-tête du volet ([NearbyPanel]). Une carte par groupe (C7 T5) : voir [NearbyStopCard].
     Column(Modifier.testTag(MAP_NEARBY_TAG)) {
@@ -616,7 +618,7 @@ private fun NearbyContent(
         } else {
             LazyColumn {
                 items(nearby, key = { it.stopPointRef }) { group ->
-                    NearbyStopCard(group, rows[group.stopPointRef].orEmpty(), colors, pending = group.stopPointRef in pending, onOpen = { onStopTapped(group.stopPointRef) })
+                    NearbyStopCard(group, rows[group.stopPointRef].orEmpty(), colors, pending = group.stopPointRef in pending, onOpen = { onStopTapped(group.stopPointRef) }, onOpenPassage = { row, d -> onOpenPassage(group.stopPointRef, row.couple.key, d.display.journeyRef) })
                 }
             }
         }
