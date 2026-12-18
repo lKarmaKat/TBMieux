@@ -50,7 +50,7 @@ Le widget utilise des tailles réactives (`SizeMode.Exact` : la taille réelle d
 ### Défilement (moyen et grand)
 
 - Le nombre de favoris visibles se déduit de la hauteur réelle du widget (une ligne de favori ≈ 52 dp). Au-delà, la liste défile verticalement.
-- S'il y a plus de favoris que de place, **aucun repère** n'est affiché : la dernière ligne visible est coupée, ce qui signale la suite, et la liste défile. (Le repère « + N autres favoris » est supprimé ; le widget ne connaît pas la position de défilement, donc il ne peut pas le masquer en bas de liste.)
+- S'il y a plus de favoris que de place, **aucun repère** n'est affiché : la dernière ligne visible est coupée, ce qui signale la suite, et la liste défile. (Si la hauteur est un multiple exact de 52 dp, rien n'est coupé : il n'y a alors pas de signal de défilement.) (Le repère « + N autres favoris » est supprimé ; le widget ne connaît pas la position de défilement, donc il ne peut pas le masquer en bas de liste.)
 - Limite connue : le défilement réel d'une liste de widget ne se teste que sur le téléphone (voir Points restants).
 
 ### Éléments communs
