@@ -138,6 +138,44 @@ class MapZoneViewModelTest {
     }
 
     @Test
+    fun `un seul passage - centre, zoom et limites rapportes ensemble`() = runTest(main.dispatcher) {
+        val vm = started()
+        vm.onCameraIdle(manege.latitude, manege.longitude, 15.0, around)
+        assertEquals(around, vm.uiState.value.visibleBounds)
+        assertEquals(15.0, vm.uiState.value.zoom, 0.0)
+        assertEquals(listOf("Manège"), vm.uiState.value.zone.map { it.name })
+    }
+
+    @Test
+    fun `permission accordee aux reglages - un refus definitif retenu est oublie, un autre echec reste`() = runTest(main.dispatcher) {
+        val vm = started()
+        vm.onPermissionDenied(permanent = true)
+        assertTrue((vm.uiState.value.locate as dev.karmakat.tbmieux.domain.LocateStatus.Failed).reason == dev.karmakat.tbmieux.domain.LocateFailure.DeniedPermanently)
+        vm.onLocationPermissionAvailable()
+        assertEquals(dev.karmakat.tbmieux.domain.LocateStatus.Idle, vm.uiState.value.locate)
+        vm.onPermissionDenied(permanent = false)
+        vm.onLocationPermissionAvailable()
+        assertTrue(vm.uiState.value.locate is dev.karmakat.tbmieux.domain.LocateStatus.Failed)
+    }
+
+    @Test
+    fun `dezoom sous 14 - les lignes lues sont gardees, pas de clignotement au recentrage`() = runTest(main.dispatcher) {
+        val vm = started()
+        vm.onCameraIdle(manege.latitude, manege.longitude, 15.0, around)
+        vm.setNearbyTab(NearbyTab.Zone)
+        vm.setNearbyDetent(SheetDetent.Half)
+        runCurrent()
+        val before = vm.uiState.value.nearbyRows
+        assertTrue(before.isNotEmpty())
+        vm.onCameraIdle(manege.latitude, manege.longitude, 12.0)
+        runCurrent()
+        assertEquals(before, vm.uiState.value.nearbyRows)
+        vm.onCameraIdle(manege.latitude, manege.longitude, 15.0)
+        runCurrent()
+        assertEquals(before.keys, vm.uiState.value.nearbyRows.keys)
+    }
+
+    @Test
     fun `zone vide - liste vide, pas de plantage`() = runTest(main.dispatcher) {
         val vm = started()
         vm.onCameraIdle(manege.latitude, manege.longitude, 15.0)

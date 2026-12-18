@@ -163,8 +163,11 @@ fun MapRoute(
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     // La boucle du volet « Proches » ne tourne que l'écran au premier plan (D8).
+    val startContext = LocalContext.current
     androidx.lifecycle.compose.LifecycleStartEffect(viewModel) {
         viewModel.setNearbyForeground(true)
+        // Retour des réglages de l'application : si la permission a été accordée là, le refus définitif n'est plus d'actualité.
+        if (hasLocationPermission(startContext)) viewModel.onLocationPermissionAvailable()
         onStopOrDispose { viewModel.setNearbyForeground(false) }
     }
     val snackbar = remember { SnackbarHostState() }
@@ -273,7 +276,7 @@ fun MapRoute(
         onSelectGroup = viewModel::selectGroup,
         onStopTapped = viewModel::selectStop,
         onCameraIdle = viewModel::onCameraIdle,
-        onVisibleBounds = viewModel::onVisibleBounds,
+        onMapIdle = viewModel::onCameraIdle,
         onCloseSheet = viewModel::closeSheet,
         onSelectCouple = viewModel::selectCouple,
         onToggleExpanded = viewModel::toggleExpanded,
@@ -306,7 +309,7 @@ fun MapScreen(
     onSelectGroup: (StopGroup) -> Unit,
     onStopTapped: (String) -> Unit,
     onCameraIdle: (Double, Double, Double) -> Unit,
-    onVisibleBounds: (dev.karmakat.tbmieux.domain.GeoBounds) -> Unit = {},
+    onMapIdle: ((Double, Double, Double, dev.karmakat.tbmieux.domain.GeoBounds?) -> Unit)? = null,
     onCloseSheet: () -> Unit,
     onSelectCouple: (CoupleKey) -> Unit,
     onToggleExpanded: () -> Unit,
@@ -332,8 +335,8 @@ fun MapScreen(
     val dark = isSystemInDarkTheme()
     val mapDescription = stringResource(R.string.map_description)
     val onUserMovedMap = nearbyActions.onUserMovedMap
-    val callbacks = remember(onStopTapped, onCameraIdle, onVisibleBounds, onUserMovedMap) {
-        MapSurfaceCallbacks(onStopTapped = onStopTapped, onCameraIdle = onCameraIdle, onVisibleBounds = onVisibleBounds, onBaseMapAvailable = { baseMapAvailable = it }, onUserMovedMap = onUserMovedMap)
+    val callbacks = remember(onStopTapped, onCameraIdle, onMapIdle, onUserMovedMap) {
+        MapSurfaceCallbacks(onStopTapped = onStopTapped, onCameraIdle = onCameraIdle, onMapIdle = onMapIdle, onBaseMapAvailable = { baseMapAvailable = it }, onUserMovedMap = onUserMovedMap)
     }
     Box(Modifier.fillMaxSize().testTag(MAP_SCREEN_TAG).background(MaterialTheme.colorScheme.surfaceVariant)) {
         if (state.ready) {
@@ -623,7 +626,8 @@ private fun ZoneContent(state: MapUiState, onStopTapped: (String) -> Unit, onOpe
             )
         } else if (zone.isEmpty()) {
             Text(
-                stringResource(R.string.map_zone_empty).takeIf { state.ready } ?: "",
+                // Pas de message tant que la carte n'a pas rapporté ses limites visibles (la zone n'est pas encore connue).
+                stringResource(R.string.map_zone_empty).takeIf { state.ready && state.visibleBounds != null } ?: "",
                 Modifier.padding(horizontal = 16.dp, vertical = 12.dp).testTag(MAP_ZONE_EMPTY_TAG),
                 style = MaterialTheme.typography.bodyMedium,
             )

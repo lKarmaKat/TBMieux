@@ -44,7 +44,20 @@ class MapSurfaceCallbacks(
     val onUserMovedMap: () -> Unit = {},
     /** Limites visibles à chaque fin de mouvement (C8) : onglet « Dans la zone ». */
     val onVisibleBounds: (dev.karmakat.tbmieux.domain.GeoBounds) -> Unit = {},
-)
+    /** Fin de mouvement en un seul passage (centre, zoom et limites visibles) : prioritaire sur [onCameraIdle] et [onVisibleBounds] quand il est fourni. */
+    val onMapIdle: ((Double, Double, Double, dev.karmakat.tbmieux.domain.GeoBounds?) -> Unit)? = null,
+) {
+    /** La caméra s'est arrêtée : un seul appel à [onMapIdle] s'il existe, sinon les deux rappels séparés. */
+    fun idle(latitude: Double, longitude: Double, zoom: Double, bounds: dev.karmakat.tbmieux.domain.GeoBounds?) {
+        val combined = onMapIdle
+        if (combined != null) {
+            combined(latitude, longitude, zoom, bounds)
+        } else {
+            onCameraIdle(latitude, longitude, zoom)
+            bounds?.let(onVisibleBounds)
+        }
+    }
+}
 
 /**
  * Vue de carte remplaçable : MapLibre en production ([MapLibreSurface]), un faux composable dans les tests (MapLibre natif ne tourne

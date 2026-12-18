@@ -231,6 +231,7 @@ class MapViewModel(
                 }
                 val center = if (!state.ready) camera.target else state.center
                 val zoom = if (!state.ready) camera.zoom else state.zoom
+                val initialZone = zoneOf(shown, state.visibleBounds, center, zoom)
                 state.copy(
                     ready = true,
                     loadFailed = failed,
@@ -240,8 +241,8 @@ class MapViewModel(
                     center = center,
                     zoom = zoom,
                     nearby = nearbyCenterGroups(shown, center, radiusMeters = nearbyRadiusMeters),
-                    zone = zoneOf(shown, state.visibleBounds, center, zoom).groups,
-                    zoneTruncated = zoneOf(shown, state.visibleBounds, center, zoom).truncated,
+                    zone = initialZone.groups,
+                    zoneTruncated = initialZone.truncated,
                     userNearby = state.userFix?.let { nearbyGroups(shown, it.point, radiusMeters = nearbyRadiusMeters) }.orEmpty(),
                     pickRoute = pick?.route,
                     pickOrderUnknown = pick?.orderUnknown ?: false,
@@ -256,16 +257,16 @@ class MapViewModel(
     // --- Passages des groupes proches (C7 T4) ---------------------------------------------------------------
 
     /**
-     * Charge les passages des groupes de [MapUiState.nearby] (8 au plus) quand le volet est ouvert (mi-hauteur ou plein écran, D8) :
-     * actualisation par quai via [RefreshDepartures.refreshQuays] (plafond de 15 s, 3 en parallèle) puis lecture du cache
-     * (`observe`) combinée aux messages du réseau. Ne repart que si les groupes changent ou si le volet se rouvre. Un échec garde
-     * le cache précédent ; un quai qui disparaît du cache pendant que le volet est ouvert est actualisé de nouveau (même plafond).
-     * Jamais d'appel direct à l'API.
+     * Charge les passages des groupes de l'onglet « Dans la zone » ([MapUiState.zone], 8 premiers au plus, D7) quand le volet est ouvert
+     * (mi-hauteur ou plein écran, D8) : actualisation par quai via [RefreshDepartures.refreshQuays] (plafond de 15 s, 3 en parallèle)
+     * puis lecture du cache (`observe`) combinée aux messages du réseau. Ne repart que si les groupes changent ou si le volet se rouvre.
+     * Un échec garde le cache précédent ; un quai qui disparaît du cache pendant que le volet est ouvert est actualisé de nouveau (même
+     * plafond). Jamais d'appel direct à l'API. L'onglet « Proches » ne charge aucun passage.
      *
-     * Boucle (T7, D8) : tant que le volet est VISIBLE, un rafraîchissement par cycle de `nearbyRefreshInterval`. Visible = cran
-     * mi-hauteur ou plein, écran au premier plan, aucune fiche d'arrêt ouverte (elle recouvre le volet) et « Ma position » non
-     * affiché (sa liste remplace celle du centre). Sinon le job, boucle comprise, est annulé ; chaque retour à la visibilité (cran,
-     * premier plan, fermeture de la fiche, position effacée) rappelle cette fonction et relance un chargement puis la boucle.
+     * Boucle (T7, D8) : tant que le volet est VISIBLE, un rafraîchissement par cycle de `nearbyRefreshInterval`. Visible = onglet de la
+     * zone choisi, cran mi-hauteur ou plein, écran au premier plan et aucune fiche d'arrêt ouverte (elle recouvre le volet) ; la
+     * position de l'utilisateur n'y change rien. Sinon le job, boucle comprise, est annulé ; chaque retour à la visibilité (onglet, cran,
+     * premier plan, fermeture de la fiche) rappelle cette fonction et relance un chargement puis la boucle.
      */
     private fun nearbyVisible(): Boolean {
         val st = _state.value
@@ -289,7 +290,9 @@ class MapViewModel(
         nearbyRowsKey = key
         nearbyRowsJob?.cancel()
         val current = groups.map { it.stopPointRef }.toSet()
-        _state.update { s -> s.copy(nearbyRows = s.nearbyRows.filterKeys { it in current }, nearbyPending = current) }
+        // Zone vide parce que la carte est sous le zoom minimal : on garde les lignes lues (pas de clignotement au dézoom puis recentrage).
+        val keepRows = groups.isEmpty() && _state.value.nearbyTab == NearbyTab.Zone && _state.value.zoom < MapDefaults.MIN_STOP_ZOOM
+        _state.update { s -> s.copy(nearbyRows = if (keepRows) s.nearbyRows else s.nearbyRows.filterKeys { it in current }, nearbyPending = current) }
         if (groups.isEmpty()) return
         val stops = _state.value.stops.associateBy { it.stopPointRef }
         val quayRefs = groups.flatMap { it.quayRefs }.distinct()
@@ -462,23 +465,25 @@ class MapViewModel(
     // --- Caméra ----------------------------------------------------------------------------------------------
 
     /** La carte a fini de bouger (geste ou déplacement demandé) : liste des arrêts proches recalculée autour du centre. */
-    fun onCameraIdle(latitude: Double, longitude: Double, zoom: Double) {
+    fun onCameraIdle(latitude: Double, longitude: Double, zoom: Double, bounds: GeoBounds? = null) {
         _state.update {
             val center = GeoPoint(latitude, longitude)
-            val zone = zoneOf(it.stops, it.visibleBounds, center, zoom)
-            it.copy(center = center, zoom = zoom, nearby = nearbyCenterGroups(it.stops, center, radiusMeters = nearbyRadiusMeters), zone = zone.groups, zoneTruncated = zone.truncated)
+            val visible = bounds ?: it.visibleBounds
+            val zone = zoneOf(it.stops, visible, center, zoom)
+            it.copy(
+                center = center,
+                zoom = zoom,
+                visibleBounds = visible,
+                nearby = nearbyCenterGroups(it.stops, center, radiusMeters = nearbyRadiusMeters),
+                zone = zone.groups,
+                zoneTruncated = zone.truncated,
+            )
         }
         startNearbyRows()
     }
 
-    /** Limites visibles rapportées par la carte à chaque fin de mouvement (C8) : recalcule la liste « Dans la zone ». */
-    fun onVisibleBounds(bounds: GeoBounds) {
-        _state.update {
-            val zone = zoneOf(it.stops, bounds, it.center, it.zoom)
-            it.copy(visibleBounds = bounds, zone = zone.groups, zoneTruncated = zone.truncated)
-        }
-        startNearbyRows()
-    }
+    /** Limites visibles seules (tests) : voir [onCameraIdle], qui les reçoit avec le centre et le zoom en un seul passage. */
+    fun onVisibleBounds(bounds: GeoBounds) = onCameraIdle(_state.value.center.latitude, _state.value.center.longitude, _state.value.zoom, bounds)
 
     /** Choix de l'onglet du volet (D11) : celui de la zone charge les passages de ses 8 premiers groupes (D7). */
     fun setNearbyTab(tab: NearbyTab) {
@@ -589,6 +594,11 @@ class MapViewModel(
     }
 
     /** Message de position fermé. */
+    /** La permission de position est accordée (retour des réglages) : un refus définitif retenu n'est plus vrai, le bouton redevient « Activer ». */
+    fun onLocationPermissionAvailable() {
+        if ((_state.value.locate as? LocateStatus.Failed)?.reason == LocateFailure.DeniedPermanently) dismissLocateMessage()
+    }
+
     fun dismissLocateMessage() {
         if (_state.value.locate is LocateStatus.Failed) _state.update { it.copy(locate = LocateStatus.Idle) }
     }
@@ -1042,7 +1052,7 @@ class MapViewModel(
      */
     fun openNearbyPassage(groupRef: String, key: CoupleKey, journeyRef: String?) {
         val state = _state.value
-        val group = (state.nearby + state.zone).firstOrNull { it.stopPointRef == groupRef } ?: return
+        val group = state.zone.firstOrNull { it.stopPointRef == groupRef } ?: return
         passageJob?.cancel()
         passageJob = viewModelScope.launch {
             val cached = try {
