@@ -23,6 +23,8 @@ import dev.karmakat.tbmieux.testutil.MapScenario.manege2
 import dev.karmakat.tbmieux.testutil.MapScenario.quinconces
 import dev.karmakat.tbmieux.testutil.TestClock
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.flow.onEach
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
@@ -45,7 +47,7 @@ class MapNearbyRowsViewModelTest {
     private val source = FakeDepartureSource()
     private val refresh = RefreshDepartures(source, cache, FakeFavoriteRepository(), clock)
 
-    private fun viewModel() = MapViewModel(
+    private fun viewModel(readCache: dev.karmakat.tbmieux.domain.DepartureCache = cache) = MapViewModel(
         pickMode = false,
         catalog = catalog,
         directions = DirectionResolver(
@@ -59,12 +61,12 @@ class MapNearbyRowsViewModelTest {
         lastStop = FakeLastStopStore(),
         clock = clock,
         tickMillis = 0,
-        departureCache = cache,
+        departureCache = readCache,
         refreshDepartures = refresh,
     )
 
     /** Volet ouvert à mi-hauteur (D8 : rien n'est chargé au cran réduit). */
-    private fun TestScope.started(): MapViewModel = viewModel().also { runCurrent(); it.toggleNearby(); runCurrent() }
+    private fun TestScope.started(readCache: dev.karmakat.tbmieux.domain.DepartureCache = cache): MapViewModel = viewModel(readCache).also { runCurrent(); it.toggleNearby(); runCurrent() }
 
     private fun stocked() {
         for (ref in listOf(manege.stopPointRef, manege2.stopPointRef, quinconces.stopPointRef, MapScenario.lointain.stopPointRef)) {
@@ -281,8 +283,67 @@ class MapNearbyRowsViewModelTest {
         assertNull(vm.uiState.value.nearbyRows["x"])
     }
 
-    @Suppress("FunctionName")
-    private fun DepartureBatchEmpty(ref: String) = dev.karmakat.tbmieux.domain.DepartureBatch(ref, MapScenario.now, emptyList())
+
+    /** Cache dont la PREMIÈRE observation (celle du volet) n'émet qu'une fois [gate] levée : Room émet après l'écriture, parfois tard. */
+    private class LateObserveCache(private val inner: FakeDepartureCache, val gate: kotlinx.coroutines.CompletableDeferred<Unit>) : dev.karmakat.tbmieux.domain.DepartureCache by inner {
+        private var calls = 0
+        override fun observe(stopPointRefs: Collection<String>) =
+            if (calls++ == 0) inner.observe(stopPointRefs).onEach { gate.await() } else inner.observe(stopPointRefs)
+    }
+
+    @Test
+    fun `refresh reussi puis observe tardif - la carte ne passe jamais par Passages indisponibles`() = runTest(main.dispatcher) {
+        stocked()
+        val late = LateObserveCache(cache, kotlinx.coroutines.CompletableDeferred())
+        val vm = viewModel(late)
+        val seen = mutableListOf<dev.karmakat.tbmieux.domain.MapUiState>()
+        backgroundScope.launch(kotlinx.coroutines.test.UnconfinedTestDispatcher(testScheduler)) { vm.uiState.collect { seen += it } }
+        runCurrent(); vm.toggleNearby(); runCurrent()
+        // Le refresh est fini, l'observation du volet n'a rien émis : la lecture postérieure au refresh a levé l'attente avec les vrais passages.
+        assertTrue(vm.uiState.value.nearbyPending.isEmpty())
+        assertTrue(vm.uiState.value.nearbyRows.values.flatten().any { it.departures.isNotEmpty() })
+        assertTrue(vm.uiState.value.nearbyRows.values.flatten().none { it.unavailable })
+        late.gate.complete(Unit)
+        runCurrent()
+        assertTrue(vm.uiState.value.nearbyRows.values.flatten().none { it.unavailable })
+        // Jamais d'état « attente levée » avec une ligne indisponible.
+        assertTrue(seen.none { it.nearbyRows.isNotEmpty() && it.nearbyPending.isEmpty() && it.nearbyRows.values.flatten().any { r -> r.unavailable } })
+    }
+
+    @Test
+    fun `cran reduit pendant un chargement bloque - l'attente est videe, la reouverture relance`() = runTest(main.dispatcher) {
+        stocked()
+        val gate = kotlinx.coroutines.CompletableDeferred<Unit>()
+        source.beforeAnswer = { gate.await() }
+        val vm = started()
+        assertTrue(vm.uiState.value.nearbyPending.isNotEmpty())
+        vm.setNearbyDetent(dev.karmakat.tbmieux.domain.SheetDetent.Collapsed)
+        runCurrent()
+        assertTrue(vm.uiState.value.nearbyPending.isEmpty())
+        vm.toggleNearby()
+        runCurrent()
+        assertEquals(vm.uiState.value.nearby.map { it.stopPointRef }.toSet(), vm.uiState.value.nearbyPending)
+        gate.complete(Unit)
+        runCurrent()
+        assertTrue(vm.uiState.value.nearbyPending.isEmpty())
+    }
+
+    @Test
+    fun `changement de centre pendant le chargement - l'ancien groupe ne garde pas l'attente`() = runTest(main.dispatcher) {
+        catalog.mapStopList = (1..12).map { i -> MapStop("Q$i", null, "Arret $i", 44.84 + i * 0.0005, -0.64, listOf(l1)) }
+        val gate = kotlinx.coroutines.CompletableDeferred<Unit>()
+        source.beforeAnswer = { gate.await() }
+        val vm = started()
+        val first = vm.uiState.value.nearby.map { it.stopPointRef }.toSet()
+        vm.onCameraIdle(44.8460, -0.64, 15.0)
+        runCurrent()
+        val second = vm.uiState.value.nearby.map { it.stopPointRef }.toSet()
+        assertTrue(first != second)
+        assertEquals(second, vm.uiState.value.nearbyPending)
+        gate.complete(Unit)
+        runCurrent()
+        assertTrue(vm.uiState.value.nearbyPending.isEmpty())
+    }
 
     @Test
     fun `premier chargement - groupes en attente jusqu'a la fin du premier refresh, puis vrai etat`() = runTest(main.dispatcher) {
@@ -298,4 +359,7 @@ class MapNearbyRowsViewModelTest {
         assertTrue(vm.uiState.value.nearbyPending.isEmpty())
         assertTrue(vm.uiState.value.nearbyRows.getValue(group.stopPointRef).all { it.unavailable })
     }
+
+    @Suppress("FunctionName")
+    private fun DepartureBatchEmpty(ref: String) = dev.karmakat.tbmieux.domain.DepartureBatch(ref, MapScenario.now, emptyList())
 }

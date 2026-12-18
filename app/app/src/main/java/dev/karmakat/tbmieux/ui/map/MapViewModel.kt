@@ -33,6 +33,9 @@ import dev.karmakat.tbmieux.domain.MapUiState
 import dev.karmakat.tbmieux.domain.NewFavorite
 import dev.karmakat.tbmieux.domain.DepartureCache
 import dev.karmakat.tbmieux.domain.PickConstraint
+import dev.karmakat.tbmieux.domain.StopDepartures
+import dev.karmakat.tbmieux.domain.StopRow
+import dev.karmakat.tbmieux.domain.NearbyGroup
 import dev.karmakat.tbmieux.domain.RefreshDepartures
 import dev.karmakat.tbmieux.domain.buildStopRows
 import dev.karmakat.tbmieux.domain.buildStopCouples
@@ -64,6 +67,8 @@ import kotlinx.coroutines.TimeoutCancellationException
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.async
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.collectLatest
@@ -263,16 +268,33 @@ class MapViewModel(
         val quayRefs = groups.flatMap { it.quayRefs }.distinct()
         nearbyRowsJob = viewModelScope.launch {
             // Le réseau part d'abord ; les couples (affichage) sont calculés pendant ce temps.
+            val couplesJob = async {
+                groups.associate { group ->
+                    group.stopPointRef to group.quayRefs.mapNotNull { stops[it] }
+                        .flatMap { quay -> buildCouples(quay) }
+                        .distinctBy { it.key }
+                }
+            }
             launch {
                 refreshQuaysSafely(quayRefs.toSet())
-                // Premier chargement terminé (réussi, sauté ou en échec) : « indisponible » redevient un état réel.
-                _state.update { it.copy(nearbyPending = emptySet()) }
+                // L'attente ne tombe qu'après une lecture du cache POSTÉRIEURE à la fin du premier chargement : sinon les lignes
+                // encore vides passeraient par « Passages indisponibles » avant l'arrivée des vrais passages (clignotement).
+                val couples = couplesJob.await()
+                val read = try {
+                    cache.observe(quayRefs).first()
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: Exception) {
+                    null
+                }
+                _state.update { st ->
+                    st.copy(
+                        nearbyRows = if (read != null) nearbyRowsOf(groups, couples, read, st, clock.instant(), emptySet()) else st.nearbyRows,
+                        nearbyPending = emptySet(),
+                    )
+                }
             }
-            val couples = groups.associate { group ->
-                group.stopPointRef to group.quayRefs.mapNotNull { stops[it] }
-                    .flatMap { quay -> buildCouples(quay) }
-                    .distinctBy { it.key }
-            }
+            val couples = couplesJob.await()
             val seen = HashSet<String>()
             try {
                 combine(cache.observe(quayRefs), _state.map { it.alerts to it.alertsFetchedAt }.distinctUntilChanged()) { read, alerts -> read to alerts }
@@ -280,20 +302,7 @@ class MapViewModel(
                         val now = clock.instant()
                         val present = read.map { it.stopPointRef }.toSet()
                         val vanished = seen - present
-                        val previous = _state.value.nearbyRows
-                        val rows = groups.associate { group ->
-                            // Quai purgé en cours de relance : on garde les lignes précédentes (pas de clignotement).
-                            val before = previous[group.stopPointRef]
-                            if (before != null && group.quayRefs.any { it in vanished }) return@associate group.stopPointRef to before
-                            group.stopPointRef to buildStopRows(
-                                couples = couples.getValue(group.stopPointRef),
-                                expectedQuays = group.quayRefs,
-                                stops = read.filter { it.stopPointRef in group.quayRefs },
-                                alerts = alertState.first,
-                                alertsFetchedAt = alertState.second,
-                                now = now,
-                            )
-                        }
+                        val rows = nearbyRowsOf(groups, couples, read, _state.value.copy(alerts = alertState.first, alertsFetchedAt = alertState.second), now, vanished)
                         _state.update { it.copy(nearbyRows = rows) }
                         seen.retainAll(present)
                         seen += present
@@ -305,6 +314,27 @@ class MapViewModel(
                 // Lecture du cache impossible : les lignes restent « non chargées ».
             }
         }
+    }
+
+    /** Lignes de chaque groupe d'après le cache lu ; un groupe dont un quai vient de disparaître (purge, relance en cours) garde ses lignes précédentes. */
+    private fun nearbyRowsOf(
+        groups: List<NearbyGroup>,
+        couples: Map<String, List<Couple>>,
+        read: List<StopDepartures>,
+        st: MapUiState,
+        now: java.time.Instant,
+        vanished: Set<String>,
+    ): Map<String, List<StopRow>> = groups.associate { group ->
+        val before = st.nearbyRows[group.stopPointRef]
+        if (before != null && group.quayRefs.any { it in vanished }) return@associate group.stopPointRef to before
+        group.stopPointRef to buildStopRows(
+            couples = couples.getValue(group.stopPointRef),
+            expectedQuays = group.quayRefs,
+            stops = read.filter { it.stopPointRef in group.quayRefs },
+            alerts = st.alerts,
+            alertsFetchedAt = st.alertsFetchedAt,
+            now = now,
+        )
     }
 
     private suspend fun refreshQuaysSafely(quays: Set<String>) {
