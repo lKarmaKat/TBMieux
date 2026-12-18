@@ -31,7 +31,7 @@
 |---|---|---|
 | Favoris : ajout, suppression, réordonnancement | `ui/favorites`, `ui/add`, `RoomFavoriteRepository` | S2 |
 | Recherche d'arrêt, ajout par ligne | `ui/add`, `StopCatalogRepository`, `domain/StopSearch` | S2, S7 |
-| Prochains passages | `domain/RefreshDepartures`, `domain/DeparturePresenter`, `DepartureRepository`, `data/db/DepartureCacheDao` | S3 |
+| Prochains passages | `domain/RefreshDepartures` (`refreshQuays`, verrou par quai), `domain/DepartureSource.kt` (`DelayScopedDepartureSource`, `mergeCachedDelays`), `domain/DeparturePresenter`, `DepartureRepository`, `data/db/DepartureCacheDao` | S3 |
 | Perturbations | `domain/RefreshAlerts`, `domain/AlertRules`, `domain/AlertText`, `AlertRepository`, `ui/alerts` | S4 |
 | Widget compact et rafraîchissement | `widget/TbmieuxWidget`, `work/WidgetRefresher`, `work/WidgetScheduler`, `domain/WidgetState` | S5 |
 | Widgets moyen et grand, plusieurs favoris | `widget/WidgetListContent`, `widget/WidgetConfigActivity` | S6 |
@@ -47,7 +47,7 @@
 | Carte des trajets | `ui/trips/TripMapScreen`, `TripMapViewModel`, `TripMapPresenter`, `domain/TripMap` | C4 |
 | Choix de la ligne en grille | `ui/trips/LineGridSheet`, `domain/LineGrid` | S10 |
 | Horaires GTFS | `data/gtfs`, `GtfsTimetableRepository`, `work/GtfsWorker` | C1, C2 |
-| Retard et « à l'approche » | `domain/DelayedDepartures`, `domain/DeparturePresenter`, `ui/common/DepartureTextFormatter` | correctifs (v0.17.1) |
+| Retard et « à l'approche » | `domain/DelayedDepartures` (`DelayedDepartureSource` : retards limités aux lignes favorites), `domain/DepartureSource.kt` (`mergeCachedDelays`), `domain/DeparturePresenter`, `ui/common/DepartureTextFormatter` | correctifs (v0.17.1) |
 | Actualisation au déverrouillage | `widget/UnlockRefresh`, `TbmieuxApplication` | S8 |
 | Mode démo (build debug) | `data/api/DemoApiInterceptor`, `app/app/src/debug/` | transverses |
 

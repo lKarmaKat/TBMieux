@@ -84,8 +84,10 @@ data class RefreshProblem(
  * Actualise les passages de tous les favoris (specs/04 « Mutualisation des requêtes ») :
  * - une seule requête `stop-monitoring` par arrêt physique distinct, toujours SANS `LineRef` (le cache est partagé avec le
  *   volet des arrêts proches, C7 : un quai n'est jamais écrit partiellement) ; `estimated-timetable` n'est demandé que pour
- *   les lignes favorites du quai (comme avant : environ 2 appels par ligne favorite), les retards des autres lignes venant de
- *   la dernière écriture complète du quai ([mergeCachedDelays]) ; la carte ([refreshQuays]) demande toutes les lignes ;
+ *   les lignes favorites du quai (environ 2 appels par ligne favorite ; avant C7, un quai à plusieurs lignes favorites partait
+ *   sans LineRef pour toutes les lignes de la réponse : le coût est meilleur ou égal). Les retards des autres lignes sont repris
+ *   du cache du quai (écrit par la carte ou par un favori) seulement si leur dernière mesure temps réel fraîche, tenue en
+ *   mémoire, a au plus 15 min ([mergeCachedDelays]) ; la carte ([refreshQuays]) demande toutes les lignes, sans fusion ;
  * - toutes les lignes et directions du quai sont conservées (passages échus depuis plus de 2 min exclus) : l'autre
  *   direction sert à détecter un favori « sens à vérifier » ; le filtrage par ligne et direction se fait à l'affichage ;
  * - un échec n'affecte que son arrêt (cache précédent conservé) ; les arrêts s'exécutent en parallèle, au plus

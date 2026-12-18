@@ -257,8 +257,15 @@ class MapNearbyRowsViewModelTest {
         cache.retainStops(setOf(manege.stopPointRef, manege2.stopPointRef, MapScenario.lointain.stopPointRef))
         runCurrent()
         assertEquals(before, vm.uiState.value.nearbyRows.getValue(group.stopPointRef))
+        // Relance terminée avec des donnees fraiches : les lignes sont reconstruites.
+        source.batches[quinconces.stopPointRef] = dev.karmakat.tbmieux.domain.DepartureBatch(
+            quinconces.stopPointRef, MapScenario.now, listOf(MapScenario.departure(MapScenario.l59, "0", null, 9)),
+        )
         gate.complete(Unit)
         runCurrent()
+        val after = vm.uiState.value.nearbyRows.getValue(group.stopPointRef)
+        assertEquals(listOf(9), after.first().departures.map { it.display.minutesAway })
+        assertTrue(after != before)
     }
 
     @Test
