@@ -31,7 +31,6 @@ import androidx.glance.text.FontWeight
 import androidx.glance.text.Text
 import androidx.glance.text.TextStyle
 import androidx.glance.unit.ColorProvider
-import dev.karmakat.tbmieux.R
 import dev.karmakat.tbmieux.domain.AlertLevel
 import kotlin.math.floor
 
@@ -39,20 +38,17 @@ import kotlin.math.floor
 internal val RowHeight = 52.dp
 internal val MinTouchTarget = 48.dp
 
-/** Hauteur réservée au repère « + N autres favoris » et à la ligne d'échec d'actualisation (hors hauteur d'une ligne de favori). */
-internal val MoreMarkerHeight = 18.dp
+/** Hauteur réservée à la ligne d'échec d'actualisation (hors hauteur d'une ligne de favori). */
 internal val FailureLineHeight = 16.dp
 
 /**
- * Nombre de favoris affichés sur [total] pour un widget de [height] : autant que la hauteur le permet. Si tout ne tient pas, le
- * repère « + N autres favoris » prend sa place en bas (donc une ligne de moins au besoin). Toujours au moins un favori.
+ * Nombre de favoris affichés sur [total] pour un widget de [height] : autant de lignes entières que la hauteur le permet, sans
+ * repère. La dernière ligne visible peut être coupée par le bas : elle signale que la liste défile. Toujours au moins un favori.
  * [reserved] : hauteur déjà prise par la ligne d'échec.
  */
 internal fun visibleFavorites(height: Dp, total: Int, reserved: Dp = 0.dp): Int {
-    val available = height.value - reserved.value
-    val fit = floor(available / RowHeight.value).toInt().coerceAtLeast(1)
-    if (total <= fit) return total
-    return floor((available - MoreMarkerHeight.value) / RowHeight.value).toInt().coerceAtLeast(1)
+    val fit = floor((height.value - reserved.value) / RowHeight.value).toInt().coerceAtLeast(1)
+    return minOf(total, fit)
 }
 
 /**
@@ -68,7 +64,6 @@ internal fun ListLayout(model: WidgetListUiModel, staticRows: Boolean = false) {
     val width = size.width
     val failed = model.refreshFailed && model.updatedText != null
     val visible = visibleFavorites(size.height, model.rows.size, if (failed) FailureLineHeight else 0.dp)
-    val hidden = model.rows.size - visible
     Column(
         modifier = GlanceModifier
             .fillMaxSize()
@@ -86,15 +81,6 @@ internal fun ListLayout(model: WidgetListUiModel, staticRows: Boolean = false) {
             LazyColumn(modifier = GlanceModifier.fillMaxWidth().defaultWeight()) {
                 items(model.rows, itemId = { it.favoriteId }) { row -> FavoriteRow(row, row.favoriteId == first, model, width) }
             }
-        }
-        if (hidden > 0) {
-            // Repère : favoris cachés (la liste défile). Le texte est lu tel quel par TalkBack, il n'a pas de cible propre.
-            Text(
-                text = LocalContext.current.resources.getQuantityString(R.plurals.widget_more_favorites, hidden, hidden),
-                style = TextStyle(color = colors.onSurfaceVariant, fontSize = 11.sp),
-                maxLines = 1,
-                modifier = GlanceModifier.fillMaxWidth().height(MoreMarkerHeight).padding(start = 10.dp),
-            )
         }
         if (failed) {
             Text(

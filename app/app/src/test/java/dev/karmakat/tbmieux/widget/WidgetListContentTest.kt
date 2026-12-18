@@ -227,54 +227,45 @@ class WidgetListContentTest {
         }
     }
 
-    // --- Nombre de favoris visibles et repère « + N autres favoris » -----------------------------------------------------
+    // --- Nombre de favoris visibles (aucun repère « + N autres favoris » : la dernière ligne coupée signale la suite) -------
 
     private fun manyFavorites(n: Int) = (1..n).map { data(favorite = favorite(id = it.toLong(), line = "$it", stop = "Arrêt $it")) }
 
     @Test
     fun `nombre de favoris visibles deduit de la hauteur reelle`() {
-        // 52 dp par ligne ; tout tient : aucun repère ; sinon le repère prend 18 dp
+        // 52 dp par ligne, lignes entières seulement : min(total, floor(hauteur / 52))
         assertEquals(3, visibleFavorites(160.dp, 3))
         assertEquals(2, visibleFavorites(110.dp, 2))
         assertEquals(5, visibleFavorites(260.dp, 5))
-        assertEquals(2, visibleFavorites(160.dp, 5)) // 160 - 18 = 142 -> 2 lignes
-        assertEquals(3, visibleFavorites(180.dp, 6)) // 162 -> 3
+        assertEquals(3, visibleFavorites(160.dp, 5)) // 160 / 52 = 3,07 -> 3 lignes
+        assertEquals(3, visibleFavorites(180.dp, 6)) // 3,46 -> 3
         assertEquals(1, visibleFavorites(40.dp, 4)) // jamais zéro
-        assertEquals(5, visibleFavorites(278.dp, 6))
+        assertEquals(5, visibleFavorites(278.dp, 6)) // 5,35 -> 5
     }
 
     @Test
-    fun `repere - plus de favoris que de place, N = favoris moins visibles`() {
+    fun `aucun repere « + N autres favoris » meme quand des favoris sont caches`() {
         val m = models(*manyFavorites(5).toTypedArray())
-        // 160 dp : 2 lignes + repère, 3 favoris cachés
         render(m, DpSize(250.dp, 160.dp)) {
-            onNode(hasText("+ 3 autres favoris")).assertExists()
-        }
-        render(m, DpSize(250.dp, 230.dp)) {
-            onNode(hasText("+ 1 autre favori")).assertExists()
-        }
-    }
-
-    @Test
-    fun `repere - absent quand tous les favoris tiennent`() {
-        render(models(*manyFavorites(3).toTypedArray()), DpSize(250.dp, 160.dp)) {
-            onNode(hasText("+ 0 autre favori")).assertDoesNotExist()
             (1..5).forEach { n ->
                 onNode(hasText("+ $n autre favori")).assertDoesNotExist()
                 onNode(hasText("+ $n autres favoris")).assertDoesNotExist()
             }
+            // la liste défile : tous les favoris sont composés
+            (1..5).forEach { onNode(hasText("Arrêt $it")).assertExists() }
         }
     }
 
     @Test
-    fun `repere dans le harnais statique - memes lignes visibles, sans les cachees`() = runGlanceAppWidgetUnitTest {
+    fun `harnais statique - memes lignes visibles que le calcul, sans les cachees ni repere`() = runGlanceAppWidgetUnitTest {
         setContext(context)
         setAppWidgetSize(DpSize(250.dp, 160.dp))
         provideComposable { WidgetContent(models(*manyFavorites(5).toTypedArray()), staticRows = true) }
         onNode(hasText("Arrêt 1")).assertExists()
         onNode(hasText("Arrêt 2")).assertExists()
-        onNode(hasText("Arrêt 3")).assertDoesNotExist()
-        onNode(hasText("+ 3 autres favoris")).assertExists()
+        onNode(hasText("Arrêt 3")).assertExists()
+        onNode(hasText("Arrêt 4")).assertDoesNotExist()
+        onNode(hasText("+ 2 autres favoris")).assertDoesNotExist()
     }
 
     @Test
@@ -288,10 +279,10 @@ class WidgetListContentTest {
     @Test
     fun `la ligne d'echec reduit la place des favoris`() {
         assertEquals(3, visibleFavorites(180.dp, 3, reserved = 0.dp))
-        // 180 - 16 = 164 -> 3 lignes tiennent encore ; avec 4 favoris : 164 - 18 = 146 -> 2
+        // 180 - 16 = 164 -> 3 lignes tiennent encore, avec 3 comme avec 4 favoris
         assertEquals(3, visibleFavorites(180.dp, 3, reserved = FailureLineHeight))
-        assertEquals(2, visibleFavorites(180.dp, 4, reserved = FailureLineHeight))
-        assertEquals(2, visibleFavorites(150.dp, 3, reserved = FailureLineHeight))
+        assertEquals(3, visibleFavorites(180.dp, 4, reserved = FailureLineHeight))
+        assertEquals(2, visibleFavorites(150.dp, 3, reserved = FailureLineHeight)) // 134 -> 2
     }
 
     // --- Passages qui tiennent dans la largeur --------------------------------------------------------------------------
