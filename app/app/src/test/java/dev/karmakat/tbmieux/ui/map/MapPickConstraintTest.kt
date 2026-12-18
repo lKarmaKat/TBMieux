@@ -47,6 +47,7 @@ class MapPickConstraintTest {
 
     private fun viewModel(constraint: PickConstraint?, schedule: FakeSchedule = this.schedule) = MapViewModel(
         pickMode = true,
+        nearbyRadiusMeters = Int.MAX_VALUE, // scénario étalé sur des kilomètres (rayon réel : NearbyDefaults)
         catalog = catalog,
         directions = DirectionResolver(
             departureSource = DepartureSource { _, _ -> error("pas de réseau") },

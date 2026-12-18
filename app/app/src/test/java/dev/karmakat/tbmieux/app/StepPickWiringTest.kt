@@ -68,6 +68,7 @@ class StepPickWiringTest {
         WorkManagerTestInitHelper.initializeTestWorkManager(context)
         (container.clock as SwitchableClock).use(TestClock(TripScenario.now))
         container.mapSurfaceOverride = surface
+        container.nearbyRadiusOverride = Int.MAX_VALUE // scénario étalé sur des kilomètres
         container.mapScheduleOverride = FakeSchedule(sequences = TripMapScenario.sequences())
         container.mapDepartureSourceOverride = DepartureSource { stop, _ -> DepartureBatch(stop, TripScenario.now, emptyList()) }
         TripMapScenario.seed(container)
@@ -80,6 +81,7 @@ class StepPickWiringTest {
         ShadowLooper.idleMainLooper()
         (container.clock as SwitchableClock).reset()
         container.mapSurfaceOverride = null
+        container.nearbyRadiusOverride = null
         container.mapScheduleOverride = null
         container.mapDepartureSourceOverride = null
     }

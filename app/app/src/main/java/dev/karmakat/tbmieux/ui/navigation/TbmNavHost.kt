@@ -575,6 +575,7 @@ private fun MapDestination(
                     departureCache = container.departureCache,
                     refreshDepartures = container.refreshDepartures,
                     nearbyRefreshInterval = MapViewModel.NEARBY_REFRESH_INTERVAL,
+                    nearbyRadiusMeters = container.nearbyRadiusOverride ?: dev.karmakat.tbmieux.domain.NearbyDefaults.RADIUS_METERS,
                 )
             }
         },

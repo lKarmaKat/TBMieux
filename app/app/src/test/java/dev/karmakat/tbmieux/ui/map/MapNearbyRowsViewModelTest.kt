@@ -49,6 +49,7 @@ class MapNearbyRowsViewModelTest {
 
     private fun viewModel(readCache: dev.karmakat.tbmieux.domain.DepartureCache = cache) = MapViewModel(
         pickMode = false,
+        nearbyRadiusMeters = Int.MAX_VALUE, // scénario étalé sur des kilomètres (rayon réel : NearbyDefaults)
         catalog = catalog,
         directions = DirectionResolver(
             departureSource = DepartureSource { _, _ -> error("pas de résolveur ici") },
@@ -190,6 +191,7 @@ class MapNearbyRowsViewModelTest {
         val alerts = dev.karmakat.tbmieux.testutil.FakeAlertCache()
         val vm = MapViewModel(
             pickMode = false, catalog = catalog,
+            nearbyRadiusMeters = Int.MAX_VALUE, // scénario étalé sur des kilomètres (rayon réel : NearbyDefaults)
             directions = DirectionResolver(DepartureSource { _, _ -> error("x") }, catalog, genericLabel = { if (it == "0") "Aller" else "Retour" }),
             gtfs = MapScenario.gtfs(), departures = DepartureSource { _, _ -> error("x") },
             favorites = FakeFavoriteRepository(), lastStop = FakeLastStopStore(), clock = clock, tickMillis = 0,
@@ -274,6 +276,7 @@ class MapNearbyRowsViewModelTest {
     fun `sans cache ni actualisation, la liste reste sans lignes`() = runTest(main.dispatcher) {
         val vm = MapViewModel(
             pickMode = false, catalog = catalog,
+            nearbyRadiusMeters = Int.MAX_VALUE, // scénario étalé sur des kilomètres (rayon réel : NearbyDefaults)
             directions = DirectionResolver(DepartureSource { _, _ -> error("x") }, catalog, genericLabel = { "Aller" }),
             gtfs = MapScenario.gtfs(), departures = DepartureSource { _, _ -> error("x") },
             favorites = FakeFavoriteRepository(), lastStop = FakeLastStopStore(), clock = clock, tickMillis = 0,

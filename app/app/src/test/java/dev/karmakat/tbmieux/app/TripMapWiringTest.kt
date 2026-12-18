@@ -81,6 +81,7 @@ class TripMapWiringTest {
         container.tripDepartureSourceOverride = sources
         container.tripTimetableSourceOverride = sources
         container.mapSurfaceOverride = surface
+        container.nearbyRadiusOverride = Int.MAX_VALUE // scénario étalé sur des kilomètres
         // Passages de la ligne L2 à l'arrêt C (étape 2) : dans 6 et 14 minutes.
         container.mapDepartureSourceOverride = DepartureSource { stop, _ ->
             stepFetches += stop
@@ -106,6 +107,7 @@ class TripMapWiringTest {
         container.tripDepartureSourceOverride = null
         container.tripTimetableSourceOverride = null
         container.mapSurfaceOverride = null
+        container.nearbyRadiusOverride = null
         container.mapDepartureSourceOverride = null
     }
 

@@ -181,11 +181,11 @@ class MapPositionScreenUiTest {
     fun `aucun arret proche - message avec le rayon et la recherche par nom en alternative`() {
         show(base.copy(userFix = here, userNearby = emptyList()))
         compose.onNode(hasTestTag(MAP_USER_NEARBY_EMPTY_TAG)).assertExists()
-        compose.onNodeWithText("Aucun arrêt à moins de 600 m", substring = true).assertExists()
+        compose.onNodeWithText("Aucun arrêt à moins de 300 m", substring = true).assertExists()
     }
 
     @Test
-    fun `arrets pas encore lus ou en echec - jamais Aucun arret a moins de 600 m`() {
+    fun `arrets pas encore lus ou en echec - jamais Aucun arret a moins de 300 m`() {
         show(base.copy(ready = false, stops = emptyList(), userFix = here))
         compose.onNodeWithText("Chargement des arrêts", substring = true).assertExists()
         compose.onNode(hasTestTag(MAP_USER_NEARBY_EMPTY_TAG)).assertDoesNotExist()
@@ -218,7 +218,7 @@ class MapPositionScreenUiTest {
         show(base.copy(userFix = here, userNearby = listOf(nearby("Manège", manege.stopPointRef, 12), nearby("Quinconces", MapScenario.quinconces.stopPointRef, 340))))
         val node = compose.onNode(hasTestTag(MAP_USER_FOUND_TAG)).fetchSemanticsNode()
         assertEquals(androidx.compose.ui.semantics.LiveRegionMode.Polite, node.config.getOrNull(SemanticsProperties.LiveRegion))
-        assertEquals("Position trouvée : 2 arrêts à moins de 600 m.", node.config.getOrNull(SemanticsProperties.Text)!!.joinToString("") { it.text })
+        assertEquals("Position trouvée : 2 arrêts à moins de 300 m.", node.config.getOrNull(SemanticsProperties.Text)!!.joinToString("") { it.text })
     }
 
     private fun sheetWithCouple() = StopSheet(

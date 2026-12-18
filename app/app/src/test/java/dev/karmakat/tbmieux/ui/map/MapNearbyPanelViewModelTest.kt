@@ -41,6 +41,7 @@ class MapNearbyPanelViewModelTest {
 
     private fun viewModel() = MapViewModel(
         pickMode = false,
+        nearbyRadiusMeters = Int.MAX_VALUE, // scénario étalé sur des kilomètres (rayon réel : NearbyDefaults)
         catalog = catalog,
         directions = DirectionResolver(
             departureSource = DepartureSource { _, _ -> error("pas de résolveur ici") },

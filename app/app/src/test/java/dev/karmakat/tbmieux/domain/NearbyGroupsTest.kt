@@ -32,12 +32,12 @@ class NearbyGroupsTest {
     fun `seuls les arrets dans le rayon, du plus proche au plus eloigne`() {
         val origin = GeoPoint(44.8400, -0.6400)
         val near = stop("1", "Proche", 44.8405, -0.6400, l1)      // ~56 m
-        val mid = stop("2", "Moyen", 44.8430, -0.6400, l1)        // ~334 m
+        val mid = stop("2", "Moyen", 44.8425, -0.6400, l1)        // ~278 m
         val far = stop("3", "Loin", 44.8460, -0.6400, l1)         // ~667 m : hors rayon
         val result = nearbyGroups(listOf(far, mid, near), origin)
         assertEquals(listOf("Proche", "Moyen"), result.map { it.name })
         assertEquals(55.6, result[0].distanceMeters.toDouble(), 1.0)
-        assertEquals(333.6, result[1].distanceMeters.toDouble(), 1.0)
+        assertEquals(278.0, result[1].distanceMeters.toDouble(), 1.0) // moyen deplace de 334 a 278 m : le rayon passe de 600 a 300 m
         assertTrue(result.zipWithNext().all { (x, y) -> x.distanceMeters <= y.distanceMeters })
     }
 
@@ -111,5 +111,53 @@ class NearbyGroupsTest {
     @Test
     fun `quinconces est a plusieurs kilometres de Merignac - jamais dans le rayon`() {
         assertTrue(nearbyGroups(MapScenario.stops, MapDefaults.MERIGNAC).none { it.name == quinconces.name })
+    }
+
+    // --- Rayon maximal de 300 m (NearbyDefaults.RADIUS_METERS), pour « Ma position » et pour le centre de la carte ---
+
+    private val origin = GeoPoint(44.84, -0.64)
+
+    /** Arrêt à [meters] mètres au nord de [origin] (un degré de latitude = 111 194,9 m en haversine). */
+    private fun northOf(ref: String, name: String, meters: Double) = stop(ref, name, origin.latitude + meters / 111_194.93, origin.longitude, l1)
+
+    @Test
+    fun `le rayon est de 300 m, une seule constante`() {
+        assertEquals(300, NearbyDefaults.RADIUS_METERS)
+    }
+
+    @Test
+    fun `Ma position - un arret a 299 m est liste, un arret a 301 m non`() {
+        val result = nearbyGroups(listOf(northOf("1", "Dedans", 299.0), northOf("2", "Dehors", 301.0)), origin)
+        assertEquals(listOf("Dedans"), result.map { it.name })
+    }
+
+    @Test
+    fun `centre de la carte - un arret a 299 m est liste, un arret a 301 m non`() {
+        val result = nearbyCenterGroups(listOf(northOf("1", "Dedans", 299.0), northOf("2", "Dehors", 301.0)), origin)
+        assertEquals(listOf("Dedans"), result.map { it.name })
+    }
+
+    @Test
+    fun `rien dans le rayon - liste vide, centre et position`() {
+        val far = listOf(northOf("1", "Loin", 700.0))
+        assertTrue(nearbyCenterGroups(far, origin).isEmpty())
+        assertTrue(nearbyGroups(far, origin).isEmpty())
+    }
+
+    @Test
+    fun `le rayon s'applique au groupe - un quai a 299 m suffit, un groupe dont le plus proche est a 301 m est exclu`() {
+        val dedans = listOf(northOf("1", "Mixte", 299.0), northOf("2", "Mixte", 450.0))
+        val dehors = listOf(northOf("3", "Autre", 301.0), northOf("4", "Autre", 450.0))
+        val result = nearbyCenterGroups(dedans + dehors, origin)
+        assertEquals(listOf("Mixte"), result.map { it.name })
+        // Le groupe garde tous ses quais, y compris celui au-dela du rayon : seul le quai le plus proche decide.
+        assertEquals(2, result.single().quays)
+    }
+
+    @Test
+    fun `le rayon s'ajoute aux plafonds - 8 groupes au centre, 12 pour Ma position`() {
+        val many = (1..15).map { northOf("$it", "Arret $it", 20.0 * it) } // 20 a 300 m : tous dans le rayon
+        assertEquals(8, nearbyCenterGroups(many, origin).size)
+        assertEquals(12, nearbyGroups(many, origin).size)
     }
 }

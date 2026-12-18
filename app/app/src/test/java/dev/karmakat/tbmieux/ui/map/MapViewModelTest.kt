@@ -58,6 +58,7 @@ class MapViewModelTest {
 
     private fun viewModel(pickMode: Boolean = false, tickMillis: Long = 0) = MapViewModel(
         pickMode = pickMode,
+        nearbyRadiusMeters = Int.MAX_VALUE, // scénario étalé sur des kilomètres (rayon réel : NearbyDefaults)
         catalog = catalog,
         directions = DirectionResolver(
             departureSource = DepartureSource { _, _ -> error("la fiche ne passe pas par le résolveur de sens") },

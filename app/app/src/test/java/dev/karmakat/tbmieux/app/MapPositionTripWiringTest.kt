@@ -113,6 +113,7 @@ class MapPositionTripWiringTest {
         WorkManagerTestInitHelper.initializeTestWorkManager(context)
         (container.clock as SwitchableClock).use(TestClock(MapScenario.now))
         container.mapSurfaceOverride = surface
+        container.nearbyRadiusOverride = Int.MAX_VALUE // scénario étalé sur des kilomètres
         container.mapScheduleOverride = MapScenario.schedule()
         container.mapDepartureSourceOverride = DepartureSource { stop, _ -> MapScenario.batch(stop) }
         container.locationProviderOverride = location
@@ -126,6 +127,7 @@ class MapPositionTripWiringTest {
         ShadowLooper.idleMainLooper()
         (container.clock as SwitchableClock).reset()
         container.mapSurfaceOverride = null
+        container.nearbyRadiusOverride = null
         container.mapScheduleOverride = null
         container.mapDepartureSourceOverride = null
         container.locationProviderOverride = null

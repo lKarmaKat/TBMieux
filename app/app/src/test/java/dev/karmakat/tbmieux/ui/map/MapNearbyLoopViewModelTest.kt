@@ -49,6 +49,7 @@ class MapNearbyLoopViewModelTest {
 
     private fun viewModel() = MapViewModel(
         pickMode = false,
+        nearbyRadiusMeters = Int.MAX_VALUE, // scénario étalé sur des kilomètres (rayon réel : NearbyDefaults)
         catalog = catalog,
         directions = DirectionResolver(DepartureSource { _, _ -> error("pas de résolveur ici") }, catalog, genericLabel = { if (it == "0") "Aller" else "Retour" }),
         gtfs = MapScenario.gtfs(),
@@ -129,6 +130,7 @@ class MapNearbyLoopViewModelTest {
         // Intervalle demande a 5 s : releve au minimum de 15 s ; le plafond par quai de RefreshDepartures reste vrai.
         val vm = MapViewModel(
             pickMode = false, catalog = catalog,
+            nearbyRadiusMeters = Int.MAX_VALUE, // scénario étalé sur des kilomètres (rayon réel : NearbyDefaults)
             directions = DirectionResolver(DepartureSource { _, _ -> error("non") }, catalog, genericLabel = { "x" }),
             gtfs = MapScenario.gtfs(), departures = DepartureSource { _, _ -> error("non") },
             favorites = FakeFavoriteRepository(), lastStop = FakeLastStopStore(), clock = clock, tickMillis = 0,

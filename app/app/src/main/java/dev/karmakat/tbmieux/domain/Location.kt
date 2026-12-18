@@ -28,7 +28,8 @@ fun interface LocationProvider {
 
 /** Constantes des arrêts proches de la position (valeurs de conception, specs/09 §3.2). */
 object NearbyDefaults {
-    const val RADIUS_METERS = 600
+    /** Rayon maximal des arrêts proches, pour « Ma position » ET le centre de la carte (distance du quai le plus proche du groupe) : 150 pour le réduire. */
+    const val RADIUS_METERS = 300
     const val LIMIT = 12
 }
 
@@ -44,8 +45,8 @@ data class NearbyGroup(
 )
 
 /**
- * Arrêts à moins de [radiusMeters] de [origin] (distance à vol d'oiseau, haversine), regroupés par nom normalisé comme la recherche
- * (S2) : un groupe garde la distance de son quai le plus proche et l'union des lignes (tri naturel). Du plus proche au plus éloigné
+ * Groupes d'arrêts dont le quai le plus proche est à moins de [radiusMeters] de [origin] (distance à vol d'oiseau, haversine), regroupés par nom
+ * normalisé comme la recherche (S2) : un groupe garde la distance de son quai le plus proche et l'union des lignes (tri naturel). Du plus proche au plus éloigné
  * (égalité : nom puis identifiant du quai), au plus [limit] groupes.
  */
 fun nearbyGroups(
@@ -56,9 +57,10 @@ fun nearbyGroups(
 ): List<NearbyGroup> =
     stops.asSequence()
         .map { it to distanceMeters(origin, it.position) }
-        .filter { it.second <= radiusMeters }
         .groupBy { normalizeForSearch(it.first.name) }
         .values
+        // Le rayon s'applique au GROUPE (quai le plus proche, D1) : un groupe gardé garde tous ses quais, même au-delà du rayon.
+        .filter { quays -> quays.minOf { it.second } <= radiusMeters }
         .map { quays ->
             val nearest = quays.minWith(compareBy({ it.second }, { it.first.stopPointRef }))
             NearbyGroup(

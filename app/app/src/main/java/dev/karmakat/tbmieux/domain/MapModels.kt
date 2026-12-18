@@ -34,9 +34,14 @@ object MapDefaults {
     const val NEARBY_COUNT = 8
 }
 
-/** Arrêts du centre de la carte : tous les arrêts regroupés par nom, sans rayon, du plus proche au plus éloigné. */
-fun nearbyCenterGroups(stops: List<MapStop>, center: GeoPoint, limit: Int = MapDefaults.NEARBY_COUNT): List<NearbyGroup> =
-    nearbyGroups(stops, center, radiusMeters = Int.MAX_VALUE, limit = limit)
+/** Arrêts du centre de la carte : regroupés par nom, à moins de [NearbyDefaults.RADIUS_METERS] (groupe : quai le plus proche), du plus proche au plus éloigné, au plus [limit]. */
+fun nearbyCenterGroups(
+    stops: List<MapStop>,
+    center: GeoPoint,
+    limit: Int = MapDefaults.NEARBY_COUNT,
+    radiusMeters: Int = NearbyDefaults.RADIUS_METERS,
+): List<NearbyGroup> =
+    nearbyGroups(stops, center, radiusMeters = radiusMeters, limit = limit)
 
 /**
  * Choix d'un arrêt d'étape sur la carte (C4, specs/09 §3.6) : la carte montre le tracé du couple [lineRef] + [directionRef] et

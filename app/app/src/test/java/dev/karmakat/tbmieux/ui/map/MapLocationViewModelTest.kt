@@ -45,6 +45,7 @@ class MapLocationViewModelTest {
 
     private fun viewModel(withProvider: Boolean = true, timeout: Long = MapViewModel.LOCATE_TIMEOUT_MILLIS, lastStop: FakeLastStopStore = FakeLastStopStore()) = MapViewModel(
         pickMode = false,
+        nearbyRadiusMeters = Int.MAX_VALUE, // scénario étalé sur des kilomètres (rayon réel : NearbyDefaults)
         catalog = catalog,
         directions = DirectionResolver(
             departureSource = DepartureSource { _, _ -> error("pas de résolveur ici") },

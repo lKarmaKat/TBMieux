@@ -18,7 +18,7 @@ class MapModelsTest {
     @Test
     fun `arrets du centre - deux quais de meme nom donnent une entree, distance du plus proche, lignes sans doublon, tri par distance`() {
         val center = MapScenario.manege2.position
-        val groups = nearbyCenterGroups(MapScenario.stops, center)
+        val groups = nearbyCenterGroups(MapScenario.stops, center, radiusMeters = Int.MAX_VALUE)
         assertEquals(MapScenario.stops.map { it.name }.map(::normalizeForSearch).distinct().size, groups.size)
         val manege = groups.single { normalizeForSearch(it.name) == normalizeForSearch(MapScenario.manege.name) }
         assertEquals(MapScenario.manege2.stopPointRef, manege.stopPointRef)
@@ -30,7 +30,7 @@ class MapModelsTest {
             manege.lines.map { it.lineRef }.toSet(),
         )
         assertTrue(groups.zipWithNext().all { (a, b) -> a.distanceMeters <= b.distanceMeters })
-        assertEquals(1, nearbyCenterGroups(MapScenario.stops, center, limit = 1).size)
+        assertEquals(1, nearbyCenterGroups(MapScenario.stops, center, limit = 1, radiusMeters = Int.MAX_VALUE).size)
         assertEquals(emptyList<NearbyGroup>(), nearbyCenterGroups(emptyList(), center))
     }
 

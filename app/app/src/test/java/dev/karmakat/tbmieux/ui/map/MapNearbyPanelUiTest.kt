@@ -132,14 +132,14 @@ class MapNearbyPanelUiTest {
     fun `pastille - pluriel, singulier et zero, texte et description`() {
         show(withNearby(3))
         compose.onNodeWithText("3 arrêts proches ▲", useUnmergedTree = true).assertExists()
-        assertEquals("3 arrêts à moins de 600 m.", description(MAP_PANEL_PILL_TAG))
+        assertEquals("3 arrêts à moins de 300 m.", description(MAP_PANEL_PILL_TAG))
         state = withNearby(1)
         compose.waitForIdle()
         compose.onNodeWithText("1 arrêt proche ▲", useUnmergedTree = true).assertExists()
         state = withNearby(0)
         compose.waitForIdle()
         compose.onNodeWithText("Aucun arrêt proche ▲", useUnmergedTree = true).assertExists()
-        assertEquals("Aucun arrêt à moins de 600 m de votre position.", description(MAP_PANEL_PILL_TAG))
+        assertEquals("Aucun arrêt à moins de 300 m de votre position.", description(MAP_PANEL_PILL_TAG))
         // Arrêts pas encore lus : jamais « Aucun arrêt proche ».
         state = state.copy(ready = false, stops = emptyList(), userNearby = emptyList())
         compose.waitForIdle()
@@ -148,7 +148,7 @@ class MapNearbyPanelUiTest {
 
     @Test
     fun `sans position - la pastille compte les arrets autour du centre de la carte`() {
-        show(state.copy(nearby = dev.karmakat.tbmieux.domain.nearbyCenterGroups(MapScenario.stops, GeoPoint(44.8401, -0.6402), 2)))
+        show(state.copy(nearby = dev.karmakat.tbmieux.domain.nearbyCenterGroups(MapScenario.stops, GeoPoint(44.8401, -0.6402), 2, radiusMeters = Int.MAX_VALUE)))
         compose.onNodeWithText("2 arrêts proches ▲", useUnmergedTree = true).assertExists()
     }
 
@@ -248,7 +248,7 @@ class MapNearbyPanelUiTest {
 
     @Test
     fun `pastille - sans position, description du nombre d'arrets proches du centre de la carte`() {
-        show(state.copy(nearby = dev.karmakat.tbmieux.domain.nearbyCenterGroups(MapScenario.stops, GeoPoint(44.8401, -0.6402), 2)))
+        show(state.copy(nearby = dev.karmakat.tbmieux.domain.nearbyCenterGroups(MapScenario.stops, GeoPoint(44.8401, -0.6402), 2, radiusMeters = Int.MAX_VALUE)))
         assertEquals("2 arrêts proches.", description(MAP_PANEL_PILL_TAG))
         assertEquals(null, node(MAP_PANEL_PILL_TAG).fetchSemanticsNode().config.getOrNull(SemanticsProperties.LiveRegion))
     }
@@ -258,7 +258,7 @@ class MapNearbyPanelUiTest {
         show(withNearby(3))
         val config = node(MAP_PANEL_PILL_TAG).fetchSemanticsNode().config
         assertEquals(androidx.compose.ui.semantics.LiveRegionMode.Polite, config.getOrNull(SemanticsProperties.LiveRegion))
-        assertEquals("3 arrêts à moins de 600 m.", description(MAP_PANEL_PILL_TAG))
+        assertEquals("3 arrêts à moins de 300 m.", description(MAP_PANEL_PILL_TAG))
         assertEquals("Effacer ma position", description(MAP_CLEAR_LOCATION_TAG))
         assertTrue(bounds(MAP_CLEAR_LOCATION_TAG).height / density() >= 47.5f)
         node(MAP_CLEAR_LOCATION_TAG).performSemanticsAction(SemanticsActions.OnClick)

@@ -218,6 +218,10 @@ class AppContainer(
     @Volatile
     var mapDepartureSourceOverride: DepartureSource? = null
 
+    /** Rayon des arrêts proches de la carte (tests de câblage au scénario étalé sur des kilomètres) ; `null` : [dev.karmakat.tbmieux.domain.NearbyDefaults.RADIUS_METERS]. */
+    @Volatile
+    var nearbyRadiusOverride: Int? = null
+
     /** Source des passages de la fiche d'arrêt : une requête `stop-monitoring` par arrêt ouvert, sans cache (règles de S3 à l'affichage). */
     val mapDepartureSource: DepartureSource by lazy {
         val real = delayedAwareDepartureSource

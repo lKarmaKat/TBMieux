@@ -46,6 +46,7 @@ class MapNearbyPassageViewModelTest {
     private fun TestScope.started(withCache: Boolean = true): MapViewModel {
         val vm = MapViewModel(
             pickMode = false,
+            nearbyRadiusMeters = Int.MAX_VALUE, // scénario étalé sur des kilomètres (rayon réel : NearbyDefaults)
             catalog = catalog,
             directions = DirectionResolver(DepartureSource { _, _ -> error("pas de résolveur ici") }, catalog, genericLabel = { if (it == "0") "Aller" else "Retour" }),
             gtfs = MapScenario.gtfs(),

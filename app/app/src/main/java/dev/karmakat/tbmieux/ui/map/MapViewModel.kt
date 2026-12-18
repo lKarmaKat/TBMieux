@@ -36,6 +36,7 @@ import dev.karmakat.tbmieux.domain.DepartureCache
 import dev.karmakat.tbmieux.domain.PickConstraint
 import dev.karmakat.tbmieux.domain.StopDepartures
 import dev.karmakat.tbmieux.domain.StopRow
+import dev.karmakat.tbmieux.domain.NearbyDefaults
 import dev.karmakat.tbmieux.domain.NearbyGroup
 import dev.karmakat.tbmieux.domain.RefreshDepartures
 import dev.karmakat.tbmieux.domain.buildStopRows
@@ -121,6 +122,8 @@ class MapViewModel(
     /** Position ponctuelle (C3), demandée seulement par [locate] ; `null` : « Ma position » indisponible (Unavailable). */
     private val locationProvider: LocationProvider? = null,
     private val locateTimeoutMillis: Long = LOCATE_TIMEOUT_MILLIS,
+    /** Rayon des arrêts proches (centre de la carte et « Ma position ») ; la valeur de l'application est [NearbyDefaults.RADIUS_METERS]. Les tests au scénario étalé sur des kilomètres le lèvent. */
+    private val nearbyRadiusMeters: Int = NearbyDefaults.RADIUS_METERS,
     /** Choix d'un arrêt d'étape de trajet (C4) : tracé de la ligne et arrêts limités au couple (et après la montée pour la descente). */
     private val pickConstraint: PickConstraint? = null,
     /** Ouverture depuis la fiche d'un favori (C4) : la fiche de cet arrêt s'ouvre dès que les arrêts sont lus. */
@@ -232,8 +235,8 @@ class MapViewModel(
                     camera = camera,
                     center = center,
                     zoom = zoom,
-                    nearby = nearbyCenterGroups(shown, center),
-                    userNearby = state.userFix?.let { nearbyGroups(shown, it.point) }.orEmpty(),
+                    nearby = nearbyCenterGroups(shown, center, radiusMeters = nearbyRadiusMeters),
+                    userNearby = state.userFix?.let { nearbyGroups(shown, it.point, radiusMeters = nearbyRadiusMeters) }.orEmpty(),
                     pickRoute = pick?.route,
                     pickOrderUnknown = pick?.orderUnknown ?: false,
                     pickNoStopAfter = pick?.noStopAfter ?: false,
@@ -455,7 +458,7 @@ class MapViewModel(
     fun onCameraIdle(latitude: Double, longitude: Double, zoom: Double) {
         _state.update {
             val center = GeoPoint(latitude, longitude)
-            it.copy(center = center, zoom = zoom, nearby = nearbyCenterGroups(it.stops, center))
+            it.copy(center = center, zoom = zoom, nearby = nearbyCenterGroups(it.stops, center, radiusMeters = nearbyRadiusMeters))
         }
         startNearbyRows()
     }
@@ -529,7 +532,7 @@ class MapViewModel(
             }
             when (result) {
                 is LocationResult.Found -> {
-                    _state.update { it.copy(locate = LocateStatus.Idle, userFix = result.fix, userNearby = nearbyGroups(it.stops, result.fix.point)) }
+                    _state.update { it.copy(locate = LocateStatus.Idle, userFix = result.fix, userNearby = nearbyGroups(it.stops, result.fix.point, radiusMeters = nearbyRadiusMeters)) }
                     moveCamera(result.fix.point, USER_ZOOM, _state.value.cover, follow = true)
                     startNearbyRows()
                 }

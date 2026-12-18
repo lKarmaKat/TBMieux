@@ -73,6 +73,7 @@ class MapNearbyPassageWiringTest {
         WorkManagerTestInitHelper.initializeTestWorkManager(context)
         (container.clock as SwitchableClock).use(TestClock(MapScenario.now))
         container.mapSurfaceOverride = surface
+        container.nearbyRadiusOverride = Int.MAX_VALUE // scénario étalé sur des kilomètres
         container.mapScheduleOverride = schedule
         container.mapDepartureSourceOverride = DepartureSource { stop, _ -> MapScenario.batch(stop) }
     }
@@ -84,6 +85,7 @@ class MapNearbyPassageWiringTest {
         ShadowLooper.idleMainLooper()
         (container.clock as SwitchableClock).reset()
         container.mapSurfaceOverride = null
+        container.nearbyRadiusOverride = null
         container.mapScheduleOverride = null
         container.mapDepartureSourceOverride = null
     }
