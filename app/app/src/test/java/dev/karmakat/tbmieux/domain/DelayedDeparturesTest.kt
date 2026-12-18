@@ -80,4 +80,22 @@ class DelayedDeparturesTest {
         val outcome = runCatching { cancelled.fetch(stop, line) }
         assertTrue(outcome.exceptionOrNull() is CancellationException)
     }
+
+    @Test
+    fun `retards limites aux lignes demandees - stop-monitoring complet, une requete estimated-timetable par ligne et par sens`() = runBlocking {
+        val other = "bordeaux:Line:34:LOC"
+        val a = Departure(line, "1", null, "A", now.plusSeconds(60), now.plusSeconds(60))
+        val b = Departure(other, "0", null, "B", now.plusSeconds(120), now.plusSeconds(120))
+        val asked = mutableListOf<Pair<String, String>>()
+        val requests = mutableListOf<String?>()
+        val source = DelayedDepartureSource(
+            delegate = { _, l -> requests += l; batch(a, b) },
+            timetables = TimetableSource { l, d -> asked += l to d; EstimatedTimetable(l, d, now, emptyList()) },
+            clock = clock,
+        )
+        val result = source.fetchDelayScoped(stop, setOf(line))
+        assertEquals(listOf<String?>(null), requests)
+        assertEquals(listOf(line to "0", line to "1"), asked)
+        assertEquals(listOf("A", "B"), result.departures.map { it.journeyRef })
+    }
 }

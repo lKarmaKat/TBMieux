@@ -44,11 +44,18 @@ class DelayedDepartureSource(
     private val timetables: TimetableSource,
     private val clock: Clock,
     private val directions: List<String> = listOf("0", "1"),
-) : DepartureSource {
+) : DelayScopedDepartureSource {
 
     override suspend fun fetch(stopPointRef: String, lineRef: String?): DepartureBatch {
         val batch = delegate.fetch(stopPointRef, lineRef)
-        val lines = if (lineRef != null) setOf(lineRef) else batch.departures.map { it.lineRef }.toSet()
+        return complete(batch, stopPointRef, if (lineRef != null) setOf(lineRef) else batch.departures.map { it.lineRef }.toSet())
+    }
+
+    /** `stop-monitoring` pour toutes les lignes du quai ; `estimated-timetable` seulement pour [delayLines] (coût réseau des favoris). */
+    override suspend fun fetchDelayScoped(stopPointRef: String, delayLines: Set<String>): DepartureBatch =
+        complete(delegate.fetch(stopPointRef, null), stopPointRef, delayLines)
+
+    private suspend fun complete(batch: DepartureBatch, stopPointRef: String, lines: Set<String>): DepartureBatch {
         if (lines.isEmpty()) return batch
         val known = batch.departures.mapNotNull { it.journeyRef }.toSet()
         val names = batch.departures.mapNotNull { d -> d.directionName?.let { d.directionRef to it } }.toMap()

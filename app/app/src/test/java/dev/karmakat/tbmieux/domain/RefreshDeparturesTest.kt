@@ -419,4 +419,95 @@ class RefreshDeparturesTest {
         assertEquals(setOf("S1"), invoking.await().succeeded)
         assertEquals(setOf("S1", "Q"), cache.current.keys)
     }
+
+    // --- Fusion des retards (favoris) ---
+
+    private class ScopedSource(val inner: FakeDepartureSource) : DelayScopedDepartureSource {
+        val scopes = mutableListOf<Pair<String, Set<String>>>()
+        override suspend fun fetch(stopPointRef: String, lineRef: String?) = inner.fetch(stopPointRef, lineRef)
+        override suspend fun fetchDelayScoped(stopPointRef: String, delayLines: Set<String>): DepartureBatch {
+            scopes += stopPointRef to delayLines
+            return inner.fetch(stopPointRef, null)
+        }
+    }
+
+    private fun theoretical(line: String, journey: String, secondsFromNow: Long) =
+        Departure(line, "0", "Dir", journey, null, now.plusSeconds(secondsFromNow))
+
+    private fun delayed(line: String, journey: String, aimedSeconds: Long, lateSeconds: Long) =
+        Departure(line, "0", "Dir", journey, now.plusSeconds(aimedSeconds + lateSeconds), now.plusSeconds(aimedSeconds))
+
+    @Test
+    fun `actualisation de favori - retards demandes pour les seules lignes favorites du quai`() = runTest {
+        fav("S1", "L1", "0")
+        val scoped = ScopedSource(source)
+        source.batches["S1"] = batch("S1", dep("L1", "0", 60), dep("L2", "0", 90))
+        RefreshDepartures(scoped, cache, favorites, clock)()
+        assertEquals(listOf("S1" to setOf("L1")), scoped.scopes)
+        assertEquals(setOf("L1", "L2"), cache.current.getValue("S1").departures.map { it.lineRef }.toSet())
+    }
+
+    @Test
+    fun `refreshQuays - temps reel de toutes les lignes, pas de portee limitee`() = runTest {
+        val scoped = ScopedSource(source)
+        RefreshDepartures(scoped, cache, favorites, clock).refreshQuays(setOf("S1"))
+        assertTrue(scoped.scopes.isEmpty())
+    }
+
+    private suspend fun favoriteRefreshWithPrevious(previous: StopDepartures?, fresh: List<Departure>): List<Departure> {
+        fav("S1", "L1", "0")
+        previous?.let { cache.put(it) }
+        source.batches["S1"] = batch("S1", *fresh.toTypedArray())
+        RefreshDepartures(ScopedSource(source), cache, favorites, clock)()
+        return cache.current.getValue("S1").departures
+    }
+
+    @Test
+    fun `fusion - une course non favorite garde le retard du cache precedent`() = runTest {
+        val previous = StopDepartures("S1", now.minusSeconds(60), now.minusSeconds(60), listOf(delayed("L2", "J2", 300, 240)))
+        val result = favoriteRefreshWithPrevious(previous, listOf(dep("L1", "0", 60), theoretical("L2", "J2", 300)))
+        val j2 = result.single { it.journeyRef == "J2" }
+        assertEquals(now.plusSeconds(540), j2.expectedAt)
+        assertEquals(now.plusSeconds(300), j2.aimedAt)
+    }
+
+    @Test
+    fun `fusion - une course absente des nouveaux stop-monitoring disparait, pas de passage fantome`() = runTest {
+        val previous = StopDepartures("S1", now.minusSeconds(60), now.minusSeconds(60), listOf(delayed("L2", "FANTOME", 300, 240)))
+        val result = favoriteRefreshWithPrevious(previous, listOf(dep("L1", "0", 60)))
+        assertEquals(listOf("L1-0-60"), result.map { it.journeyRef })
+    }
+
+    @Test
+    fun `fusion - sans cache precedent ou course inconnue, la course reste theorique`() = runTest {
+        val result = favoriteRefreshWithPrevious(null, listOf(theoretical("L2", "J2", 300)))
+        assertNull(result.single().expectedAt)
+        cache.retainStops(emptySet())
+        val other = StopDepartures("S1", now.minusSeconds(60), now.minusSeconds(60), listOf(delayed("L2", "AUTRE", 300, 240)))
+        cache.put(other)
+        source.batches["S1"] = batch("S1", theoretical("L2", "J2", 300))
+        clock.advance(Duration.ofSeconds(20))
+        RefreshDepartures(ScopedSource(source), cache, favorites, clock)()
+        assertNull(cache.current.getValue("S1").departures.single { it.journeyRef == "J2" }.expectedAt)
+    }
+
+    @Test
+    fun `fusion - un retard plus ancien que 15 minutes n'est pas repris, 15 minutes pile oui`() = runTest {
+        val old = Duration.ofMinutes(15).plusSeconds(1)
+        val tooOld = StopDepartures("S1", now.minus(old), now.minus(old), listOf(delayed("L2", "J2", 600, 240)))
+        assertNull(favoriteRefreshWithPrevious(tooOld, listOf(theoretical("L2", "J2", 600))).single { it.journeyRef == "J2" }.expectedAt)
+        cache.retainStops(emptySet())
+        val limit = Duration.ofMinutes(15)
+        cache.put(StopDepartures("S1", now.minus(limit), now.minus(limit), listOf(delayed("L2", "J2", 600, 240))))
+        source.batches["S1"] = batch("S1", theoretical("L2", "J2", 600))
+        RefreshDepartures(ScopedSource(source), cache, favorites, clock)()
+        assertEquals(now.plusSeconds(840), cache.current.getValue("S1").departures.single { it.journeyRef == "J2" }.expectedAt)
+    }
+
+    @Test
+    fun `fusion - la ligne favorite n'est jamais fusionnee, elle garde le frais`() = runTest {
+        val previous = StopDepartures("S1", now.minusSeconds(60), now.minusSeconds(60), listOf(delayed("L1", "J1", 300, 240)))
+        val result = favoriteRefreshWithPrevious(previous, listOf(theoretical("L1", "J1", 300)))
+        assertNull(result.single { it.journeyRef == "J1" }.expectedAt)
+    }
 }

@@ -83,8 +83,9 @@ data class RefreshProblem(
 /**
  * Actualise les passages de tous les favoris (specs/04 « Mutualisation des requêtes ») :
  * - une seule requête `stop-monitoring` par arrêt physique distinct, toujours SANS `LineRef` (le cache est partagé avec le
- *   volet des arrêts proches, C7 : un quai n'est jamais écrit partiellement) ; le coût `estimated-timetable` des favoris en
- *   dépend (décision en attente, voir la fiche C7 T4) ;
+ *   volet des arrêts proches, C7 : un quai n'est jamais écrit partiellement) ; `estimated-timetable` n'est demandé que pour
+ *   les lignes favorites du quai (comme avant : environ 2 appels par ligne favorite), les retards des autres lignes venant de
+ *   la dernière écriture complète du quai ([mergeCachedDelays]) ; la carte ([refreshQuays]) demande toutes les lignes ;
  * - toutes les lignes et directions du quai sont conservées (passages échus depuis plus de 2 min exclus) : l'autre
  *   direction sert à détecter un favori « sens à vérifier » ; le filtrage par ligne et direction se fait à l'affichage ;
  * - un échec n'affecte que son arrêt (cache précédent conservé) ; les arrêts s'exécutent en parallèle, au plus
@@ -245,7 +246,9 @@ class RefreshDepartures(
      */
     private suspend fun refreshStop(stopPointRef: String, lineRefs: Set<String>?): RefreshFailure? {
         val batch = try {
-            source.fetch(stopPointRef, null)
+            // Favoris : retards (`estimated-timetable`) pour leurs seules lignes, comme avant ; les autres lignes du quai
+            // reprennent le retard de la dernière écriture complète (fusion ci-dessous). Carte : toutes les lignes.
+            if (lineRefs != null && source is DelayScopedDepartureSource) source.fetchDelayScoped(stopPointRef, lineRefs) else source.fetch(stopPointRef, null)
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
@@ -253,7 +256,19 @@ class RefreshDepartures(
         }
         return try {
             val now = clock.instant()
-            val useful = batch.departures.filter { departure ->
+            val previous = if (lineRefs != null && source is DelayScopedDepartureSource) {
+                try {
+                    cache.observe(setOf(stopPointRef)).first().firstOrNull()
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: Exception) {
+                    null
+                }
+            } else {
+                null
+            }
+            val merged = if (lineRefs != null) mergeCachedDelays(batch.departures, previous, lineRefs, now) else batch.departures
+            val useful = merged.filter { departure ->
                 (departure.expectedAt ?: departure.aimedAt)?.let { it >= now.minus(EXPIRY_GRACE) } == true
             }
             cache.replaceStop(stopPointRef, batch.responseAt, now, useful)
