@@ -55,10 +55,12 @@ Le widget utilise des tailles réactives (`SizeMode.Exact` : la taille réelle d
 
 ### Éléments communs
 
-- Pendant l'actualisation, le bouton affiche un indicateur de chargement.
+- **Bouton pendant une actualisation** : plus d'indicateur tournant. Tant qu'une actualisation demandée est signalée en cours (au plus 20 s, voir `REFRESH_INDICATOR_TIMEOUT`), la flèche est **fixe et grisée** (couleur secondaire). Elle redevient normale dès que l'actualisation se termine, ou au plus tard 20 s après son lancement.
+- **Appui pendant une actualisation en cours** : aucune nouvelle requête ; l'activité relais affiche un **toast** « Actualisation déjà en cours » (texte dans `strings.xml`) puis se ferme. Un appui hors de cette période lance l'actualisation normalement (plafonds habituels, voir `WidgetRefresher`).
+- Limite assumée : la flèche ne reste pas grisée 20 s **après** la fin d'une actualisation (cela exigerait un redessin programmé, peu fiable sur HyperOS). Une actualisation qui se termine en moins de 20 s rend la flèche normale aussitôt.
 - **Indicateur de perturbation** : le point rouge sur la pastille (voir ci-dessus) ; un appui ouvre E3 du favori.
 - Pas de favori : « Aucun favori — touchez pour configurer » (compact, à toute taille).
-- Le fonctionnement et la rapidité du bouton d'actualisation sont **hors périmètre** de cette tranche (à traiter à part).
+- La **rapidité** du bouton d'actualisation reste **hors périmètre** (à traiter à part). Le retour visuel décrit ci-dessus (flèche grisée, toast) est dans le périmètre.
 
 ## Problème du temps qui passe entre deux rafraîchissements
 
