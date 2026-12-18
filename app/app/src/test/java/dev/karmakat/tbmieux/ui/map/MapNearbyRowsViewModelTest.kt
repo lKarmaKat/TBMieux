@@ -310,6 +310,34 @@ class MapNearbyRowsViewModelTest {
         assertTrue(seen.none { it.nearbyRows.isNotEmpty() && it.nearbyPending.isEmpty() && it.nearbyRows.values.flatten().any { r -> r.unavailable } })
     }
 
+    /** Toutes les lectures du cache restent suspendues tant que [gate] n'est pas levée (lecture post-refresh comprise). */
+    private class BlockedObserveCache(private val inner: FakeDepartureCache, val gate: kotlinx.coroutines.CompletableDeferred<Unit>) : dev.karmakat.tbmieux.domain.DepartureCache by inner {
+        override fun observe(stopPointRefs: Collection<String>) = inner.observe(stopPointRefs).onEach { gate.await() }
+    }
+
+    @Test
+    fun `annulation pendant la lecture post-refresh - le nouveau centre garde son attente, rien de l'ancien centre n'apparait`() = runTest(main.dispatcher) {
+        catalog.mapStopList = (1..12).map { i -> MapStop("Q$i", null, "Arret $i", 44.84 + i * 0.0005, -0.64, listOf(l1)) }
+        val blocked = BlockedObserveCache(cache, kotlinx.coroutines.CompletableDeferred())
+        val vm = started(blocked)
+        val first = vm.uiState.value.nearby.map { it.stopPointRef }.toSet()
+        assertEquals(first, vm.uiState.value.nearbyPending)
+        vm.onCameraIdle(44.8460, -0.64, 15.0) // annule la tâche dont la lecture post-refresh attend
+        runCurrent()
+        val second = vm.uiState.value.nearby.map { it.stopPointRef }.toSet()
+        assertTrue(first != second)
+        assertEquals(second, vm.uiState.value.nearbyPending)
+        assertTrue(vm.uiState.value.nearbyRows.keys.none { it in first - second })
+        // Cran réduit pendant la même attente : l'attente est vidée, aucune ligne n'est écrite.
+        vm.setNearbyDetent(dev.karmakat.tbmieux.domain.SheetDetent.Collapsed)
+        runCurrent()
+        assertTrue(vm.uiState.value.nearbyPending.isEmpty())
+        assertTrue(vm.uiState.value.nearbyRows.isEmpty())
+        blocked.gate.complete(Unit)
+        runCurrent()
+        assertTrue(vm.uiState.value.nearbyRows.isEmpty())
+    }
+
     @Test
     fun `cran reduit pendant un chargement bloque - l'attente est videe, la reouverture relance`() = runTest(main.dispatcher) {
         stocked()
