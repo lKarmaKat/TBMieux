@@ -425,7 +425,7 @@ class MapLibreSurface : MapSurface {
                 PropertyFactory.circleRadius(
                     Expression.step(Expression.get("point_count"), Expression.literal(15f), Expression.stop(10, 18f), Expression.stop(50, 22f)),
                 ),
-            ).also { it.minZoom = MapDefaults.MIN_STOP_ZOOM.toFloat() },
+            ), // groupes à chiffres : à tout zoom (sous 14, seuls les groupes sont dessinés)
         )
         if (withText) {
             style.addLayer(
@@ -435,7 +435,7 @@ class MapLibreSurface : MapSurface {
                     PropertyFactory.textSize(13f),
                     PropertyFactory.textColor(palette.clusterText),
                     PropertyFactory.textAllowOverlap(true),
-                ).also { it.minZoom = MapDefaults.MIN_STOP_ZOOM.toFloat() },
+                ),
             )
         }
         style.addLayer(

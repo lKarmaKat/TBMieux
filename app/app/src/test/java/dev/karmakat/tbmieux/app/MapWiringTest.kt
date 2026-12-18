@@ -48,7 +48,6 @@ import dev.karmakat.tbmieux.ui.map.MAP_SCREEN_TAG
 import dev.karmakat.tbmieux.ui.map.MAP_SEARCH_TAG
 import dev.karmakat.tbmieux.ui.map.MAP_SHEET_CLOSE_TAG
 import dev.karmakat.tbmieux.ui.map.MAP_SHEET_TAG
-import dev.karmakat.tbmieux.ui.map.MAP_ZOOM_HINT_TAG
 import dev.karmakat.tbmieux.ui.map.coupleTag
 import dev.karmakat.tbmieux.ui.map.mapNearbyTag
 import dev.karmakat.tbmieux.ui.map.mapResultTag
@@ -431,15 +430,13 @@ class MapWiringTest {
     }
 
     @Test
-    fun `message de zoom - affiche sous le seuil, masque au-dessus`() {
+    fun `sous le seuil de zoom - aucune pastille de message sur la carte`() {
         seed()
         openMapFromHome()
-        compose.onNode(hasTestTag(MAP_ZOOM_HINT_TAG)).assertDoesNotExist()
         surface.callbacks!!.onCameraIdle(44.84, -0.64, 12.0)
-        waitForTag(MAP_ZOOM_HINT_TAG)
-        compose.onNodeWithText("Zoomez pour voir les arrêts de la zone").assertExists()
-        surface.callbacks!!.onCameraIdle(44.84, -0.64, 15.0)
-        waitFor("message masqué") { compose.onNode(hasTestTag(MAP_ZOOM_HINT_TAG)).assertDoesNotExist() }
+        waitFor("carte au zoom bas") { compose.onNode(hasTestTag(MAP_SEARCH_TAG)).assertExists() }
+        compose.onNodeWithText("Zoomez pour voir les arrêts de la zone").assertDoesNotExist()
+        compose.onNodeWithText("Zoomez pour voir plus d'arrêts").assertDoesNotExist()
     }
 
     @Test

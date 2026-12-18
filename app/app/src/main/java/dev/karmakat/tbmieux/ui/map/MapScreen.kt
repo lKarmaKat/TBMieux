@@ -126,7 +126,6 @@ import kotlinx.coroutines.launch
 
 const val MAP_SCREEN_TAG = "map_screen"
 const val MAP_SEARCH_TAG = "map_search_field"
-const val MAP_ZOOM_HINT_TAG = "map_zoom_hint"
 const val MAP_ATTRIBUTION_TAG = "map_attribution"
 const val MAP_BASE_UNAVAILABLE_TAG = "map_base_unavailable"
 const val MAP_BASE_DETAIL_TAG = "map_base_detail"
@@ -518,7 +517,6 @@ private fun Pills(state: MapUiState, baseMapAvailable: Boolean, onRetryLoad: () 
                     TextButton(onClick = onRetryLoad, Modifier.defaultMinSize(minHeight = 48.dp)) { Text(stringResource(R.string.map_retry)) }
                 }
             }
-            state.ready && state.showZoomHint && state.stops.isNotEmpty() -> Pill(stringResource(R.string.map_zoom_hint), Modifier.testTag(MAP_ZOOM_HINT_TAG))
         }
         // Choix d'un arrêt d'étape (C4) : ce que la carte propose.
         state.pickConstraint?.let { constraint ->

@@ -22,7 +22,7 @@ object MapDefaults {
     /** Zoom initial : un quartier. */
     const val DEFAULT_ZOOM = 14.5
 
-    /** Sous ce zoom, aucun arrêt n'est dessiné et « Zoomez pour voir les arrêts de la zone » s'affiche. */
+    /** Sous ce zoom, aucun arrêt individuel n'est dessiné : la carte n'affiche que des groupes à chiffres (D4), sans pastille. */
     const val MIN_STOP_ZOOM = 14.0
 
     /** En dessous, les arrêts proches sont regroupés en amas. */
@@ -202,6 +202,7 @@ data class MapUiState(
     /** Faux tant que les arrêts ne sont pas lus (chargement, échec, référentiel vide) : « aucun arrêt proche » n'est alors pas une réponse. */
     val stopsAvailable: Boolean get() = ready && !loadFailed && stops.isNotEmpty()
 
+    /** Zoom sous le seuil : réservé au message « Zoomez pour voir les arrêts de la zone » de l'onglet « Dans la zone » (D4, D11, non réalisé) ; plus de pastille sur la carte. */
     val showZoomHint: Boolean get() = zoom < MapDefaults.MIN_STOP_ZOOM
 
     /** Jour courant (Europe/Paris) selon l'horloge de l'application. */
