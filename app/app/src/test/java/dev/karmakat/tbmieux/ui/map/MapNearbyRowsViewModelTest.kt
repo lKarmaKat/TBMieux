@@ -204,6 +204,64 @@ class MapNearbyRowsViewModelTest {
     }
 
     @Test
+    fun `une ecriture au cran reduit ne change pas les lignes`() = runTest(main.dispatcher) {
+        stocked()
+        val vm = started()
+        val before = vm.uiState.value.nearbyRows
+        vm.setNearbyDetent(dev.karmakat.tbmieux.domain.SheetDetent.Collapsed)
+        runCurrent()
+        cache.put(StopDepartures(quinconces.stopPointRef, MapScenario.now, MapScenario.now, listOf(MapScenario.departure(MapScenario.l59, "1", null, 3))))
+        runCurrent()
+        assertEquals(before, vm.uiState.value.nearbyRows)
+    }
+
+    @Test
+    fun `les lignes sont elaguees aux groupes courants apres un changement de liste`() = runTest(main.dispatcher) {
+        catalog.mapStopList = (1..12).map { i -> MapStop("Q$i", null, "Arret $i", 44.84 + i * 0.0005, -0.64, listOf(l1)) }
+        val vm = started()
+        val first = vm.uiState.value.nearby.map { it.stopPointRef }.toSet()
+        vm.onCameraIdle(44.8460, -0.64, 15.0)
+        runCurrent()
+        val second = vm.uiState.value.nearby.map { it.stopPointRef }.toSet()
+        assertTrue(first != second)
+        assertEquals(second, vm.uiState.value.nearbyRows.keys)
+    }
+
+    @Test
+    fun `quai purge qui echoue - une seule tentative, pas de rafale sur des deplacements de meme liste`() = runTest(main.dispatcher) {
+        stocked()
+        val vm = started()
+        source.errors[quinconces.stopPointRef] = DepartureFetchException(RefreshFailure.Network, "hors ligne")
+        cache.retainStops(setOf(manege.stopPointRef, manege2.stopPointRef, MapScenario.lointain.stopPointRef))
+        runCurrent()
+        assertEquals(1, source.calls.count { it.stopPointRef == quinconces.stopPointRef } - 1)
+        val after = source.calls.size
+        repeat(3) {
+            vm.onCameraIdle(manege.latitude, manege.longitude, 15.0 + it)
+            runCurrent()
+        }
+        assertEquals(after, source.calls.size)
+    }
+
+    @Test
+    fun `quai purge en cours de relance - les lignes precedentes restent affichees`() = runTest(main.dispatcher) {
+        stocked()
+        val vm = started()
+        val group = vm.uiState.value.nearby.first { it.name == "Quinconces" }
+        val gate = kotlinx.coroutines.CompletableDeferred<Unit>()
+        source.beforeAnswer = { if (it == quinconces.stopPointRef) gate.await() }
+        cache.put(StopDepartures(quinconces.stopPointRef, MapScenario.now, MapScenario.now, listOf(MapScenario.departure(MapScenario.l59, "0", null, 5))))
+        runCurrent()
+        val before = vm.uiState.value.nearbyRows.getValue(group.stopPointRef)
+        assertTrue(before.any { it.departures.isNotEmpty() })
+        cache.retainStops(setOf(manege.stopPointRef, manege2.stopPointRef, MapScenario.lointain.stopPointRef))
+        runCurrent()
+        assertEquals(before, vm.uiState.value.nearbyRows.getValue(group.stopPointRef))
+        gate.complete(Unit)
+        runCurrent()
+    }
+
+    @Test
     fun `sans cache ni actualisation, la liste reste sans lignes`() = runTest(main.dispatcher) {
         val vm = MapViewModel(
             pickMode = false, catalog = catalog,

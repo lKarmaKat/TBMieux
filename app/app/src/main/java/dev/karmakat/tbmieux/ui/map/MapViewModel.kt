@@ -273,7 +273,13 @@ class MapViewModel(
                 combine(cache.observe(quayRefs), _state.map { it.alerts to it.alertsFetchedAt }.distinctUntilChanged()) { read, alerts -> read to alerts }
                     .collect { (read, alertState) ->
                         val now = clock.instant()
+                        val present = read.map { it.stopPointRef }.toSet()
+                        val vanished = seen - present
+                        val previous = _state.value.nearbyRows
                         val rows = groups.associate { group ->
+                            // Quai purgé en cours de relance : on garde les lignes précédentes (pas de clignotement).
+                            val before = previous[group.stopPointRef]
+                            if (before != null && group.quayRefs.any { it in vanished }) return@associate group.stopPointRef to before
                             group.stopPointRef to buildStopRows(
                                 couples = couples.getValue(group.stopPointRef),
                                 expectedQuays = group.quayRefs,
@@ -284,8 +290,6 @@ class MapViewModel(
                             )
                         }
                         _state.update { it.copy(nearbyRows = rows) }
-                        val present = read.map { it.stopPointRef }.toSet()
-                        val vanished = seen - present
                         seen.retainAll(present)
                         seen += present
                         if (vanished.isNotEmpty()) launch { refreshQuaysSafely(vanished) }
