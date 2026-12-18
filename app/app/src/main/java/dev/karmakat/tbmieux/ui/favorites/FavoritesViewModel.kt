@@ -157,6 +157,7 @@ class FavoritesViewModel(
     /** Une actualisation est en cours (silencieuse ou non) : garde contre les appels concurrents. */
     private var inFlight = false
     private var liveJob: Job? = null
+    private var currentRefresh: Job? = null
 
     /** Top émis toutes les [tickInterval] tant que le flux est collecté (écran visible) : déclenche le recalcul. */
     private val ticker: Flow<Unit> = flow {
@@ -262,13 +263,13 @@ class FavoritesViewModel(
      * contournée, pour ne pas laisser « Passages non chargés » jusqu'à 30 s.
      */
     fun onScreenStarted() {
-        startLiveRefresh()
         val last = lastRefreshStartedAt
-        if (last == null || Duration.between(last, clock.instant()) >= autoRefreshInterval) {
+        val opening: Job? = if (last == null || Duration.between(last, clock.instant()) >= autoRefreshInterval) {
             refresh(force = false)
-            return
+        } else {
+            viewModelScope.launch { if (hasUnfetchedFavorite()) refresh(force = false)?.join() }
         }
-        viewModelScope.launch { if (hasUnfetchedFavorite()) refresh(force = false) }
+        startLiveRefresh(opening)
     }
 
     /** Sortie de l'écran (ON_STOP) : arrête l'actualisation automatique. */
@@ -279,9 +280,11 @@ class FavoritesViewModel(
 
     /**
      * Actualisation automatique tant que l'écran est visible (specs/02, v0.20) : le délai est lu à l'ouverture de l'écran ;
-     * 0 = désactivée. Chaque tour est silencieux et sauté si une actualisation est déjà en cours.
+     * 0 = désactivée ; une valeur positive est plafonnée en dessous à [MIN_LIVE_SECONDS]. Le délai se mesure de la fin
+     * d'un tour (ou de l'actualisation d'ouverture, [opening]) au début du suivant. Chaque tour est silencieux et sauté si
+     * une actualisation est déjà en cours.
      */
-    private fun startLiveRefresh() {
+    private fun startLiveRefresh(opening: Job?) {
         liveJob?.cancel()
         liveJob = viewModelScope.launch {
             val seconds = try {
@@ -292,9 +295,12 @@ class FavoritesViewModel(
                 0
             }
             if (seconds <= 0) return@launch
+            val delayMillis = maxOf(seconds, MIN_LIVE_SECONDS) * 1_000L
+            opening?.join()
+            currentRefresh?.join()
             while (true) {
-                delay(seconds * 1_000L)
-                refresh(force = false, silent = true)
+                delay(delayMillis)
+                refresh(force = false, silent = true)?.join()
             }
         }
     }
@@ -309,34 +315,50 @@ class FavoritesViewModel(
         }
     }
 
-    /** Tirer pour rafraîchir : toujours exécuté (sans plafond), sauf si une actualisation est déjà en cours. */
-    fun refresh() = refresh(force = true)
+    /** Tirer pour rafraîchir : toujours exécuté (sans plafond) ; pendant une actualisation en cours, seul l'indicateur s'affiche. */
+    fun refresh() {
+        refresh(force = true)
+    }
 
-    /** @param silent actualisation périodique : pas d'indicateur de chargement (un échec reste signalé). */
-    private fun refresh(force: Boolean, silent: Boolean = false) {
-        if (inFlight) return
+    /**
+     * @param silent actualisation périodique : pas d'indicateur de chargement (un échec reste signalé).
+     * @return la tâche en cours (lancée ici ou déjà en cours : le tour est alors sauté).
+     */
+    private fun refresh(force: Boolean, silent: Boolean = false): Job? {
+        if (inFlight) {
+            // Tirer pour rafraîchir pendant une actualisation silencieuse : l'indicateur s'affiche jusqu'à sa fin.
+            if (!silent) refreshState.update { it.copy(refreshing = true) }
+            return currentRefresh
+        }
         inFlight = true
         lastRefreshStartedAt = clock.instant()
         if (!silent) refreshState.update { it.copy(refreshing = true) }
         alertRefresh.launch(viewModelScope, force)
-        viewModelScope.launch {
-            val problem = try {
-                val result = refreshDepartures(force = force)
-                result.dominantFailure?.let { RefreshProblem(it, partial = result.succeeded.isNotEmpty()) }
-            } catch (e: CancellationException) {
+        val job = viewModelScope.launch {
+            try {
+                val problem = try {
+                    val result = refreshDepartures(force = force)
+                    result.dominantFailure?.let { RefreshProblem(it, partial = result.succeeded.isNotEmpty()) }
+                } catch (e: CancellationException) {
+                    refreshState.update { it.copy(refreshing = false) }
+                    throw e
+                } catch (e: Exception) {
+                    RefreshProblem(RefreshFailure.Storage, partial = false)
+                }
+                refreshState.value = RefreshState(refreshing = false, problem = problem)
+            } finally {
                 inFlight = false
-                refreshState.update { it.copy(refreshing = false) }
-                throw e
-            } catch (e: Exception) {
-                RefreshProblem(RefreshFailure.Storage, partial = false)
             }
-            inFlight = false
-            refreshState.value = RefreshState(refreshing = false, problem = problem)
         }
+        currentRefresh = job
+        return job
     }
 
     companion object {
         val DEFAULT_TICK: Duration = Duration.ofSeconds(15)
         val DEFAULT_AUTO_REFRESH_INTERVAL: Duration = Duration.ofSeconds(30)
+
+        /** Borne basse de l'actualisation automatique : le plafond d'un appel par arrêt toutes les 15 s. */
+        const val MIN_LIVE_SECONDS = 15
     }
 }

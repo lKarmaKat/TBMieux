@@ -5,6 +5,8 @@ import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsNotSelected
+import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.junit4.createEmptyComposeRule
 import androidx.compose.ui.test.onNodeWithText
@@ -195,6 +197,26 @@ class MainActivityWiringTest {
             ShadowLooper.idleMainLooper()
             workManager.getWorkInfosForUniqueWork(dev.karmakat.tbmieux.work.ReferentielScheduler.INITIAL_NAME).get().isNotEmpty()
         }
+    }
+
+    @Test
+    fun `E5 - cocher 1 minute pour l'actualisation a l'ecran la memorise dans les preferences et l'affiche coche`() {
+        val container = (context as TbmieuxApplication).container
+        openSettings()
+        compose.onNodeWithText("30 secondes").performScrollTo().assertIsSelected() // défaut : valeur absente
+        compose.onNodeWithText("1 minute").performScrollTo().performClick()
+        awaitUntil("délai mémorisé") {
+            compose.waitForIdle()
+            ShadowLooper.idleMainLooper()
+            runBlocking { container.liveRefreshPreferences.seconds.first() } == 60
+        }
+        // Relu par le ViewModel réel : le choix affiché suit la préférence.
+        awaitUntil("1 minute coché") {
+            compose.waitForIdle()
+            ShadowLooper.idleMainLooper()
+            runCatching { compose.onNodeWithText("1 minute").assertIsSelected() }.isSuccess
+        }
+        compose.onNodeWithText("30 secondes").assertIsNotSelected()
     }
 
     @Test

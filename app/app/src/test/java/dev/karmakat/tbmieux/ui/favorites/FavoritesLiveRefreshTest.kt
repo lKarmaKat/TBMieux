@@ -25,6 +25,7 @@ import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 
@@ -131,12 +132,74 @@ class FavoritesLiveRefreshTest {
             vm.onScreenStarted()
             runCurrent()
             assertEquals(1, source.calls.size)
-            advance(Duration.ofSeconds(60)) // deux tours tombent pendant l'appel d'ouverture
+            advance(Duration.ofSeconds(60)) // le délai ne démarre qu'à la fin de l'appel d'ouverture (100 s)
             assertEquals(1, source.calls.size)
-            advance(Duration.ofSeconds(45)) // l'appel d'ouverture est fini (100 s) ; tour de 120 s pas encore
-            advance(Duration.ofSeconds(15))
+            vm.refresh() // tirer pour rafraîchir pendant l'appel : pas de second appel concurrent
+            runCurrent()
+            assertEquals(1, source.calls.size)
+            advance(Duration.ofSeconds(41))
+            assertEquals(1, source.calls.size)
+            advance(Duration.ofSeconds(30)) // 100 s + 30 s
             assertEquals(2, source.calls.size)
             vm.onScreenStopped()
+        } finally {
+            vm.onScreenStopped()
+        }
+    }
+
+    @Test
+    fun `reglage 15 s avec latence - une requete par tour, aucun tour saute`() = runTest(main.dispatcher) {
+        prefs.setSeconds(15)
+        addFavorite()
+        val vm = viewModel()
+        try {
+            source.beforeAnswer = {
+                clock.advance(Duration.ofMillis(500))
+                delay(500)
+            }
+            vm.onScreenStarted()
+            runCurrent()
+            advance(Duration.ofSeconds(61))
+            // Ouverture à 0 s, puis 15,5 s, 31 s, 46,5 s (le délai part de la fin du tour) : le prochain est à 62 s.
+            assertEquals(4, source.calls.size)
+        } finally {
+            vm.onScreenStopped()
+        }
+    }
+
+    @Test
+    fun `valeur inferieure a 15 s - au plus une requete par 15 s`() = runTest(main.dispatcher) {
+        prefs.setSeconds(5)
+        addFavorite()
+        val vm = viewModel()
+        try {
+            vm.onScreenStarted()
+            runCurrent()
+            advance(Duration.ofSeconds(31))
+            assertEquals(3, source.calls.size) // 0 s, 15 s, 30 s
+        } finally {
+            vm.onScreenStopped()
+        }
+    }
+
+    @Test
+    fun `tirer pour rafraichir pendant une actualisation silencieuse affiche l'indicateur jusqu'a sa fin`() = runTest(main.dispatcher) {
+        addFavorite()
+        val vm = viewModel()
+        backgroundScope.launch { vm.uiState.collect { } }
+        try {
+            vm.onScreenStarted()
+            advance(Duration.ofSeconds(1))
+            source.beforeAnswer = { delay(10_000) }
+            advance(Duration.ofSeconds(29)) // le tour silencieux de 30 s démarre et reste bloqué 10 s
+            assertEquals(2, source.calls.size)
+            assertFalse(vm.uiState.value.refreshing)
+            vm.refresh()
+            runCurrent()
+            assertTrue(vm.uiState.value.refreshing)
+            assertEquals(2, source.calls.size) // pas de second appel concurrent
+            advance(Duration.ofSeconds(10))
+            assertFalse(vm.uiState.value.refreshing)
         } finally {
             vm.onScreenStopped()
         }

@@ -49,6 +49,9 @@ import kotlinx.coroutines.launch
 /** Une seule ligne : Perturbation avant Information, puis identifiant. */
 private val AlertOrder = alertComparator { it }
 
+/** Borne basse de l'actualisation automatique : le plafond d'un appel par arrêt toutes les 15 s. */
+const val MIN_LIVE_SECONDS = 15
+
 /** Nombre maximal de passages affichés sur l'écran de détail (specs/02 : « jusqu'à ~8 »). */
 const val DETAIL_DEPARTURES = 8
 
@@ -164,15 +167,15 @@ class FavoriteDetailViewModel(
 
     /** Ouverture de l'écran : actualise l'arrêt si sa donnée a plus de [staleAfter] (ou n'existe pas). */
     fun onScreenStarted() {
-        startLiveRefresh()
         alertRefresh.launch(viewModelScope, force = false)
-        viewModelScope.launch {
+        val opening = viewModelScope.launch {
             val content = uiState.first { it !is FavoriteDetailUiState.Loading } as? FavoriteDetailUiState.Content ?: return@launch
             // Favori obsolète : aucune requête réseau (l'arrêt ou la ligne n'existe plus).
             if (content.favorite.obsolete) return@launch
             val age = content.departures.age?.age
             if (age == null || age >= staleAfter) refreshStop(content.favorite, force = false)
         }
+        startLiveRefresh(opening)
     }
 
     /** Sortie de l'écran (ON_STOP) : arrête l'actualisation automatique. */
@@ -183,9 +186,10 @@ class FavoriteDetailViewModel(
 
     /**
      * Actualisation automatique tant que l'écran est visible (specs/02, v0.20) : le délai est lu à l'ouverture de l'écran ;
-     * 0 = désactivée. Chaque tour actualise l'arrêt du favori sans indicateur, et est sauté si une actualisation est en cours.
+     * 0 = désactivée ; une valeur positive est plafonnée en dessous à [MIN_LIVE_SECONDS]. Le délai se mesure de la fin
+     * d'un tour (ou de l'actualisation d'ouverture, [opening]) au début du suivant. Chaque tour actualise l'arrêt du favori sans indicateur, et est sauté si une actualisation est en cours.
      */
-    private fun startLiveRefresh() {
+    private fun startLiveRefresh(opening: Job) {
         liveJob?.cancel()
         liveJob = viewModelScope.launch {
             val seconds = try {
@@ -196,8 +200,10 @@ class FavoriteDetailViewModel(
                 0
             }
             if (seconds <= 0) return@launch
+            val delayMillis = maxOf(seconds, MIN_LIVE_SECONDS) * 1_000L
+            opening.join()
             while (true) {
-                delay(seconds * 1_000L)
+                delay(delayMillis)
                 val content = uiState.first { it !is FavoriteDetailUiState.Loading } as? FavoriteDetailUiState.Content ?: return@launch
                 if (!content.favorite.obsolete) refreshStop(content.favorite, force = false, silent = true)
             }
@@ -214,20 +220,26 @@ class FavoriteDetailViewModel(
     }
 
     private suspend fun refreshStop(favorite: Favorite, force: Boolean, silent: Boolean = false) {
-        if (inFlight) return
-        inFlight = true
-        if (!silent) refreshState.update { it.copy(refreshing = true) }
-        val problem = try {
-            refreshDepartures(only = setOf(favorite.stopPointRef), force = force).dominantFailure?.let { RefreshProblem(it, partial = false) }
-        } catch (e: CancellationException) {
-            inFlight = false
-            refreshState.update { it.copy(refreshing = false) }
-            throw e
-        } catch (e: Exception) {
-            RefreshProblem(RefreshFailure.Storage, partial = false)
+        if (inFlight) {
+            // Tirer pour rafraîchir pendant une actualisation silencieuse : l'indicateur s'affiche jusqu'à sa fin.
+            if (!silent) refreshState.update { it.copy(refreshing = true) }
+            return
         }
-        inFlight = false
-        refreshState.value = RefreshState(refreshing = false, problem = problem)
+        inFlight = true
+        try {
+            if (!silent) refreshState.update { it.copy(refreshing = true) }
+            val problem = try {
+                refreshDepartures(only = setOf(favorite.stopPointRef), force = force).dominantFailure?.let { RefreshProblem(it, partial = false) }
+            } catch (e: CancellationException) {
+                refreshState.update { it.copy(refreshing = false) }
+                throw e
+            } catch (e: Exception) {
+                RefreshProblem(RefreshFailure.Storage, partial = false)
+            }
+            refreshState.value = RefreshState(refreshing = false, problem = problem)
+        } finally {
+            inFlight = false
+        }
     }
 
     /**
