@@ -63,7 +63,8 @@ class MapNearbyRowsViewModelTest {
         refreshDepartures = refresh,
     )
 
-    private fun TestScope.started(): MapViewModel = viewModel().also { runCurrent() }
+    /** Volet ouvert à mi-hauteur (D8 : rien n'est chargé au cran réduit). */
+    private fun TestScope.started(): MapViewModel = viewModel().also { runCurrent(); it.toggleNearby(); runCurrent() }
 
     private fun stocked() {
         for (ref in listOf(manege.stopPointRef, manege2.stopPointRef, quinconces.stopPointRef, MapScenario.lointain.stopPointRef)) {
@@ -135,17 +136,71 @@ class MapNearbyRowsViewModelTest {
         stocked()
         val vm = started()
         val first = source.calls.size
+        val order1 = vm.uiState.value.nearby.map { it.quayRefs }
         vm.onCameraIdle(manege.latitude, manege.longitude, 15.0)
         runCurrent()
+        assertEquals(order1, vm.uiState.value.nearby.map { it.quayRefs })
         assertEquals(first, source.calls.size)
         // Autre centre, autre ordre de groupes : le chargement repart mais les quais lus il y a moins de 15 s sont ignorés.
         vm.onCameraIdle(quinconces.latitude, quinconces.longitude, 15.0)
         runCurrent()
+        assertTrue("l'ordre des groupes a bien change", order1 != vm.uiState.value.nearby.map { it.quayRefs })
         assertEquals(first, source.calls.size)
         clock.advance(java.time.Duration.ofSeconds(16))
         vm.onCameraIdle(MapScenario.lointain.latitude, MapScenario.lointain.longitude, 15.0)
         runCurrent()
         assertEquals(first * 2, source.calls.size)
+    }
+
+    @Test
+    fun `volet reduit - rien n'est charge, l'ouverture lance le chargement`() = runTest(main.dispatcher) {
+        stocked()
+        val vm = viewModel().also { runCurrent() }
+        assertTrue(source.calls.isEmpty())
+        assertTrue(vm.uiState.value.nearbyRows.isEmpty())
+        vm.onCameraIdle(quinconces.latitude, quinconces.longitude, 15.0)
+        runCurrent()
+        assertTrue(source.calls.isEmpty())
+        vm.toggleNearby()
+        runCurrent()
+        assertEquals(4, source.calls.size)
+        assertEquals(3, vm.uiState.value.nearbyRows.size)
+        // Refermer puis rouvrir sous 15 s : relu, aucun nouvel appel.
+        vm.toggleNearby(); vm.toggleNearby(); vm.toggleNearby()
+        runCurrent()
+        assertEquals(4, source.calls.size)
+    }
+
+    @Test
+    fun `quai purge du cache pendant que le volet est ouvert - il est redemande`() = runTest(main.dispatcher) {
+        stocked()
+        started()
+        assertEquals(4, source.calls.size)
+        cache.retainStops(setOf(manege.stopPointRef, manege2.stopPointRef, MapScenario.lointain.stopPointRef)) // Quinconces purge
+        runCurrent()
+        assertEquals(5, source.calls.size)
+        assertEquals(quinconces.stopPointRef, source.calls.last().stopPointRef)
+    }
+
+    @Test
+    fun `les messages arrives apres les passages allument le point rouge`() = runTest(main.dispatcher) {
+        stocked()
+        val alerts = dev.karmakat.tbmieux.testutil.FakeAlertCache()
+        val vm = MapViewModel(
+            pickMode = false, catalog = catalog,
+            directions = DirectionResolver(DepartureSource { _, _ -> error("x") }, catalog, genericLabel = { if (it == "0") "Aller" else "Retour" }),
+            gtfs = MapScenario.gtfs(), departures = DepartureSource { _, _ -> error("x") },
+            favorites = FakeFavoriteRepository(), lastStop = FakeLastStopStore(), clock = clock, tickMillis = 0,
+            alertCache = alerts, departureCache = cache, refreshDepartures = refresh,
+        )
+        runCurrent(); vm.toggleNearby(); runCurrent()
+        val group = vm.uiState.value.nearby.first { it.name == "Manège" }
+        assertFalse(vm.uiState.value.nearbyRows.getValue(group.stopPointRef).any { it.perturbation })
+        alerts.replaceAll(MapScenario.now, MapScenario.now, listOf(dev.karmakat.tbmieux.domain.Alert("a1", 1, dev.karmakat.tbmieux.domain.AlertChannel.Perturbation, l1.lineRef, "t", null, null)))
+        runCurrent()
+        val rows = vm.uiState.value.nearbyRows.getValue(group.stopPointRef)
+        assertTrue(rows.filter { it.couple.line.lineRef == l1.lineRef }.all { it.perturbation })
+        assertFalse(rows.filter { it.couple.line.lineRef == l34.lineRef }.any { it.perturbation })
     }
 
     @Test

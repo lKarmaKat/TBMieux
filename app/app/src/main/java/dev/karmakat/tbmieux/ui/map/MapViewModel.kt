@@ -67,6 +67,8 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.debounce
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.receiveAsFlow
@@ -234,60 +236,75 @@ class MapViewModel(
     // --- Passages des groupes proches (C7 T4) ---------------------------------------------------------------
 
     /**
-     * Charge les passages des groupes de [MapUiState.nearby] (8 au plus) : lecture du cache (`observe`) et une actualisation par
-     * quai via [RefreshDepartures.refreshQuays] (plafond de 15 s et 3 en parallèle). Ne repart que si les groupes changent.
-     * Un échec garde le cache précédent ; jamais d'appel direct à l'API ni de boucle (T7).
+     * Charge les passages des groupes de [MapUiState.nearby] (8 au plus) quand le volet est ouvert (mi-hauteur ou plein écran, D8) :
+     * actualisation par quai via [RefreshDepartures.refreshQuays] (plafond de 15 s, 3 en parallèle) puis lecture du cache
+     * (`observe`) combinée aux messages du réseau. Ne repart que si les groupes changent ou si le volet se rouvre. Un échec garde
+     * le cache précédent ; un quai qui disparaît du cache pendant que le volet est ouvert est actualisé de nouveau (même plafond).
+     * Jamais d'appel direct à l'API ; pas de boucle (T7).
      */
     private fun startNearbyRows() {
         val cache = departureCache ?: return
         if (pickMode) return
+        if (_state.value.nearbyDetent == SheetDetent.Collapsed) {
+            nearbyRowsJob?.cancel()
+            nearbyRowsKey = null
+            return
+        }
         val groups = _state.value.nearby
         val key = groups.map { it.quayRefs }
         if (key == nearbyRowsKey) return
         nearbyRowsKey = key
         nearbyRowsJob?.cancel()
-        if (groups.isEmpty()) {
-            _state.update { it.copy(nearbyRows = emptyMap()) }
-            return
-        }
+        val current = groups.map { it.stopPointRef }.toSet()
+        _state.update { s -> s.copy(nearbyRows = s.nearbyRows.filterKeys { it in current }) }
+        if (groups.isEmpty()) return
         val stops = _state.value.stops.associateBy { it.stopPointRef }
         val quayRefs = groups.flatMap { it.quayRefs }.distinct()
         nearbyRowsJob = viewModelScope.launch {
+            // Le réseau part d'abord ; les couples (affichage) sont calculés pendant ce temps.
+            launch { refreshQuaysSafely(quayRefs.toSet()) }
             val couples = groups.associate { group ->
                 group.stopPointRef to group.quayRefs.mapNotNull { stops[it] }
                     .flatMap { quay -> buildCouples(quay) }
                     .distinctBy { it.key }
             }
-            launch {
-                try {
-                    refreshDepartures?.refreshQuays(quayRefs.toSet())
-                } catch (e: CancellationException) {
-                    throw e
-                } catch (e: Exception) {
-                    // Confort : le cache précédent reste lisible.
-                }
-            }
+            val seen = HashSet<String>()
             try {
-                cache.observe(quayRefs).collect { read ->
-                    val s = _state.value
-                    val now = clock.instant()
-                    val rows = groups.associate { group ->
-                        group.stopPointRef to buildStopRows(
-                            couples = couples.getValue(group.stopPointRef),
-                            expectedQuays = group.quayRefs,
-                            stops = read.filter { it.stopPointRef in group.quayRefs },
-                            alerts = s.alerts,
-                            alertsFetchedAt = s.alertsFetchedAt,
-                            now = now,
-                        )
+                combine(cache.observe(quayRefs), _state.map { it.alerts to it.alertsFetchedAt }.distinctUntilChanged()) { read, alerts -> read to alerts }
+                    .collect { (read, alertState) ->
+                        val now = clock.instant()
+                        val rows = groups.associate { group ->
+                            group.stopPointRef to buildStopRows(
+                                couples = couples.getValue(group.stopPointRef),
+                                expectedQuays = group.quayRefs,
+                                stops = read.filter { it.stopPointRef in group.quayRefs },
+                                alerts = alertState.first,
+                                alertsFetchedAt = alertState.second,
+                                now = now,
+                            )
+                        }
+                        _state.update { it.copy(nearbyRows = rows) }
+                        val present = read.map { it.stopPointRef }.toSet()
+                        val vanished = seen - present
+                        seen.retainAll(present)
+                        seen += present
+                        if (vanished.isNotEmpty()) launch { refreshQuaysSafely(vanished) }
                     }
-                    _state.update { it.copy(nearbyRows = rows) }
-                }
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
                 // Lecture du cache impossible : les lignes restent « non chargées ».
             }
+        }
+    }
+
+    private suspend fun refreshQuaysSafely(quays: Set<String>) {
+        try {
+            refreshDepartures?.refreshQuays(quays)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            // Confort : le cache précédent reste lisible.
         }
     }
 
@@ -384,6 +401,7 @@ class MapViewModel(
     fun setNearbyDetent(detent: SheetDetent) {
         if (_state.value.nearbyDetent == detent) return
         _state.update { it.copy(nearbyDetent = detent) }
+        startNearbyRows()
     }
 
     fun nearbyUp() = setNearbyDetent(_state.value.nearbyDetent.up())
