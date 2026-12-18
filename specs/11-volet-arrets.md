@@ -26,21 +26,23 @@ Les choix ci-dessous sont ceux de la spec. Ceux marqués **(à valider)** peuven
 | D5 | Libellé de direction | Le même que la fiche : `Couple.label` (terminus du GTFS, sinon le libellé générique de `DirectionResolver`, « Aller » / « Retour »). Affichage « → libellé ». |
 | D6 | Passages | Un appel stop-monitoring **par quai**, par la même voie que la fiche (`DepartureCache` / `RefreshDepartures`, 3 requêtes en parallèle au plus, 15 s minimum entre deux appels pour un même quai). |
 | D7 | Quels arrêts ont des passages | Les **8 premiers groupes** de la liste ont leurs passages chargés. Au-delà, la ligne montre le nom, la distance, les lignes et « Touchez l'arrêt pour les passages » (la fiche les charge). **(à valider)** |
-| D8 | Rafraîchissement | À l'ouverture du volet (cran mi-hauteur ou plein écran), au changement d'onglet, au ↻ d'un arrêt (force, sans attendre les 15 s), et en boucle **tant que le volet est visible** et l'écran au premier plan, au délai de « Actualisation automatique à l'écran » (Réglages, borne basse 15 s). |
+| D8 | Rafraîchissement | À l'ouverture du volet (cran mi-hauteur ou plein écran), au changement d'onglet, et en boucle **tant que le volet est visible** et l'écran au premier plan, au délai de « Actualisation automatique à l'écran » (Réglages, borne basse 15 s). |
 | D9 | Passage choisi | Toucher un passage ouvre le **détail de la course** à cet arrêt, avec la fiche d'arrêt dessous (`openCourse`). Le passage temps réel est apparié aux horaires GTFS du jour (`matchRealtime`). Sans appariement, la fiche de l'arrêt s'ouvre sur ce couple, sans détail. |
 | D10 | Toucher le reste de la carte d'arrêt | Le nom, la distance ou l'espace vide ouvrent la **fiche d'arrêt** (comportement actuel). |
 | D11 | Bascule | Deux onglets (`Proches` / `Dans la zone`) dans l'en-tête du volet, à gauche du bouton ▲/▼ ; le titre séparé « Arrêts proches » disparaît (les onglets portent le nom). |
+| D12 | ↻ retiré du volet | Le volet n'a pas de bouton ↻ : le rafraîchissement est automatique (boucle de 30 s, D8) ; le bouton de rafraîchissement est réservé au widget. Décision de KarmaKat, après C7. |
+| D13 | Textes d'état | Alignés sur le widget : « Données indisponibles » (échec, voix « données indisponibles »), « Aucun passage prévu » (aucun passage) ; D4 : « Zoomez pour voir les arrêts de la zone » est le texte retenu. |
 
 ## 4. Présentation
 
 Reprise des maquettes validées : widgets (`specs/widgets/maquette-widgets.html`) et volet carte (`specs/captures/maquettes/maquette-volet-carte-1-*.png`).
 
-- **Carte d'arrêt** : une carte grise arrondie par arrêt (fond de carte), en-tête « nom » en gras, distance à droite (une seule fois), bouton ↻ de 32 dp à droite. Entre deux cartes : 8 dp.
+- **Carte d'arrêt** : une carte grise arrondie par arrêt (fond de carte), en-tête « nom » en gras, distance à droite (une seule fois). Pas de bouton ↻ (le rafraîchissement est automatique). Entre deux cartes : 8 dp.
 - **Ligne de direction** : libellé « → Terminus » sur une ligne, puis une rangée : pastille de ligne (`LineBadge`, couleur officielle), premier passage en gros (`20 sp`, unité `12 sp`), deux suivants en `15 sp`, et `màj HH:mm` à droite seulement pour une donnée de plus de 5 min.
 - **Séparateur** : filet fin entre deux directions d'un même arrêt.
 - **Règles de passage** (reprises des widgets et de S3) : minutes arrondies vers le bas ; « Proche » sous 1 min ; HH:mm à partir de 60 min ; horaire théorique (`~HH:mm`) quand il n'y a pas de temps réel ; horloge rouge pour un passage en retard ; **point rouge** sur la pastille en cas de perturbation (S4).
 - **Données anciennes** : plus de 15 min, la ligne est grisée (opacité réduite), comme le widget ; « Aucun passage prévu » si le quai n'annonce rien.
-- **Échec** : si stop-monitoring ne répond pas, la ligne affiche « Passages indisponibles » et le nom reste ; le cache précédent, s'il existe, reste affiché grisé.
+- **Échec** : si stop-monitoring ne répond pas, la ligne affiche « Données indisponibles » (même texte que le widget) et le nom reste ; le cache précédent, s'il existe, reste affiché grisé.
 - **Thèmes** : clair et sombre, couleurs de `MaterialTheme` (tokens), pas de couleur en dur hors pastilles.
 
 ## 5. Données
@@ -55,7 +57,6 @@ Reprise des maquettes validées : widgets (`specs/widgets/maquette-widgets.html`
 - Une carte d'arrêt est **un seul élément TalkBack** pour le nom et la distance : « Avenue du Chut, à 120 mètres. Ligne 34 vers Mérignac Les Pins : 4 minutes, puis 11 minutes, puis 23:20. » Les pastilles ne sont pas annoncées séparément.
 - Chaque passage touchable est un bouton (« Ouvrir le détail de la course, ligne 34 vers Mérignac Les Pins, 4 minutes »).
 - Onglets : rôle `Tab`, état sélectionné annoncé ; le bouton ▲/▼ garde sa description actuelle (C6, §20).
-- Le bouton ↻ d'un arrêt : « Actualiser les passages d'Avenue du Chut ».
 
 ## 7. Tests de câblage (obligatoires, §10)
 
