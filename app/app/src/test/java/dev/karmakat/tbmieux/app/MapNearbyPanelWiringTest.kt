@@ -45,6 +45,7 @@ import dev.karmakat.tbmieux.ui.map.MAP_SHEET_CLOSE_TAG
 import dev.karmakat.tbmieux.ui.map.MAP_USER_NEARBY_TAG
 import dev.karmakat.tbmieux.ui.map.NEARBY_TOP_COVER
 import dev.karmakat.tbmieux.ui.map.PanelHeights
+import dev.karmakat.tbmieux.ui.map.mapNearbyRefreshTag
 import dev.karmakat.tbmieux.ui.map.mapNearbyTag
 import dev.karmakat.tbmieux.ui.map.mapUserNearbyTag
 import java.util.concurrent.TimeUnit
@@ -222,6 +223,25 @@ class MapNearbyPanelWiringTest {
         compose.onNode(hasTestTag(MAP_PANEL_TAG)).assertExists()
         (activity as OnBackPressedDispatcherOwner).onBackPressedDispatcher.onBackPressed()
         waitFor("retour aux favoris") { compose.onNodeWithText("Mes favoris").assertExists() }
+    }
+
+    @Test
+    fun `bouton de rafraichissement d'un groupe - appelle la source pour ses quais, hors plafond de 15 secondes`() {
+        val calls = java.util.Collections.synchronizedList(mutableListOf<String>())
+        container.mapDepartureSourceOverride = DepartureSource { stop, _ -> calls += stop; MapScenario.batch(stop) }
+        val clock = TestClock(MapScenario.now)
+        (container.clock as SwitchableClock).use(clock)
+        openMap()
+        click(MAP_PANEL_TOGGLE_TAG)
+        waitForTag(mapNearbyTag(manege2.stopPointRef))
+        waitFor("premier chargement des quais") { assertEquals(4, calls.toSet().size) }
+        val before = calls.size
+        clock.advance(java.time.Duration.ofSeconds(20))
+        compose.onNode(hasTestTag(mapNearbyRefreshTag(manege2.stopPointRef)), useUnmergedTree = true).performSemanticsAction(SemanticsActions.OnClick)
+        compose.waitForIdle()
+        waitFor("appel de la source apres le toucher") { assertTrue(calls.size > before) }
+        val added = calls.drop(before)
+        assertTrue("seuls les quais du groupe : $added", setOf(manege.stopPointRef, manege2.stopPointRef).containsAll(added))
     }
 
     @Test

@@ -51,6 +51,7 @@ import dev.karmakat.tbmieux.data.repository.StopCatalogRepository
 import dev.karmakat.tbmieux.domain.AlertCache
 import dev.karmakat.tbmieux.domain.DepartureCache
 import dev.karmakat.tbmieux.domain.DelayedDepartureSource
+import dev.karmakat.tbmieux.domain.DelayScopedDepartureSource
 import dev.karmakat.tbmieux.domain.DepartureSource
 import dev.karmakat.tbmieux.domain.DirectionResolver
 import dev.karmakat.tbmieux.domain.FavoriteRepository
@@ -226,7 +227,7 @@ class AppContainer(
     val departureRepository: DepartureRepository by lazy { DepartureRepository(tbmApi) }
 
     /** stop-monitoring complété par les bus en retard (théorique échue, prévue à venir) lus dans estimated-timetable. */
-    val delayedAwareDepartureSource: DepartureSource by lazy {
+    val delayedAwareDepartureSource: DelayedDepartureSource by lazy {
         DelayedDepartureSource(departureRepository.asRefreshSource(), estimatedTimetableRepository, clock)
     }
 
@@ -256,7 +257,14 @@ class AppContainer(
 
     /** Une seule instance : deux actualisations simultanées (écrans, plus tard widgets) s'exécutent l'une après l'autre. */
     override val refreshDepartures: RefreshDepartures by lazy {
-        RefreshDepartures(delayedAwareDepartureSource, departureCache, favoriteRepository, clock)
+        val real = delayedAwareDepartureSource
+        // Même remplacement que la fiche (tests de câblage seulement) ; hors test, la source à retards de la fusion reste celle-ci.
+        val source = object : DelayScopedDepartureSource {
+            override suspend fun fetch(stopPointRef: String, lineRef: String?) = (mapDepartureSourceOverride ?: real).fetch(stopPointRef, lineRef)
+            override suspend fun fetchDelayScoped(stopPointRef: String, delayLines: Set<String>) =
+                mapDepartureSourceOverride?.fetch(stopPointRef, null) ?: real.fetchDelayScoped(stopPointRef, delayLines)
+        }
+        RefreshDepartures(source, departureCache, favoriteRepository, clock)
     }
 
     /** Horaires de course (S9b) : cache mémoire de 60 s, requête mutualisée, chargé à la demande seulement. */
