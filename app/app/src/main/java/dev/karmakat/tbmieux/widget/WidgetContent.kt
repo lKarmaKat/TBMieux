@@ -341,10 +341,9 @@ internal fun LateTime(text: String, color: ColorProvider, fontSize: TextUnit, fo
 internal fun ApproachingTime(text: String, color: ColorProvider, fontSize: TextUnit, fontWeight: FontWeight) {
     Row(verticalAlignment = Alignment.CenterVertically) {
         Image(
-            provider = ImageProvider(R.drawable.ic_widget_approaching),
+            provider = ImageProvider(R.drawable.ic_approaching),
             contentDescription = null,
             modifier = GlanceModifier.size((fontSize.value + 2).dp),
-            colorFilter = ColorFilter.tint(color),
         )
         Spacer(modifier = GlanceModifier.width(3.dp))
         Text(text = text, style = TextStyle(color = color, fontWeight = fontWeight, fontSize = fontSize), maxLines = 1)
