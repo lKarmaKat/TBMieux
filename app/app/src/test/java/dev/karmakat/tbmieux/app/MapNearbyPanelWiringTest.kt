@@ -139,6 +139,14 @@ class MapNearbyPanelWiringTest {
 
     private fun gone(tag: String) = waitFor("« $tag » absent") { compose.onNode(hasTestTag(tag)).assertDoesNotExist() }
 
+    /** Onglet « Dans la zone » (C8) : la liste d'arrêts avec passages vit là ; la carte factice rapporte le centre et la zone visible. */
+    private fun showZone() {
+        waitFor("carte affichée") { assertTrue(surface.callbacks != null) }
+        click(dev.karmakat.tbmieux.ui.map.MAP_TAB_ZONE_TAG)
+        surface.callbacks!!.onVisibleBounds(dev.karmakat.tbmieux.domain.GeoBounds(south = -80.0, west = -179.0, north = 80.0, east = 179.0))
+        compose.waitForIdle()
+    }
+
     private fun click(tag: String) {
         compose.onNode(hasTestTag(tag)).performSemanticsAction(SemanticsActions.OnClick)
         compose.waitForIdle()
@@ -178,15 +186,16 @@ class MapNearbyPanelWiringTest {
         waitForTag(MAP_PANEL_PILL_TAG)
         assertEquals(88f, panelDp(), 0.5f)
         compose.onNode(hasTestTag(MAP_NEARBY_TAG)).assertDoesNotExist()
-        // Pastille décrite pour TalkBack : nombre d'arrêts proches du centre de la carte.
+        // Pastille décrite pour TalkBack : sans position, aucun nombre (« Proches » est vide sans géolocalisation).
         val description = compose.onNode(hasTestTag(MAP_PANEL_PILL_TAG)).fetchSemanticsNode().config.getOrNull(SemanticsProperties.ContentDescription)!!.joinToString(" ")
-        assertTrue(description, description.contains("arrêt") && description.endsWith("proches."))
+        assertEquals("Arrêts proches.", description)
     }
 
     @Test
     fun `toucher la pastille ouvre le volet a mi-hauteur avec la liste`() {
         openMap()
         click(MAP_PANEL_TOGGLE_TAG)
+        showZone()
         waitForTag(MAP_NEARBY_TAG)
         settle(heights.half)
         assertEquals(screenDp() * 0.45f, panelDp(), 1.5f)
@@ -199,6 +208,7 @@ class MapNearbyPanelWiringTest {
     fun `bouton haut-bas - reduit, mi-hauteur, plein ecran, retour au reduit, le volet ne se ferme jamais`() {
         openMap()
         click(MAP_PANEL_TOGGLE_TAG)
+        showZone()
         waitForTag(MAP_NEARBY_TAG)
         settle(heights.half)
         click(MAP_PANEL_TOGGLE_TAG)
@@ -229,6 +239,7 @@ class MapNearbyPanelWiringTest {
     fun `une fiche ouverte puis fermee - le volet est de retour au meme cran`() {
         openMap()
         click(MAP_PANEL_TOGGLE_TAG)
+        showZone()
         waitForTag(mapNearbyTag(manege2.stopPointRef))
         click(mapNearbyTag(manege2.stopPointRef))
         waitForTag(MAP_SHEET_CLOSE_TAG)
@@ -301,5 +312,49 @@ class MapNearbyPanelWiringTest {
         click(MAP_PANEL_TOGGLE_TAG)
         settle(heights.full)
         assertEquals(opened, cameraId())
+    }
+
+    // --- C8 : onglets « Proches » / « Dans la zone » dans l'application réelle -------------------------------------------
+
+    @Test
+    fun `onglets - Proches sans position montre le texte et le bouton, Dans la zone montre la liste, retour sans liste`() {
+        openMap()
+        click(MAP_PANEL_TOGGLE_TAG)
+        waitForTag(dev.karmakat.tbmieux.ui.map.MAP_NEARBY_LOCATE_BUTTON_TAG)
+        compose.onNode(hasTestTag(MAP_NEARBY_TAG)).assertDoesNotExist()
+        compose.onNode(hasTestTag(mapNearbyTag(manege2.stopPointRef))).assertDoesNotExist()
+        assertEquals(0, location.calls)
+        showZone()
+        waitForTag(MAP_NEARBY_TAG)
+        waitForTag(mapNearbyTag(manege2.stopPointRef))
+        compose.onNode(hasTestTag(dev.karmakat.tbmieux.ui.map.MAP_NEARBY_LOCATE_TAG)).assertDoesNotExist()
+        click(dev.karmakat.tbmieux.ui.map.MAP_TAB_NEARBY_TAG)
+        waitForTag(dev.karmakat.tbmieux.ui.map.MAP_NEARBY_LOCATE_BUTTON_TAG)
+        gone(mapNearbyTag(manege2.stopPointRef))
+    }
+
+    @Test
+    fun `Dans la zone sous le zoom 14 - le message de zoom, puis la liste revient en zoomant`() {
+        openMap()
+        click(MAP_PANEL_TOGGLE_TAG)
+        showZone()
+        waitForTag(mapNearbyTag(manege2.stopPointRef))
+        surface.callbacks!!.onCameraIdle(manege2.latitude, manege2.longitude, 12.0)
+        waitForTag(dev.karmakat.tbmieux.ui.map.MAP_ZONE_HINT_TAG)
+        gone(mapNearbyTag(manege2.stopPointRef))
+        surface.callbacks!!.onCameraIdle(manege2.latitude, manege2.longitude, 15.0)
+        waitForTag(mapNearbyTag(manege2.stopPointRef))
+    }
+
+    @Test
+    fun `Proches sans position - le bouton Activer la geolocalisation lance Ma position, la liste autour de la position apparait`() {
+        location.result = LocationResult.Found(here)
+        openMap()
+        click(MAP_PANEL_TOGGLE_TAG)
+        waitForTag(dev.karmakat.tbmieux.ui.map.MAP_NEARBY_LOCATE_BUTTON_TAG)
+        click(dev.karmakat.tbmieux.ui.map.MAP_NEARBY_LOCATE_BUTTON_TAG)
+        waitForTag(dev.karmakat.tbmieux.ui.map.MAP_USER_NEARBY_TAG)
+        assertEquals(1, location.calls)
+        compose.onNode(hasTestTag(dev.karmakat.tbmieux.ui.map.MAP_NEARBY_LOCATE_TAG)).assertDoesNotExist()
     }
 }
