@@ -5,6 +5,8 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -19,6 +21,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
@@ -46,9 +49,10 @@ import dev.karmakat.tbmieux.ui.common.rememberDepartureTextFormatter
 fun mapNearbyRowTag(groupRef: String, key: CoupleKey) = "map_nearby_row_${groupRef}_${key.lineRef}_${key.directionRef}"
 
 /** Libellé vocal d'une ligne d'arrêt : « Ligne 34 vers Mérignac Les Pins : 4 minutes, puis 11 minutes. » */
-private fun spokenRow(row: StopRow, formatter: DepartureTextFormatter, res: android.content.res.Resources): String {
+private fun spokenRow(row: StopRow, pending: Boolean, formatter: DepartureTextFormatter, res: android.content.res.Resources): String {
     val label = row.couple.spokenLabel ?: row.couple.label
     val body = when {
+        row.unavailable && pending -> res.getString(R.string.map_stop_spoken_loading)
         row.unavailable -> res.getString(R.string.map_stop_spoken_unavailable)
         row.departures.isNotEmpty() ->
             row.departures.mapIndexed { i, d -> formatter.spoken(d.display, first = i == 0) }.reduce { a, b -> res.getString(R.string.map_stop_spoken_then, a, b) }
@@ -56,7 +60,7 @@ private fun spokenRow(row: StopRow, formatter: DepartureTextFormatter, res: andr
         else -> res.getString(R.string.map_stop_spoken_old)
     }
     val parts = mutableListOf(res.getString(R.string.map_stop_spoken_row, row.couple.line.code, label, body))
-    if (row.missingQuays) parts += res.getString(R.string.map_stop_spoken_missing).replaceFirstChar { it.uppercase() } + "."
+    if (row.missingQuays) parts += res.getString(R.string.map_stop_spoken_missing)
     if (row.perturbation) parts += res.getString(R.string.map_stop_spoken_perturbation)
     row.updatedAt?.let { parts += res.getString(R.string.map_stop_spoken_updated, it.formatClock()) }
     return parts.joinToString(" ")
@@ -74,6 +78,7 @@ fun NearbyStopCard(
     rows: List<StopRow>,
     colors: Map<String, RouteColors>,
     onOpen: () -> Unit,
+    pending: Boolean = false,
     modifier: Modifier = Modifier,
 ) {
     val formatter = rememberDepartureTextFormatter()
@@ -81,10 +86,11 @@ fun NearbyStopCard(
     val description = if (rows.isEmpty()) {
         stringResource(R.string.map_nearby_description, group.name, group.distanceMeters, group.lines.joinToString(", ") { it.code })
     } else {
-        (listOf(res.getString(R.string.map_stop_spoken_head, group.name, group.distanceMeters)) + rows.map { spokenRow(it, formatter, res) }).joinToString(" ")
+        (listOf(res.getString(R.string.map_stop_spoken_head, group.name, group.distanceMeters)) + rows.map { spokenRow(it, pending, formatter, res) }).joinToString(" ")
     }
     Surface(
         modifier = modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp).testTag(mapNearbyTag(group.stopPointRef))
+            .clip(MaterialTheme.shapes.medium)
             .clickable(role = Role.Button, onClick = onOpen)
             .clearAndSetSemantics {
                 contentDescription = description
@@ -99,33 +105,37 @@ fun NearbyStopCard(
                 Text(group.name, Modifier.weight(1f), fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 Text(stringResource(R.string.map_nearby_distance, group.distanceMeters), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
+            if (rows.isEmpty() && pending) Text(stringResource(R.string.map_stop_loading), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             rows.forEachIndexed { index, row ->
                 if (index > 0) androidx.compose.material3.HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-                StopRowView(group, row, colors)
+                StopRowView(group, row, colors, pending)
             }
         }
     }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun StopRowView(group: NearbyGroup, row: StopRow, colors: Map<String, RouteColors>) {
+private fun StopRowView(group: NearbyGroup, row: StopRow, colors: Map<String, RouteColors>, pending: Boolean) {
     val formatter = rememberDepartureTextFormatter()
     Column(Modifier.fillMaxWidth().alpha(if (row.dimmed) 0.5f else 1f).testTag(mapNearbyRowTag(group.stopPointRef, row.couple.key))) {
         Text(
             stringResource(R.string.map_stop_direction, row.couple.label),
             style = MaterialTheme.typography.bodyMedium,
-            maxLines = 1,
+            maxLines = 2,
             overflow = TextOverflow.Ellipsis,
         )
-        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            Box {
+        // À grande police, la rangée passe à la ligne au lieu de déborder.
+        FlowRow(verticalArrangement = Arrangement.spacedBy(2.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            Box(Modifier.align(Alignment.CenterVertically)) {
                 LineBadge(row.couple.line.code, official = colors[row.couple.key.lineRef])
                 if (row.perturbation) {
-                    Box(Modifier.align(Alignment.TopEnd).size(10.dp).background(MaterialTheme.colorScheme.error, CircleShape))
+                    Box(Modifier.align(Alignment.TopEnd).size(10.dp).background(MaterialTheme.colorScheme.error, CircleShape).testTag(mapNearbyRowTag(group.stopPointRef, row.couple.key) + "_perturbation"))
                 }
             }
-            Row(Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            FlowRow(Modifier.align(Alignment.CenterVertically), verticalArrangement = Arrangement.spacedBy(2.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 when {
+                    row.unavailable && pending -> Text(stringResource(R.string.map_stop_loading), style = MaterialTheme.typography.bodyMedium)
                     row.unavailable -> Text(stringResource(R.string.map_stop_unavailable), style = MaterialTheme.typography.bodyMedium)
                     row.departures.isNotEmpty() -> row.departures.forEachIndexed { i, d ->
                         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(2.dp)) {
@@ -145,7 +155,7 @@ private fun StopRowView(group: NearbyGroup, row: StopRow, colors: Map<String, Ro
                 }
             }
             row.updatedAt?.let {
-                Text(stringResource(R.string.map_stop_updated_at, it.formatClock()), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Text(stringResource(R.string.map_stop_updated_at, it.formatClock()), Modifier.align(Alignment.CenterVertically), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
         }
         if (row.missingQuays && !row.unavailable) {

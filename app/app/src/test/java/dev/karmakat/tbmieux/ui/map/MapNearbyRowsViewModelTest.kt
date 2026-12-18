@@ -283,4 +283,19 @@ class MapNearbyRowsViewModelTest {
 
     @Suppress("FunctionName")
     private fun DepartureBatchEmpty(ref: String) = dev.karmakat.tbmieux.domain.DepartureBatch(ref, MapScenario.now, emptyList())
+
+    @Test
+    fun `premier chargement - groupes en attente jusqu'a la fin du premier refresh, puis vrai etat`() = runTest(main.dispatcher) {
+        val gate = kotlinx.coroutines.CompletableDeferred<Unit>()
+        source.beforeAnswer = { gate.await() }
+        source.errors[quinconces.stopPointRef] = DepartureFetchException(RefreshFailure.Network, "hors ligne")
+        val vm = started()
+        val group = vm.uiState.value.nearby.first { it.name == "Quinconces" }
+        assertEquals(vm.uiState.value.nearby.map { it.stopPointRef }.toSet(), vm.uiState.value.nearbyPending)
+        assertTrue(vm.uiState.value.nearbyRows.getValue(group.stopPointRef).all { it.unavailable })
+        gate.complete(Unit)
+        runCurrent()
+        assertTrue(vm.uiState.value.nearbyPending.isEmpty())
+        assertTrue(vm.uiState.value.nearbyRows.getValue(group.stopPointRef).all { it.unavailable })
+    }
 }

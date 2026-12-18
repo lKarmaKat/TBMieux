@@ -387,7 +387,7 @@ fun MapScreen(
                             if (state.userFix != null) {
                                 UserNearbyContent(state.userNearby, state.stopsAvailable, state.ready, onStopTapped, locateActions.onClear)
                             } else {
-                                NearbyContent(state.nearby, state.nearbyRows, state.colors, state.ready, onStopTapped)
+                                NearbyContent(state.nearby, state.nearbyRows, state.nearbyPending, state.colors, state.ready, onStopTapped)
                             }
                         }
                     } else {
@@ -600,6 +600,7 @@ private fun BottomPanel(
 private fun NearbyContent(
     nearby: List<NearbyGroup>,
     rows: Map<String, List<StopRow>>,
+    pending: Set<String>,
     colors: Map<String, RouteColors>,
     ready: Boolean,
     onStopTapped: (String) -> Unit,
@@ -615,7 +616,7 @@ private fun NearbyContent(
         } else {
             LazyColumn {
                 items(nearby, key = { it.stopPointRef }) { group ->
-                    NearbyStopCard(group, rows[group.stopPointRef].orEmpty(), colors, onOpen = { onStopTapped(group.stopPointRef) })
+                    NearbyStopCard(group, rows[group.stopPointRef].orEmpty(), colors, pending = group.stopPointRef in pending, onOpen = { onStopTapped(group.stopPointRef) })
                 }
             }
         }

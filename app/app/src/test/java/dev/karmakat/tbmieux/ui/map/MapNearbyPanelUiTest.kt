@@ -12,6 +12,7 @@ import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.assertCountEquals
+import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.platform.LocalDensity
@@ -321,6 +322,7 @@ class MapNearbyPanelUiTest {
         empty: dev.karmakat.tbmieux.domain.EmptyReason? = null,
         unavailable: Boolean = false,
         perturbation: Boolean = false,
+        missingQuays: Boolean = false,
         dimmed: Boolean = false,
         updatedAt: java.time.LocalTime? = null,
     ) = dev.karmakat.tbmieux.domain.StopRow(
@@ -328,14 +330,14 @@ class MapNearbyPanelUiTest {
         departures = minutes.map { dev.karmakat.tbmieux.domain.StopRowDeparture(shown(it, late), late > 0) },
         emptyReason = empty,
         unavailable = unavailable,
-        missingQuays = false,
+        missingQuays = missingQuays,
         perturbation = perturbation,
         dimmed = dimmed,
         updatedAt = updatedAt,
     )
 
-    private fun showCards(rows: Map<String, List<dev.karmakat.tbmieux.domain.StopRow>>, vararg groups: NearbyGroup) =
-        show(state.copy(nearbyDetent = SheetDetent.Half, nearby = groups.toList(), nearbyRows = rows))
+    private fun showCards(rows: Map<String, List<dev.karmakat.tbmieux.domain.StopRow>>, vararg groups: NearbyGroup, pending: Set<String> = emptySet()) =
+        show(state.copy(nearbyDetent = SheetDetent.Half, nearby = groups.toList(), nearbyRows = rows, nearbyPending = pending))
 
     @Test
     fun `une carte par groupe, une ligne par direction, trois passages, description TalkBack exacte`() {
@@ -398,5 +400,36 @@ class MapNearbyPanelUiTest {
         node(mapNearbyTag("Q-CHUT")).performSemanticsAction(SemanticsActions.OnClick)
         compose.waitForIdle()
         assertEquals(listOf("Q-CHUT"), tapped)
+    }
+
+    @Test
+    fun `perturbation - point rouge sur la pastille et description`() {
+        showCards(mapOf(chut.stopPointRef to listOf(row(c34a, 6, perturbation = true), row(c34b, 9))), chut)
+        compose.onNode(hasTestTag(mapNearbyRowTag("Q-CHUT", c34a.key) + "_perturbation"), useUnmergedTree = true).assertExists()
+        compose.onNode(hasTestTag(mapNearbyRowTag("Q-CHUT", c34b.key) + "_perturbation"), useUnmergedTree = true).assertDoesNotExist()
+        assertTrue("Perturbation en cours." in description(mapNearbyTag("Q-CHUT")))
+    }
+
+    @Test
+    fun `quai manquant - mention visuelle et vocale`() {
+        showCards(mapOf(chut.stopPointRef to listOf(row(c34a, 6, missingQuays = true))), chut)
+        compose.onNodeWithText("Un quai n'a pas pu être lu", useUnmergedTree = true).assertExists()
+        assertTrue("Un quai n'a pas pu être lu." in description(mapNearbyTag("Q-CHUT")))
+    }
+
+    @Test
+    fun `premier chargement - Chargement et jamais Passages indisponibles, un vrai echec dit indisponible`() {
+        val unavailable = mapOf(chut.stopPointRef to listOf(row(c34a, unavailable = true), row(c34b, unavailable = true)))
+        showCards(unavailable, chut, pending = setOf("Q-CHUT"))
+        compose.onAllNodesWithText("Chargement…", useUnmergedTree = true).assertCountEquals(2)
+        compose.onNodeWithText("Passages indisponibles", useUnmergedTree = true).assertDoesNotExist()
+        val waiting = description(mapNearbyTag("Q-CHUT"))
+        assertTrue(waiting, "chargement en cours" in waiting && "indisponibles" !in waiting)
+        // Chargement terminé en échec : le vrai état.
+        state = state.copy(nearbyPending = emptySet())
+        compose.waitForIdle()
+        compose.onAllNodesWithText("Passages indisponibles", useUnmergedTree = true).assertCountEquals(2)
+        compose.onNodeWithText("Chargement…", useUnmergedTree = true).assertDoesNotExist()
+        assertTrue("passages indisponibles" in description(mapNearbyTag("Q-CHUT")))
     }
 }

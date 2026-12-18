@@ -22,7 +22,7 @@
 | `ui/navigation` | `TbmNavHost` : destinations E1 à E5, favoris, trajets, carte | S2 |
 | `ui/favorites`, `ui/add`, `ui/detail`, `ui/alerts`, `ui/settings` | E1 (favoris), E2 (ajout), E3 (détail d'un favori), E4 (perturbations), E5 (réglages) | S2 à S4, S7 |
 | `ui/trips` | « Mes trajets », édition, détail, carte d'un trajet, grille de choix de ligne (`LineGridSheet`) | S9a, S9b, C4, S10 |
-| `ui/map` | Carte MapLibre (`MapScreen`, `MapViewModel`, `MapLibreSurface` : vue native, non testée automatiquement), fiche d'arrêt (`StopSheetFull`, `CoursePanel`, `SheetDetents`), volet des arrêts proches (`NearbyPanel`) | C1 à C3, C6 |
+| `ui/map` | Carte MapLibre (`MapScreen`, `MapViewModel`, `MapLibreSurface` : vue native, non testée automatiquement), fiche d'arrêt (`StopSheetFull`, `CoursePanel`, `SheetDetents`), volet des arrêts proches (`NearbyPanel`, `NearbyStopCard` : carte d'arrêt) | C1 à C3, C6, C7 |
 | `ui/common` | Composants partagés : `LineBadge`, `DepartureTimeView`, `DepartureTextFormatter`, `AlertTextFormatter`, `UnavailableNotice` | S3, S4, S8 |
 
 ## Où vit chaque fonctionnalité

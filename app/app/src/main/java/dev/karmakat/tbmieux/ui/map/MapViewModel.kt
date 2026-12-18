@@ -248,6 +248,7 @@ class MapViewModel(
         if (_state.value.nearbyDetent == SheetDetent.Collapsed) {
             nearbyRowsJob?.cancel()
             nearbyRowsKey = null
+            _state.update { it.copy(nearbyPending = emptySet()) }
             return
         }
         val groups = _state.value.nearby
@@ -256,13 +257,17 @@ class MapViewModel(
         nearbyRowsKey = key
         nearbyRowsJob?.cancel()
         val current = groups.map { it.stopPointRef }.toSet()
-        _state.update { s -> s.copy(nearbyRows = s.nearbyRows.filterKeys { it in current }) }
+        _state.update { s -> s.copy(nearbyRows = s.nearbyRows.filterKeys { it in current }, nearbyPending = current) }
         if (groups.isEmpty()) return
         val stops = _state.value.stops.associateBy { it.stopPointRef }
         val quayRefs = groups.flatMap { it.quayRefs }.distinct()
         nearbyRowsJob = viewModelScope.launch {
             // Le réseau part d'abord ; les couples (affichage) sont calculés pendant ce temps.
-            launch { refreshQuaysSafely(quayRefs.toSet()) }
+            launch {
+                refreshQuaysSafely(quayRefs.toSet())
+                // Premier chargement terminé (réussi, sauté ou en échec) : « indisponible » redevient un état réel.
+                _state.update { it.copy(nearbyPending = emptySet()) }
+            }
             val couples = groups.associate { group ->
                 group.stopPointRef to group.quayRefs.mapNotNull { stops[it] }
                     .flatMap { quay -> buildCouples(quay) }

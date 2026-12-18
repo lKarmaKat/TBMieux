@@ -662,7 +662,9 @@
     <string name="map_stop_spoken_none">aucun passage prévu</string>
     <string name="map_stop_spoken_old">données anciennes</string>
     <string name="map_stop_spoken_unavailable">passages indisponibles</string>
-    <string name="map_stop_spoken_missing">un quai n\'a pas pu être lu</string>
+    <string name="map_stop_spoken_missing">Un quai n\'a pas pu être lu.</string>
+    <string name="map_stop_loading">Chargement…</string>
+    <string name="map_stop_spoken_loading">chargement en cours</string>
     <string name="map_stop_spoken_perturbation">Perturbation en cours.</string>
     <string name="map_stop_spoken_updated">Mis à jour à %1$s.</string>
     <string name="map_nearby_description">%1$s, à %2$d mètres, lignes %3$s</string>

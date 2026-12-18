@@ -189,6 +189,11 @@ data class MapUiState(
      * Un groupe absent n'a pas encore ses couples ; un groupe jamais lu a des lignes `unavailable` (distinct de « Aucun passage prévu »).
      */
     val nearbyRows: Map<String, List<StopRow>> = emptyMap(),
+    /**
+     * Groupes de [nearby] dont le premier chargement des passages n'est pas terminé : leurs lignes `unavailable` sont « en attente »
+     * (texte neutre « Chargement… »), pas « indisponibles » ; seul un échec réel, une fois le chargement terminé, l'est.
+     */
+    val nearbyPending: Set<String> = emptySet(),
     /** Zone masquée de la carte (volet en bas, recherche en haut), rapportée par l'écran ; sert de marge de caméra. */
     val cover: CameraPadding = CameraPadding.None,
     /** « Ma position » actif : la caméra recentre la position dans la zone visible quand le volet change de cran, jusqu'à un geste sur la carte. */
