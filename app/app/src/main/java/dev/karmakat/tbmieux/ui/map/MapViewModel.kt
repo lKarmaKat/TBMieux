@@ -32,6 +32,7 @@ import dev.karmakat.tbmieux.domain.MapStop
 import dev.karmakat.tbmieux.domain.MapUiState
 import dev.karmakat.tbmieux.domain.NewFavorite
 import dev.karmakat.tbmieux.domain.PickConstraint
+import dev.karmakat.tbmieux.domain.buildStopCouples
 import dev.karmakat.tbmieux.domain.frameOf
 import dev.karmakat.tbmieux.domain.stopsAfter
 import dev.karmakat.tbmieux.domain.stopsOfSequences
@@ -510,35 +511,21 @@ class MapViewModel(
         _state.update { it.copy(sheet = null, route = null) }
     }
 
-    private suspend fun buildCouples(stop: MapStop): List<Couple> {
-        val result = ArrayList<Couple>()
-        for (line in stop.lines) {
-            // Choix d'un arrêt d'étape : la fiche ne parle que du couple choisi.
-            if (pickConstraint != null && line.lineRef != pickConstraint.lineRef) continue
-            for (option in directions.optionsForLine(line.lineRef)) {
-                // Libellé générique (« Aller ») : le terminus du GTFS vaut mieux.
-                val headsign = if (option.spokenLabel != null) {
-                    try {
-                        gtfs.headsign(line.lineRef, option.directionRef)
-                    } catch (e: CancellationException) {
-                        throw e
-                    } catch (e: Exception) {
-                        null
-                    }
-                } else {
+    private suspend fun buildCouples(stop: MapStop): List<Couple> =
+        buildStopCouples(
+            lines = stop.lines,
+            constraint = pickConstraint,
+            optionsForLine = { directions.optionsForLine(it) },
+            headsign = { lineRef, directionRef ->
+                try {
+                    gtfs.headsign(lineRef, directionRef)
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: Exception) {
                     null
                 }
-                result += Couple(
-                    key = CoupleKey(line.lineRef, option.directionRef),
-                    line = line,
-                    label = headsign ?: option.label,
-                    spokenLabel = if (headsign == null) option.spokenLabel else null,
-                )
-            }
-        }
-        val wanted = pickConstraint?.let { c -> result.filter { it.key.directionRef == c.directionRef } }
-        return if (wanted.isNullOrEmpty()) result else wanted
-    }
+            },
+        )
 
     private fun fetchPassages(stop: MapStop) {
         fetchJob?.cancel()

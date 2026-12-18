@@ -42,7 +42,7 @@
 | Détail d'un trajet | `ui/trips/TripDetailScreen`, `TripDetailViewModel`, `TripDetailPresenter` | S9b |
 | Widget des trajets | `widget/TripsWidget`, `widget/TripsWidgetModel`, `domain/TripResultsStore` | S9b |
 | Conversion des favoris en trajets | `domain/ConvertFavoritesToTrips` (applicative, sans migration) | S9b |
-| Carte et fiche d'arrêt | `ui/map` | C1, C2, C6 |
+| Carte et fiche d'arrêt | `ui/map` ; couples ligne/sens : `domain/StopCouples.kt` | C1, C2, C6 |
 | Position et arrêts proches | `data/location/AndroidLocationProvider`, `ui/map/NearbyPanel` ; liste du centre de la carte regroupée par nom (`nearbyCenterGroups`, `domain/MapModels.kt`) | C3, C7 |
 | Carte des trajets | `ui/trips/TripMapScreen`, `TripMapViewModel`, `TripMapPresenter`, `domain/TripMap` | C4 |
 | Choix de la ligne en grille | `ui/trips/LineGridSheet`, `domain/LineGrid` | S10 |
