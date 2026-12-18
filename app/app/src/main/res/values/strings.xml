@@ -31,7 +31,7 @@
     <string name="referentiel_footer_never">Référentiel : %1$d lignes, %2$d arrêts — jamais mis à jour</string>
 
     <!-- Passages (E1, E3) -->
-    <string name="departure_approaching">À l\'approche</string>
+    <string name="departure_approaching">Proche</string>
     <string name="departure_minutes">%1$d min</string>
     <string name="departure_clock">%1$s</string>
     <string name="departure_late">+%1$d min</string>
@@ -76,7 +76,7 @@
         <item quantity="one">%1$d minute</item>
         <item quantity="other">%1$d minutes</item>
     </plurals>
-    <string name="spoken_approaching">à l\'approche</string>
+    <string name="spoken_approaching">proche</string>
     <string name="spoken_at_time">à %1$s</string>
     <string name="spoken_theoretical_at">à %1$s selon l\'horaire théorique, sans temps réel</string>
     <plurals name="spoken_late">
@@ -546,9 +546,9 @@
     <string name="trip_transfer_spoken">Correspondance, attente %1$s, dont %2$s de marge de marche</string>
     <string name="trip_transfer_spoken_no_margin">Correspondance, attente %1$s</string>
     <string name="trip_in_minutes">dans %1$d min</string>
-    <string name="trip_in_less_than_minute">à l\'approche</string>
+    <string name="trip_in_less_than_minute">proche</string>
     <string name="trip_spoken_in_minutes">dans %1$s</string>
-    <string name="trip_spoken_approaching">à l\'approche</string>
+    <string name="trip_spoken_approaching">proche</string>
     <string name="trip_minutes">%1$d min</string>
     <plurals name="trip_spoken_minutes">
         <item quantity="one">%1$d minute</item>

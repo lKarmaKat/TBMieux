@@ -51,7 +51,7 @@ data class WidgetUiModel(
     val isDeparture: Boolean,
     /** Le passage affiché est un horaire théorique seul : icône « pas de suivi » + heure en petit (le texte n'a plus de « ~ »). */
     val primaryTheoretical: Boolean = false,
-    /** Le passage affiché est « À l'approche » : icône bus + chevrons devant le texte. */
+    /** Le passage affiché est « Proche » : icône « Proche » devant le texte. */
     val primaryApproaching: Boolean = false,
     /** Le passage affiché est en retard (heure estimée) : icône « retard » devant le texte. */
     val primaryLate: Boolean = false,
@@ -79,7 +79,7 @@ data class WidgetRowModel(
     val passages: List<String>,
     /** Parallèle à [passages] : vrai pour un horaire théorique seul (icône « pas de suivi » + heure en petit). */
     val theoretical: List<Boolean> = emptyList(),
-    /** Parallèle à [passages] : vrai pour « À l'approche » (icône bus + chevrons). */
+    /** Parallèle à [passages] : vrai pour « Proche » (icône « Proche »). */
     val approaching: List<Boolean> = emptyList(),
     /** Parallèle à [passages] : vrai pour un passage en retard (icône « retard »). */
     val late: List<Boolean> = emptyList(),

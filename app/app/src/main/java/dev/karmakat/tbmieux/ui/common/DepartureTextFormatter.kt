@@ -25,7 +25,7 @@ class DepartureTextFormatter(private val resources: Resources) {
     private val alertFormatter = AlertTextFormatter(resources)
 
     /**
-     * Texte court d'un passage : « 4 min », « À l'approche », « 14:32 ». L'horaire théorique seul ([isTheoretical]) donne
+     * Texte court d'un passage : « 4 min », « Proche », « 14:32 ». L'horaire théorique seul ([isTheoretical]) donne
      * aussi « 14:32 » : c'est l'icône « pas de suivi » ([DepartureTimeView], widgets) qui le distingue, jamais un caractère.
      */
     fun short(departure: DepartureDisplay): String = when (val label = departure.label) {
@@ -38,7 +38,7 @@ class DepartureTextFormatter(private val resources: Resources) {
     /** Vrai pour un horaire théorique seul (aucun suivi en temps réel) : à signaler par l'icône « pas de suivi ». */
     fun isTheoretical(departure: DepartureDisplay): Boolean = departure.label is TimeLabel.Clock && !departure.realTime
 
-    /** Vrai pour « À l'approche » (moins d'une minute, temps réel ou non) : à signaler par l'icône bus + chevrons. */
+    /** Vrai pour « Proche » (moins d'une minute, temps réel ou non) : à signaler par l'icône « Proche ». */
     fun isApproaching(departure: DepartureDisplay): Boolean = departure.label == TimeLabel.Approaching
 
     /** Vrai pour un passage en temps réel en retard d'au moins 1 min : le widget l'affiche avec l'icône « retard » (l'heure montrée est déjà l'estimée). */
@@ -64,7 +64,7 @@ class DepartureTextFormatter(private val resources: Resources) {
         }
 
     /**
-     * Un passage à l'oral : « dans 4 minutes », « à l'approche », « à 14:32 », avec l'écart s'il y en a un.
+     * Un passage à l'oral : « dans 4 minutes », « proche », « à 14:32 », avec l'écart s'il y en a un.
      * @param first faux pour les passages suivants (« puis 12 minutes » plutôt que « puis dans 12 minutes »).
      */
     fun spoken(departure: DepartureDisplay, first: Boolean = true): String {

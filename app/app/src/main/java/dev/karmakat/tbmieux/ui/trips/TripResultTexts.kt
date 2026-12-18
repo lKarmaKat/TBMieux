@@ -27,7 +27,7 @@ class TripResultTexts(private val resources: Resources) {
     /** Minutes entières avant [at] (plancher), jamais négatives. */
     fun minutesUntil(at: Instant, now: Instant): Long = Duration.between(now, at).toMinutes().coerceAtLeast(0)
 
-    /** « dans 4 min » ; « à l'approche » sous la minute (règle des passages, specs/03). */
+    /** « dans 4 min » ; « proche » sous la minute (règle des passages, specs/03). */
     fun inMinutes(at: Instant, now: Instant): String {
         val minutes = minutesUntil(at, now)
         return if (minutes < 1) resources.getString(R.string.trip_in_less_than_minute) else resources.getString(R.string.trip_in_minutes, minutes.toInt())

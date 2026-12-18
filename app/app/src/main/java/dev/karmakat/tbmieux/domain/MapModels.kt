@@ -128,7 +128,7 @@ data class StopSheet(
 ) {
     val selectedCouple: Couple? get() = couples.firstOrNull { it.key == selected }
 
-    /** Passages d'un couple à l'instant [now] (règles de S3 : minutes, « À l'approche », heures au-delà, théorique signalé). */
+    /** Passages d'un couple à l'instant [now] (règles de S3 : minutes, « Proche », heures au-delà, théorique signalé). */
     fun passagesOf(key: CoupleKey, now: Instant, presenter: DeparturePresenter, limit: Int): List<DepartureDisplay> =
         passages.passagesOf(key, now, presenter, limit)
 
@@ -136,7 +136,7 @@ data class StopSheet(
         (passages as? SheetPassages.Loaded)?.let { DataAge.of(it.batch.responseAt, it.fetchedAt, now) }
 }
 
-/** Passages du couple [key] dans [this] (règles de S3 : minutes, « À l'approche », heures au-delà, théorique signalé) ; vide tant que rien n'est chargé. */
+/** Passages du couple [key] dans [this] (règles de S3 : minutes, « Proche », heures au-delà, théorique signalé) ; vide tant que rien n'est chargé. */
 fun SheetPassages.passagesOf(key: CoupleKey, now: Instant, presenter: DeparturePresenter, limit: Int): List<DepartureDisplay> {
     val loaded = this as? SheetPassages.Loaded ?: return emptyList()
     val age = DataAge.of(loaded.batch.responseAt, loaded.fetchedAt, now)

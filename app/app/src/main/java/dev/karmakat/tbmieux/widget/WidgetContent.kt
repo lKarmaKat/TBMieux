@@ -336,7 +336,7 @@ internal fun LateTime(text: String, color: ColorProvider, fontSize: TextUnit, fo
     }
 }
 
-/** « À l'approche » : icône bus + chevrons (décorative, la description du corps le dit) puis le texte. */
+/** « Proche » : icône « Proche » (décorative, la description du corps le dit) puis le texte. */
 @Composable
 internal fun ApproachingTime(text: String, color: ColorProvider, fontSize: TextUnit, fontWeight: FontWeight) {
     Row(verticalAlignment = Alignment.CenterVertically) {
