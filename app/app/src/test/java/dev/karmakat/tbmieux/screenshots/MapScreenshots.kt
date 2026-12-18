@@ -117,7 +117,8 @@ abstract class MapScreenshotBase(private val theme: String) {
 
     private fun proches(detent: SheetDetent) = base.copy(
         nearbyDetent = detent,
-        nearby = listOf(chut, casals),
+        nearbyTab = dev.karmakat.tbmieux.domain.NearbyTab.Zone,
+        zone = listOf(chut, casals),
         nearbyRows = mapOf(
             chut.stopPointRef to listOf(row(toMerignac, 4, 11, 80, perturbation = true), row(toTalence, 8, 15, 30, late = 2)),
             casals.stopPointRef to listOf(row(toMerignac, 9, 17, 31)),
@@ -129,6 +130,10 @@ abstract class MapScreenshotBase(private val theme: String) {
 
     @Test
     fun prochesPleinEcran() = capture("6-proches-plein-ecran", proches(SheetDetent.Full))
+
+    /** « Proches » sans position (C8) : aucune liste, texte d'invitation et bouton « Activer la géolocalisation ». */
+    @Test
+    fun prochesSansPosition() = capture("7-proches-sans-position", base.copy(nearbyDetent = SheetDetent.Half))
 }
 
 @RunWith(RobolectricTestRunner::class)
