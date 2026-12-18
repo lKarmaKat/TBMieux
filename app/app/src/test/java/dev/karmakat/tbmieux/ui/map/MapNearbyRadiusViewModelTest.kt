@@ -90,7 +90,7 @@ class MapNearbyRadiusViewModelTest {
     }
 
     @Test
-    fun `homonyme a 3 km du Manege - absent du groupe, ses passages ne sont jamais charges`() = runTest(main.dispatcher) {
+    fun `zone - homonyme a 3 km du Manege - groupe distinct, jamais fusionne avec les quais du Manege`() = runTest(main.dispatcher) {
         val far = MapStop("bordeaux:StopPoint:BP:900:LOC", null, "Manège", manege.latitude + 3000.0 / 111_194.93, manege.longitude, listOf(l1))
         catalog.mapStopList = MapScenario.stops + far
         val clock = TestClock(MapScenario.now)
@@ -106,14 +106,15 @@ class MapNearbyRadiusViewModelTest {
         runCurrent()
         vm.onCameraIdle(manege.latitude, manege.longitude, 15.0)
         vm.toggleNearby()
-        // Les passages se chargent pour l'onglet de la zone (sans rayon) : une zone resserrée autour du Manège laisse l'homonyme lointain dehors.
+        // La zone n'a pas de rayon autour du centre : l'homonyme lointain y figure, mais dans son propre groupe (regroupement à 300 m au plus entre quais).
         vm.setNearbyTab(dev.karmakat.tbmieux.domain.NearbyTab.Zone)
-        vm.onVisibleBounds(dev.karmakat.tbmieux.domain.GeoBounds(manege.latitude - 0.01, manege.longitude - 0.01, manege.latitude + 0.01, manege.longitude + 0.01))
+        vm.onVisibleBounds(dev.karmakat.tbmieux.domain.GeoBounds(manege.latitude - 0.05, manege.longitude - 0.05, manege.latitude + 0.05, manege.longitude + 0.05))
         runCurrent()
-        val group = vm.uiState.value.zone.single()
-        assertEquals(setOf(manege.stopPointRef, MapScenario.manege2.stopPointRef), group.quayRefs.toSet())
+        val groups = vm.uiState.value.zone.filter { it.name == "Manège" }
+        assertEquals(2, groups.size)
+        assertEquals(setOf(manege.stopPointRef, MapScenario.manege2.stopPointRef), groups.first { far.stopPointRef !in it.quayRefs }.quayRefs.toSet())
+        assertEquals(listOf(far.stopPointRef), groups.first { far.stopPointRef in it.quayRefs }.quayRefs)
         assertTrue(source.calls.isNotEmpty())
-        assertTrue("aucun appel pour l'homonyme lointain", source.calls.none { it.stopPointRef == far.stopPointRef })
         vm.setNearbyDetent(dev.karmakat.tbmieux.domain.SheetDetent.Collapsed)
     }
 }

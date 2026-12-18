@@ -54,8 +54,40 @@ data class ZoneGroups(val groups: List<NearbyGroup>, val truncated: Boolean)
  * [center] de la carte (sans rayon), au plus [limit] groupes. Zone vide : aucun groupe.
  */
 fun zoneGroups(stops: List<MapStop>, bounds: GeoBounds, center: GeoPoint, limit: Int = MapDefaults.ZONE_COUNT): ZoneGroups {
-    val all = nearbyGroups(stops.filter { bounds.contains(it.position) }, center, radiusMeters = Int.MAX_VALUE, limit = Int.MAX_VALUE)
+    val all = stops.asSequence()
+        .filter { bounds.contains(it.position) }
+        .groupBy { normalizeForSearch(it.name) }
+        .values
+        .flatMap { sameName -> clusterByProximity(sameName, NearbyDefaults.RADIUS_METERS).map { quays -> zoneGroupOf(quays, center) } }
+        .sortedWith(compareBy({ it.distanceMeters }, { it.name }, { it.stopPointRef }))
+        .toList()
     return ZoneGroups(all.take(limit), truncated = all.size > limit)
+}
+
+/**
+ * Quais de même nom : un quai rejoint un groupe s'il est à [maxMeters] ou moins du quai le plus proche de ce groupe (chaînage) ; un
+ * homonyme lointain forme son propre groupe (même règle spatiale que « Proches », sans rayon autour du centre).
+ */
+private fun clusterByProximity(quays: List<MapStop>, maxMeters: Int): List<List<MapStop>> {
+    val parent = IntArray(quays.size) { it }
+    fun find(i: Int): Int { var r = i; while (parent[r] != r) r = parent[r]; return r }
+    for (i in quays.indices) for (j in i + 1 until quays.size) {
+        if (distanceMeters(quays[i].position, quays[j].position) <= maxMeters) parent[find(j)] = find(i)
+    }
+    return quays.indices.groupBy { find(it) }.values.map { idx -> idx.map { quays[it] } }
+}
+
+private fun zoneGroupOf(quays: List<MapStop>, center: GeoPoint): NearbyGroup {
+    val withDistance = quays.map { it to distanceMeters(center, it.position) }
+    val nearest = withDistance.minWith(compareBy({ it.second }, { it.first.stopPointRef }))
+    return NearbyGroup(
+        name = nearest.first.name,
+        stopPointRef = nearest.first.stopPointRef,
+        distanceMeters = nearest.second.toInt(),
+        lines = quays.flatMap { it.lines }.distinctBy { it.lineRef }.sortedNaturally(),
+        quays = quays.size,
+        quayRefs = quays.map { it.stopPointRef }.sorted(),
+    )
 }
 
 /** Arrêts du centre de la carte : regroupés par nom, à moins de [NearbyDefaults.RADIUS_METERS] (groupe : quai le plus proche), du plus proche au plus éloigné, au plus [limit]. */

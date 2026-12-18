@@ -42,6 +42,34 @@ class ZoneGroupsTest {
     }
 
     @Test
+    fun `homonyme a 3 km dans la zone - deux groupes, pas un`() {
+        val wide = GeoBounds(south = 44.7, west = -0.8, north = 45.0, east = -0.4)
+        val stops = listOf(
+            stop("1", "Mixte", 44.8400, -0.64),
+            stop("2", "Mixte", 44.8405, -0.64),
+            stop("3", "Mixte", 44.8400 + 3000.0 / 111_194.93, -0.64),
+        )
+        val groups = zoneGroups(stops, wide, center).groups
+        assertEquals(2, groups.size)
+        assertEquals(listOf("bordeaux:StopPoint:BP:1:LOC", "bordeaux:StopPoint:BP:2:LOC"), groups[0].quayRefs)
+        assertEquals(listOf("bordeaux:StopPoint:BP:3:LOC"), groups[1].quayRefs)
+    }
+
+    @Test
+    fun `chainage - un quai a 300 m ou moins du plus proche du groupe le rejoint, a 301 m non`() {
+        val wide = GeoBounds(south = 44.7, west = -0.8, north = 45.0, east = -0.4)
+        val step = 1.0 / 111_194.93
+        val stops = listOf(
+            stop("1", "Chaine", 44.84, -0.64),
+            stop("2", "Chaine", 44.84 + 299 * step, -0.64),
+            stop("3", "Chaine", 44.84 + 598 * step, -0.64),
+            stop("4", "Chaine", 44.84 + 899 * step, -0.64),
+        )
+        val sizes = zoneGroups(stops, wide, center).groups.map { it.quays }.sorted()
+        assertEquals(listOf(1, 3), sizes)
+    }
+
+    @Test
     fun `plafond de 30 groupes, mention de troncature, les plus proches gardes`() {
         val stops = (1..35).map { stop("$it", "Arret %02d".format(it), 44.84 + it * 0.0001, -0.64) }
         val result = zoneGroups(stops, bounds, center)
