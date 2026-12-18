@@ -9,6 +9,7 @@ import dev.karmakat.tbmieux.R
 import dev.karmakat.tbmieux.domain.AlertLevel
 import dev.karmakat.tbmieux.domain.DataAge
 import dev.karmakat.tbmieux.domain.DepartureDisplay
+import dev.karmakat.tbmieux.domain.isLate
 import dev.karmakat.tbmieux.domain.EmptyReason
 import dev.karmakat.tbmieux.domain.Favorite
 import dev.karmakat.tbmieux.domain.FavoriteDepartures
@@ -42,7 +43,7 @@ class DepartureTextFormatter(private val resources: Resources) {
     fun isApproaching(departure: DepartureDisplay): Boolean = departure.label == TimeLabel.Approaching
 
     /** Vrai pour un passage en temps réel en retard d'au moins 1 min : le widget l'affiche avec l'icône « retard » (l'heure montrée est déjà l'estimée). */
-    fun isLate(departure: DepartureDisplay): Boolean = departure.realTime && (departure.deviationMinutes ?: 0) > 0
+    fun isLate(departure: DepartureDisplay): Boolean = departure.isLate()
 
     /** « +2 min » (retard) ou « −1 min » (avance). */
     fun deviation(minutes: Int): String =
