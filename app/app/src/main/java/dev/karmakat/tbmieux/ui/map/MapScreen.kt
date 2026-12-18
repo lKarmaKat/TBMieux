@@ -49,6 +49,9 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
+import dev.karmakat.tbmieux.domain.MapDefaults
+import dev.karmakat.tbmieux.domain.NearbyTab
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
@@ -239,6 +242,7 @@ fun MapRoute(
         onUserMovedMap = viewModel::onUserMovedMap,
         onClearLocation = viewModel::clearLocation,
         onOpenPassage = viewModel::openNearbyPassage,
+        onSelectTab = viewModel::setNearbyTab,
     )
     val fullActions = FullSheetActions(
         onSelectCouple = viewModel::selectCouple,
@@ -269,6 +273,7 @@ fun MapRoute(
         onSelectGroup = viewModel::selectGroup,
         onStopTapped = viewModel::selectStop,
         onCameraIdle = viewModel::onCameraIdle,
+        onVisibleBounds = viewModel::onVisibleBounds,
         onCloseSheet = viewModel::closeSheet,
         onSelectCouple = viewModel::selectCouple,
         onToggleExpanded = viewModel::toggleExpanded,
@@ -301,6 +306,7 @@ fun MapScreen(
     onSelectGroup: (StopGroup) -> Unit,
     onStopTapped: (String) -> Unit,
     onCameraIdle: (Double, Double, Double) -> Unit,
+    onVisibleBounds: (dev.karmakat.tbmieux.domain.GeoBounds) -> Unit = {},
     onCloseSheet: () -> Unit,
     onSelectCouple: (CoupleKey) -> Unit,
     onToggleExpanded: () -> Unit,
@@ -326,8 +332,8 @@ fun MapScreen(
     val dark = isSystemInDarkTheme()
     val mapDescription = stringResource(R.string.map_description)
     val onUserMovedMap = nearbyActions.onUserMovedMap
-    val callbacks = remember(onStopTapped, onCameraIdle, onUserMovedMap) {
-        MapSurfaceCallbacks(onStopTapped = onStopTapped, onCameraIdle = onCameraIdle, onBaseMapAvailable = { baseMapAvailable = it }, onUserMovedMap = onUserMovedMap)
+    val callbacks = remember(onStopTapped, onCameraIdle, onVisibleBounds, onUserMovedMap) {
+        MapSurfaceCallbacks(onStopTapped = onStopTapped, onCameraIdle = onCameraIdle, onVisibleBounds = onVisibleBounds, onBaseMapAvailable = { baseMapAvailable = it }, onUserMovedMap = onUserMovedMap)
     }
     Box(Modifier.fillMaxSize().testTag(MAP_SCREEN_TAG).background(MaterialTheme.colorScheme.surfaceVariant)) {
         if (state.ready) {
@@ -376,23 +382,24 @@ fun MapScreen(
                     LocateControls(state, locateActions)
                     Attribution(Modifier.align(Alignment.End))
                     if (state.sheet == null) {
-                        val count = if (state.stopsAvailable) (if (state.userFix != null) state.userNearby.size else state.nearby.size) else null
+                        // Pastille : le nombre d'arrêts autour de la position ; sans position, « Proches » n'affiche rien (pas de nombre).
+                        val count = if (state.stopsAvailable && state.userFix != null) state.userNearby.size else null
                         NearbyPanel(
                             detent = detent,
                             height = panel.state.height.dp,
                             nearbyCount = count,
                             located = state.userFix != null,
                             onCollapsedContentMeasured = { collapsedContentPx = it },
-                            title = stringResource(if (state.userFix != null) R.string.map_user_nearby_title else R.string.map_nearby_title),
+                            tab = state.nearbyTab,
                             actions = nearbyActions,
                             onDragDelta = panel.onDrag,
                             onDragEnd = panel.onEnd,
                             onDragCancel = panel.onCancel,
                         ) {
-                            if (state.userFix != null) {
-                                UserNearbyContent(state.userNearby, state.stopsAvailable, state.ready, onStopTapped, locateActions.onClear)
-                            } else {
-                                NearbyContent(state.nearby, state.nearbyRows, state.nearbyPending, state.colors, state.ready, onStopTapped, nearbyActions.onOpenPassage)
+                            when {
+                                state.nearbyTab == NearbyTab.Zone -> ZoneContent(state, onStopTapped, nearbyActions.onOpenPassage)
+                                state.userFix != null -> UserNearbyContent(state.userNearby, state.stopsAvailable, state.ready, onStopTapped, locateActions.onClear)
+                                else -> NearbyLocatePrompt(state.locate, locateActions)
                             }
                         }
                     } else {
@@ -600,30 +607,74 @@ private fun BottomPanel(
     }
 }
 
+/**
+ * Onglet « Dans la zone » (C8, D3 D4 D7) : une carte par groupe visible (30 au plus), les passages des huit premiers seulement ; sous le zoom
+ * minimal, le message de zoom remplace la liste.
+ */
 @Composable
-private fun NearbyContent(
-    nearby: List<NearbyGroup>,
-    rows: Map<String, List<StopRow>>,
-    pending: Set<String>,
-    colors: Map<String, RouteColors>,
-    ready: Boolean,
-    onStopTapped: (String) -> Unit,
-    onOpenPassage: (String, dev.karmakat.tbmieux.domain.CoupleKey, String?) -> Unit,
-) {
-    // Le titre est dans l'en-tête du volet ([NearbyPanel]). Une carte par groupe (C7 T5) : voir [NearbyStopCard].
+private fun ZoneContent(state: MapUiState, onStopTapped: (String) -> Unit, onOpenPassage: (String, dev.karmakat.tbmieux.domain.CoupleKey, String?) -> Unit) {
+    val zone = state.zone
     Column(Modifier.testTag(MAP_NEARBY_TAG)) {
-        if (nearby.isEmpty()) {
+        if (state.showZoomHint) {
             Text(
-                stringResource(R.string.map_nearby_empty).takeIf { ready } ?: "",
-                Modifier.padding(horizontal = 16.dp, vertical = 12.dp),
+                stringResource(R.string.map_zoom_hint),
+                Modifier.padding(horizontal = 16.dp, vertical = 12.dp).testTag(MAP_ZONE_HINT_TAG).semantics { liveRegion = LiveRegionMode.Polite },
+                style = MaterialTheme.typography.bodyMedium,
+            )
+        } else if (zone.isEmpty()) {
+            Text(
+                stringResource(R.string.map_zone_empty).takeIf { state.ready } ?: "",
+                Modifier.padding(horizontal = 16.dp, vertical = 12.dp).testTag(MAP_ZONE_EMPTY_TAG),
                 style = MaterialTheme.typography.bodyMedium,
             )
         } else {
+            if (state.zoneTruncated) {
+                Text(
+                    stringResource(R.string.map_zone_truncated, MapDefaults.ZONE_COUNT),
+                    Modifier.padding(horizontal = 16.dp, vertical = 4.dp).testTag(MAP_ZONE_TRUNCATED_TAG),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
             LazyColumn {
-                items(nearby, key = { it.stopPointRef }) { group ->
-                    NearbyStopCard(group, rows[group.stopPointRef].orEmpty(), colors, pending = group.stopPointRef in pending, onOpen = { onStopTapped(group.stopPointRef) }, onOpenPassage = { row, d -> onOpenPassage(group.stopPointRef, row.couple.key, d.display.journeyRef) })
+                itemsIndexed(zone, key = { _, group -> group.stopPointRef }) { index, group ->
+                    NearbyStopCard(
+                        group,
+                        state.nearbyRows[group.stopPointRef].orEmpty(),
+                        state.colors,
+                        pending = group.stopPointRef in state.nearbyPending,
+                        showPassagesHint = index >= MapDefaults.NEARBY_COUNT,
+                        onOpen = { onStopTapped(group.stopPointRef) },
+                        onOpenPassage = { row, d -> onOpenPassage(group.stopPointRef, row.couple.key, d.display.journeyRef) },
+                    )
                 }
             }
+        }
+    }
+}
+
+const val MAP_ZONE_HINT_TAG = "map_zone_hint"
+const val MAP_ZONE_EMPTY_TAG = "map_zone_empty"
+const val MAP_ZONE_TRUNCATED_TAG = "map_zone_truncated"
+const val MAP_NEARBY_LOCATE_TAG = "map_nearby_locate"
+const val MAP_NEARBY_LOCATE_BUTTON_TAG = "map_nearby_locate_button"
+
+/**
+ * « Proches » sans position : aucun arrêt, aucun passage ; un texte et le bouton qui lance le flux de « Ma position » (permission) ou, après
+ * un refus définitif, ouvre les réglages de l'application (mêmes actions que le bouton de la carte).
+ */
+@Composable
+private fun NearbyLocatePrompt(locate: LocateStatus, actions: LocateActions) {
+    val permanent = (locate as? LocateStatus.Failed)?.reason == LocateFailure.DeniedPermanently
+    val locating = locate is LocateStatus.Locating
+    Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp).testTag(MAP_NEARBY_LOCATE_TAG), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Text(stringResource(R.string.map_nearby_locate_prompt), style = MaterialTheme.typography.bodyMedium)
+        Button(
+            onClick = if (permanent) actions.onOpenAppSettings else actions.onLocate,
+            enabled = permanent || (!locating && !actions.busy),
+            modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag(MAP_NEARBY_LOCATE_BUTTON_TAG),
+        ) {
+            Text(stringResource(if (permanent) R.string.map_locate_settings_app else R.string.map_nearby_locate_button))
         }
     }
 }

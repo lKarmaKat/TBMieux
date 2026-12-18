@@ -153,7 +153,7 @@ class MapPositionScreenUiTest {
     @Test
     fun `liste proches de vous - une cible par nom d'arret, description TalkBack, toucher ouvre le bon arret`() {
         show(base.copy(userFix = here, userNearby = listOf(nearby("Manège", manege.stopPointRef, 12), nearby("Quinconces", MapScenario.quinconces.stopPointRef, 340))))
-        compose.onNodeWithText("Arrêts proches de vous").assertExists()
+        compose.onNode(hasTestTag(MAP_TAB_NEARBY_TAG)).assertExists()
         val description = compose.onNode(hasTestTag(mapUserNearbyTag(manege.stopPointRef))).fetchSemanticsNode()
             .config.getOrNull(SemanticsProperties.ContentDescription)!!.joinToString(" ")
         assertEquals("Manège, à 12 mètres, lignes 1", description)

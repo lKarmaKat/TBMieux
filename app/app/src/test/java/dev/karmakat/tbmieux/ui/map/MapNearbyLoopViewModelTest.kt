@@ -199,17 +199,14 @@ class MapNearbyLoopViewModelTest {
     }
 
     @Test
-    fun `onglet Proches - la boucle s'arrete, elle repart au retour sur l'onglet de la zone, Ma position affichee ou non`() = loopTest {
+    fun `Ma position bascule sur Proches - la boucle s'arrete, elle repart au retour sur la zone`() = loopTest {
         location.result = dev.karmakat.tbmieux.domain.LocationResult.Found(dev.karmakat.tbmieux.domain.UserFix(MapScenario.manege.position, 25f))
         val vm = started()
         vm.locate()
         runCurrent()
         assertTrue(vm.uiState.value.userFix != null)
-        // Position affichee : l'onglet de la zone garde sa boucle (justification : C8, la zone n'est plus remplacee par Ma position).
-        val before = source.calls.size
-        cycle()
-        assertTrue(source.calls.size > before)
-        vm.setNearbyTab(dev.karmakat.tbmieux.domain.NearbyTab.Nearby)
+        // Ma position bascule sur « Proches » : aucun passage chargé, la boucle s'arrête.
+        assertEquals(dev.karmakat.tbmieux.domain.NearbyTab.Nearby, vm.uiState.value.nearbyTab)
         runCurrent()
         val stopped = source.calls.size
         cycle(Duration.ofSeconds(120))

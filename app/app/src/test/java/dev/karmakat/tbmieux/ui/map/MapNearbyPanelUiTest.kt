@@ -12,6 +12,11 @@ import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.assertCountEquals
+import androidx.compose.ui.test.assertIsEnabled
+import androidx.compose.ui.test.performScrollToNode
+import androidx.compose.ui.test.assert
+import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.runtime.CompositionLocalProvider
@@ -50,13 +55,15 @@ class MapNearbyPanelUiTest {
     private val tapped = mutableListOf<String>()
     private val locates = mutableListOf<String>()
     private val clears = mutableListOf<String>()
+    private val chosenTabs = mutableListOf<dev.karmakat.tbmieux.domain.NearbyTab>()
     private val passageTaps = mutableListOf<Triple<String, dev.karmakat.tbmieux.domain.CoupleKey, String?>>()
     private var state by mutableStateOf(MapUiState(ready = true, stops = MapScenario.stops, now = MapScenario.now))
 
     private fun group(name: String, ref: String, meters: Int) = NearbyGroup(name, ref, meters, listOf(l1), 1)
 
     private fun show(initial: MapUiState = state, fontScale: Float = 1f) {
-        state = initial
+        // C8 : les cartes d'arrêts (avec passages) vivent dans l'onglet « Dans la zone » ; les fixtures `nearby` de ces tests y sont listées.
+        state = if (initial.nearby.isNotEmpty() && initial.userFix == null) initial.copy(nearbyTab = dev.karmakat.tbmieux.domain.NearbyTab.Zone, zone = initial.nearby) else initial
         compose.setContent {
             val base = LocalDensity.current
             CompositionLocalProvider(LocalDensity provides Density(base.density, fontScale)) {
@@ -85,13 +92,14 @@ class MapNearbyPanelUiTest {
                 onToggleDetent = {},
                 onCloseCourse = {},
                 fullActions = FullSheetActions({}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}),
-                locateActions = LocateActions(onLocate = { locates += "locate" }),
+                locateActions = LocateActions(onLocate = { locates += "locate" }, onOpenAppSettings = { locates += "settings" }),
                 nearbyActions = NearbyActions(
                     onSetDetent = { state = state.copy(nearbyDetent = it) },
                     onToggle = { state = state.copy(nearbyDetent = state.nearbyDetent.cycle()) },
                     onCoverChanged = { covers += it },
                     onClearLocation = { clears += "clear" },
                     onOpenPassage = { g, k, j -> passageTaps += Triple(g, k, j) },
+                    onSelectTab = { chosenTabs += it; state = state.copy(nearbyTab = it) },
                 ),
             )
             }
@@ -147,15 +155,15 @@ class MapNearbyPanelUiTest {
     }
 
     @Test
-    fun `sans position - la pastille compte les arrets autour du centre de la carte`() {
+    fun `sans position - la pastille ne donne aucun nombre (Proches est vide sans position)`() {
         show(state.copy(nearby = dev.karmakat.tbmieux.domain.nearbyCenterGroups(MapScenario.stops, GeoPoint(44.8401, -0.6402), 2, radiusMeters = Int.MAX_VALUE)))
-        compose.onNodeWithText("2 arrêts proches ▲", useUnmergedTree = true).assertExists()
+        compose.onNodeWithText("Arrêts proches ▲", useUnmergedTree = true).assertExists()
     }
 
     @Test
     fun `rien dans le rayon - le volet ouvert dit Aucun arret a afficher`() {
-        show(state.copy(nearbyDetent = SheetDetent.Half, nearby = emptyList()))
-        compose.onNodeWithText("Aucun arrêt à afficher.", useUnmergedTree = true).assertExists()
+        show(state.copy(nearbyDetent = SheetDetent.Half, nearbyTab = dev.karmakat.tbmieux.domain.NearbyTab.Zone, zone = emptyList()))
+        compose.onNodeWithText("Aucun arrêt dans la zone visible.", useUnmergedTree = true).assertExists()
     }
 
     @Test
@@ -167,7 +175,7 @@ class MapNearbyPanelUiTest {
         assertEquals(screenDp() * 0.45f, panelDp(), 1f)
         node(MAP_USER_NEARBY_TAG).assertExists()
         node(MAP_PANEL_PILL_TAG).assertDoesNotExist()
-        compose.onNodeWithText("Arrêts proches de vous").assertExists()
+        node(MAP_TAB_NEARBY_TAG).assertExists()
     }
 
     @Test
@@ -253,9 +261,9 @@ class MapNearbyPanelUiTest {
     }
 
     @Test
-    fun `pastille - sans position, description du nombre d'arrets proches du centre de la carte`() {
+    fun `pastille - sans position, description sans nombre`() {
         show(state.copy(nearby = dev.karmakat.tbmieux.domain.nearbyCenterGroups(MapScenario.stops, GeoPoint(44.8401, -0.6402), 2, radiusMeters = Int.MAX_VALUE)))
-        assertEquals("2 arrêts proches.", description(MAP_PANEL_PILL_TAG))
+        assertEquals("Arrêts proches.", description(MAP_PANEL_PILL_TAG))
         assertEquals(null, node(MAP_PANEL_PILL_TAG).fetchSemanticsNode().config.getOrNull(SemanticsProperties.LiveRegion))
     }
 
@@ -285,14 +293,14 @@ class MapNearbyPanelUiTest {
     }
 
     @Test
-    fun `le titre annonce le changement de cran (zone vive et etat)`() {
+    fun `les onglets annoncent le changement de cran (zone vive et etat)`() {
         show(withNearby(3).copy(nearbyDetent = SheetDetent.Half))
-        val title = compose.onNodeWithText("Arrêts proches de vous").fetchSemanticsNode().config
+        val title = node(MAP_TABS_TAG).fetchSemanticsNode().config
         assertEquals(androidx.compose.ui.semantics.LiveRegionMode.Polite, title.getOrNull(SemanticsProperties.LiveRegion))
         assertEquals("Volet à mi-hauteur", title.getOrNull(SemanticsProperties.StateDescription))
         state = state.copy(nearbyDetent = SheetDetent.Full)
         compose.waitForIdle()
-        assertEquals("Volet en plein écran", compose.onNodeWithText("Arrêts proches de vous").fetchSemanticsNode().config.getOrNull(SemanticsProperties.StateDescription))
+        assertEquals("Volet en plein écran", node(MAP_TABS_TAG).fetchSemanticsNode().config.getOrNull(SemanticsProperties.StateDescription))
     }
 
     @Test
@@ -475,5 +483,94 @@ class MapNearbyPanelUiTest {
         node(mapNearbyTag("Q-CHUT")).performSemanticsAction(SemanticsActions.OnClick)
         compose.waitForIdle()
         assertEquals(listOf("Q-CHUT"), tapped)
+    }
+
+    // --- C8 : onglets « Proches » / « Dans la zone » ---------------------------------------------------------------------
+
+    private fun half(base: MapUiState = state) = base.copy(nearbyDetent = SheetDetent.Half)
+
+    @Test
+    fun `deux onglets - Proches et Dans la zone, role Tab, l'onglet choisi est selectionne`() {
+        show(half())
+        assertEquals(androidx.compose.ui.semantics.Role.Tab, node(MAP_TAB_NEARBY_TAG).fetchSemanticsNode().config.getOrNull(SemanticsProperties.Role))
+        assertEquals(androidx.compose.ui.semantics.Role.Tab, node(MAP_TAB_ZONE_TAG).fetchSemanticsNode().config.getOrNull(SemanticsProperties.Role))
+        assertEquals(true, node(MAP_TAB_NEARBY_TAG).fetchSemanticsNode().config.getOrNull(SemanticsProperties.Selected))
+        assertEquals(false, node(MAP_TAB_ZONE_TAG).fetchSemanticsNode().config.getOrNull(SemanticsProperties.Selected))
+        compose.onNodeWithText("Proches").assertExists()
+        compose.onNodeWithText("Dans la zone").assertExists()
+        assertTrue(bounds(MAP_TAB_NEARBY_TAG).height / density() >= 48f)
+    }
+
+    @Test
+    fun `toucher un onglet le rapporte, la selection suit`() {
+        show(half())
+        node(MAP_TAB_ZONE_TAG).performSemanticsAction(SemanticsActions.OnClick)
+        compose.waitForIdle()
+        assertEquals(listOf(dev.karmakat.tbmieux.domain.NearbyTab.Zone), chosenTabs)
+        assertEquals(true, node(MAP_TAB_ZONE_TAG).fetchSemanticsNode().config.getOrNull(SemanticsProperties.Selected))
+        assertEquals(false, node(MAP_TAB_NEARBY_TAG).fetchSemanticsNode().config.getOrNull(SemanticsProperties.Selected))
+    }
+
+    @Test
+    fun `Proches sans position - pas de liste, message et bouton presents`() {
+        show(half(state.copy(zone = listOf(group("Arrêt X", "x", 40)))))
+        node(MAP_NEARBY_LOCATE_TAG).assertExists()
+        compose.onNodeWithText("Activez la géolocalisation pour voir les arrêts proches de vous.").assertExists()
+        node(MAP_NEARBY_LOCATE_BUTTON_TAG).assertExists().assertIsEnabled()
+        compose.onNodeWithText("Activer la géolocalisation").assertExists()
+        node(MAP_NEARBY_TAG).assertDoesNotExist()
+        node(MAP_USER_NEARBY_TAG).assertDoesNotExist()
+        node(mapNearbyTag("x")).assertDoesNotExist()
+    }
+
+    @Test
+    fun `Proches sans position - le bouton lance le flux de Ma position`() {
+        show(half())
+        node(MAP_NEARBY_LOCATE_BUTTON_TAG).performSemanticsAction(SemanticsActions.OnClick)
+        assertEquals(listOf("locate"), locates)
+    }
+
+    @Test
+    fun `Proches sans position, refus definitif - le bouton ouvre les reglages de l'application`() {
+        show(half().copy(locate = dev.karmakat.tbmieux.domain.LocateStatus.Failed(dev.karmakat.tbmieux.domain.LocateFailure.DeniedPermanently)))
+        node(MAP_NEARBY_LOCATE_BUTTON_TAG).assert(androidx.compose.ui.test.hasText("Réglages de l'application"))
+        node(MAP_NEARBY_LOCATE_BUTTON_TAG).performSemanticsAction(SemanticsActions.OnClick)
+        assertEquals(listOf("settings"), locates)
+    }
+
+    @Test
+    fun `Proches avec position - la liste autour de la position, plus de message d'activation`() {
+        show(half(withNearby(2)))
+        node(MAP_USER_NEARBY_TAG).assertExists()
+        node(MAP_NEARBY_LOCATE_TAG).assertDoesNotExist()
+    }
+
+    @Test
+    fun `Dans la zone - une carte par groupe, au-dela de huit invite a toucher l'arret, mention du plafond`() {
+        val groups = (1..10).map { group("Arrêt $it", "z$it", it * 10) }
+        show(state.copy(nearbyDetent = SheetDetent.Full, nearbyTab = dev.karmakat.tbmieux.domain.NearbyTab.Zone, zone = groups, zoneTruncated = true))
+        node(mapNearbyTag("z1")).assertExists()
+        compose.onNode(androidx.compose.ui.test.hasScrollAction()).performScrollToNode(hasTestTag(mapNearbyTag("z10")))
+        node(mapNearbyTag("z10")).assertExists()
+        compose.onNodeWithText("30 premiers arrêts : zoomez pour resserrer la zone").assertExists()
+        // Huit premiers : aucune invitation (leurs passages se chargent) ; les suivants : « Touchez l'arrêt pour les passages ».
+        compose.onAllNodesWithText("Touchez l'arrêt pour les passages", useUnmergedTree = true).assertCountEquals(2)
+        node(mapNearbyTag("z1")).assertDoesNotExist() // défilé hors écran : seules les dernières cartes sont composées
+        node(MAP_NEARBY_LOCATE_TAG).assertDoesNotExist()
+    }
+
+    @Test
+    fun `Dans la zone sous le zoom 14 - le message de zoom, pas de liste`() {
+        show(half().copy(nearbyTab = dev.karmakat.tbmieux.domain.NearbyTab.Zone, zoom = 13.0, zone = emptyList()))
+        node(MAP_ZONE_HINT_TAG).assertExists()
+        compose.onNodeWithText("Zoomez pour voir les arrêts de la zone").assertExists()
+        node(MAP_ZONE_EMPTY_TAG).assertDoesNotExist()
+    }
+
+    @Test
+    fun `Dans la zone avec position - la liste de la zone reste affichee`() {
+        show(half(withNearby(2)).copy(nearbyTab = dev.karmakat.tbmieux.domain.NearbyTab.Zone, zone = listOf(group("Zone A", "za", 10))))
+        node(mapNearbyTag("za")).assertExists()
+        node(MAP_USER_NEARBY_TAG).assertDoesNotExist()
     }
 }

@@ -109,6 +109,14 @@ class MapNearbyPassageWiringTest {
 
     private fun waitForTag(tag: String) = waitFor("« $tag » affiché") { compose.onNode(hasTestTag(tag)).assertExists() }
 
+    /** Onglet « Dans la zone » (C8) : la liste d'arrêts avec passages vit là ; la carte factice rapporte le centre et la zone visible. */
+    private fun showZone() {
+        waitFor("carte affichée") { assertTrue(surface.callbacks != null) }
+        click(dev.karmakat.tbmieux.ui.map.MAP_TAB_ZONE_TAG)
+        surface.callbacks!!.onVisibleBounds(dev.karmakat.tbmieux.domain.GeoBounds(south = -80.0, west = -179.0, north = 80.0, east = 179.0))
+        compose.waitForIdle()
+    }
+
     private fun click(tag: String) {
         compose.onNode(hasTestTag(tag)).performSemanticsAction(SemanticsActions.OnClick)
         compose.waitForIdle()
@@ -121,6 +129,7 @@ class MapNearbyPassageWiringTest {
         click("map_entry")
         waitForTag(MAP_SCREEN_TAG)
         click(MAP_PANEL_TOGGLE_TAG)
+        showZone()
         waitForTag(mapNearbyTag(manege2.stopPointRef))
         // Passages du Manège lus dans le cache (le volet ne lit que le cache) ; écrits une fois le volet ouvert : le démarrage de
         // l'appli purge le cache des quais non favoris.

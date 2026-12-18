@@ -16,6 +16,10 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.wrapContentHeight
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import dev.karmakat.tbmieux.domain.NearbyTab
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Close
@@ -235,6 +239,8 @@ class NearbyActions(
     val onClearLocation: () -> Unit = {},
     /** Passage touché dans une carte d'arrêt (C7 T6, D9) : groupe, couple, course annoncée (`journeyRef`). */
     val onOpenPassage: (groupRef: String, key: dev.karmakat.tbmieux.domain.CoupleKey, journeyRef: String?) -> Unit = { _, _, _ -> },
+    /** Choix de l'onglet « Proches » ou « Dans la zone » (C8, D11). */
+    val onSelectTab: (NearbyTab) -> Unit = {},
 )
 
 /** Texte de la pastille du cran réduit selon le nombre d'arrêts proches (`null` : liste pas encore lue). */
@@ -265,7 +271,7 @@ internal fun NearbyPanel(
     height: Dp,
     nearbyCount: Int?,
     located: Boolean,
-    title: String,
+    tab: NearbyTab = NearbyTab.Nearby,
     actions: NearbyActions,
     onCollapsedContentMeasured: (Int) -> Unit,
     onDragDelta: (Float) -> Unit,
@@ -279,7 +285,7 @@ internal fun NearbyPanel(
         tonalElevation = 8.dp,
         shadowElevation = 8.dp,
     ) {
-        NearbyPanelBody(detent, nearbyCount, located, title, actions, onCollapsedContentMeasured, onDragDelta, onDragEnd, onDragCancel, content)
+        NearbyPanelBody(detent, nearbyCount, located, tab, actions, onCollapsedContentMeasured, onDragDelta, onDragEnd, onDragCancel, content)
     }
 }
 
@@ -289,7 +295,7 @@ internal fun NearbyPanelBody(
     detent: SheetDetent,
     nearbyCount: Int?,
     located: Boolean,
-    title: String,
+    tab: NearbyTab = NearbyTab.Nearby,
     actions: NearbyActions,
     onCollapsedContentMeasured: (Int) -> Unit,
     onDragDelta: (Float) -> Unit,
@@ -340,16 +346,14 @@ internal fun NearbyPanelBody(
                         }
                     }
                 } else {
-                    // Zone vive : le changement de cran est annoncé (le focus reste sur le bouton ▲/▼, qui ne disparaît jamais).
-                    Text(
-                        title,
+                    // Deux onglets à la place du titre (D11). Zone vive : le changement de cran est annoncé (le focus reste sur le bouton ▲/▼).
+                    NearbyTabs(
+                        tab,
+                        actions.onSelectTab,
                         Modifier.weight(1f).semantics {
-                            heading()
                             liveRegion = LiveRegionMode.Polite
                             stateDescription = stateText
                         },
-                        style = MaterialTheme.typography.titleMedium,
-                        fontWeight = FontWeight.Bold,
                     )
                 }
                 PanelToggle(detent, actions.onToggle)
@@ -358,6 +362,43 @@ internal fun NearbyPanelBody(
         if (detent != SheetDetent.Collapsed) {
             Box(Modifier.weight(1f).fillMaxWidth()) { content() }
         }
+    }
+}
+
+const val MAP_TABS_TAG = "map_tabs"
+const val MAP_TAB_NEARBY_TAG = "map_tab_nearby"
+const val MAP_TAB_ZONE_TAG = "map_tab_zone"
+
+/** Contrôle segmenté « Proches » / « Dans la zone » (D11) : chaque onglet est un `Tab` sélectionnable, l'état sélectionné est annoncé. */
+@Composable
+private fun NearbyTabs(selected: NearbyTab, onSelect: (NearbyTab) -> Unit, modifier: Modifier = Modifier) {
+    val description = stringResource(R.string.map_tabs_description)
+    Row(
+        modifier.testTag(MAP_TABS_TAG).defaultMinSize(minHeight = 48.dp).semantics { contentDescription = description },
+        horizontalArrangement = Arrangement.spacedBy(4.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        NearbyTabItem(R.string.map_tab_nearby, selected == NearbyTab.Nearby, MAP_TAB_NEARBY_TAG) { onSelect(NearbyTab.Nearby) }
+        NearbyTabItem(R.string.map_tab_zone, selected == NearbyTab.Zone, MAP_TAB_ZONE_TAG) { onSelect(NearbyTab.Zone) }
+    }
+}
+
+@Composable
+private fun NearbyTabItem(label: Int, selected: Boolean, tag: String, onClick: () -> Unit) {
+    Box(
+        Modifier.defaultMinSize(minHeight = 48.dp).testTag(tag)
+            .clip(RoundedCornerShape(24.dp))
+            .background(if (selected) MaterialTheme.colorScheme.primaryContainer else Color.Transparent)
+            .selectable(selected = selected, role = Role.Tab, onClick = onClick)
+            .padding(horizontal = 14.dp),
+        contentAlignment = Alignment.Center,
+    ) {
+        Text(
+            stringResource(label),
+            style = MaterialTheme.typography.titleSmall,
+            fontWeight = if (selected) FontWeight.Bold else FontWeight.Normal,
+            color = if (selected) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurface,
+        )
     }
 }
 

@@ -170,6 +170,14 @@ class MapPositionTripWiringTest {
 
     private fun gone(tag: String) = waitFor("« $tag » absent") { compose.onNode(hasTestTag(tag)).assertDoesNotExist() }
 
+    /** Onglet « Dans la zone » (C8) : la liste d'arrêts avec passages vit là ; la carte factice rapporte le centre et la zone visible. */
+    private fun showZone() {
+        waitFor("carte affichée") { assertTrue(surface.callbacks != null) }
+        click(dev.karmakat.tbmieux.ui.map.MAP_TAB_ZONE_TAG)
+        surface.callbacks!!.onVisibleBounds(dev.karmakat.tbmieux.domain.GeoBounds(south = -80.0, west = -179.0, north = 80.0, east = 179.0))
+        compose.waitForIdle()
+    }
+
     private fun click(tag: String) {
         compose.onNode(hasTestTag(tag)).performSemanticsAction(SemanticsActions.OnClick)
         compose.waitForIdle()
@@ -207,10 +215,13 @@ class MapPositionTripWiringTest {
         assertEquals(0, location.calls)
         assertEquals("user=none", textOf("fake_map_user"))
         compose.onNode(hasTestTag(MAP_USER_NEARBY_TAG)).assertDoesNotExist()
-        // Le volet s'ouvre au cran réduit (C6) : la liste « Arrêts proches » du centre de la carte apparaît à mi-hauteur.
+        // Le volet s'ouvre au cran réduit (C6) ; « Proches » sans position : texte et bouton, aucune liste, toujours aucune permission demandée (C8).
         compose.onNode(hasTestTag(MAP_NEARBY_TAG)).assertDoesNotExist()
         click(MAP_PANEL_TOGGLE_TAG)
-        waitForTag(MAP_NEARBY_TAG)
+        waitForTag(dev.karmakat.tbmieux.ui.map.MAP_NEARBY_LOCATE_BUTTON_TAG)
+        compose.onNode(hasTestTag(MAP_NEARBY_TAG)).assertDoesNotExist()
+        assertNull(shadowOf(activity).lastRequestedPermission)
+        assertEquals(0, location.calls)
     }
 
     @Test
@@ -229,7 +240,6 @@ class MapPositionTripWiringTest {
         waitFor("caméra recentrée") { assertTrue(textOf("fake_map_camera").contains("44.8401,-0.6402@16.0")) }
         click(MAP_PANEL_TOGGLE_TAG)
         waitForTag(MAP_USER_NEARBY_TAG)
-        waitForText("Arrêts proches de vous")
         waitForTag(mapUserNearbyTag(manege2.stopPointRef))
         compose.onNode(hasTestTag(MAP_NEARBY_TAG)).assertDoesNotExist()
     }
@@ -342,7 +352,7 @@ class MapPositionTripWiringTest {
         waitForTag(MAP_USER_FOUND_TAG)
         assertEquals(androidx.compose.ui.semantics.LiveRegionMode.Polite, compose.onNode(hasTestTag(MAP_USER_FOUND_TAG)).fetchSemanticsNode().config.getOrNull(SemanticsProperties.LiveRegion))
         click(MAP_CLEAR_LOCATION_TAG)
-        waitForTag(MAP_NEARBY_TAG)
+        waitForTag(dev.karmakat.tbmieux.ui.map.MAP_NEARBY_LOCATE_BUTTON_TAG)
         compose.onNode(hasTestTag(MAP_USER_NEARBY_TAG)).assertDoesNotExist()
         assertEquals("user=none", textOf("fake_map_user"))
     }

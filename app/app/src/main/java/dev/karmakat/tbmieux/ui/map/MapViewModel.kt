@@ -564,7 +564,7 @@ class MapViewModel(
             }
             when (result) {
                 is LocationResult.Found -> {
-                    _state.update { it.copy(locate = LocateStatus.Idle, userFix = result.fix, userNearby = nearbyGroups(it.stops, result.fix.point, radiusMeters = nearbyRadiusMeters)) }
+                    _state.update { it.copy(locate = LocateStatus.Idle, nearbyTab = NearbyTab.Nearby, userFix = result.fix, userNearby = nearbyGroups(it.stops, result.fix.point, radiusMeters = nearbyRadiusMeters)) }
                     moveCamera(result.fix.point, USER_ZOOM, _state.value.cover, follow = true)
                     startNearbyRows()
                 }

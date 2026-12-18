@@ -86,13 +86,16 @@ fun NearbyStopCard(
     colors: Map<String, RouteColors>,
     onOpen: () -> Unit,
     pending: Boolean = false,
+    /** Groupe sans passages chargés (au-delà des huit premiers de la zone, D7) : invite à toucher l'arrêt. */
+    showPassagesHint: Boolean = false,
     onOpenPassage: (StopRow, StopRowDeparture) -> Unit = { _, _ -> },
     modifier: Modifier = Modifier,
 ) {
     val formatter = rememberDepartureTextFormatter()
     val res = androidx.compose.ui.platform.LocalContext.current.resources
     val description = if (rows.isEmpty()) {
-        stringResource(R.string.map_nearby_description, group.name, group.distanceMeters, group.lines.joinToString(", ") { it.code })
+        stringResource(R.string.map_nearby_description, group.name, group.distanceMeters, group.lines.joinToString(", ") { it.code }) +
+            if (showPassagesHint) " " + stringResource(R.string.map_zone_tap_for_passages) + "." else ""
     } else {
         (listOf(res.getString(R.string.map_stop_spoken_head, group.name, group.distanceMeters)) + rows.map { spokenRow(it, pending, formatter, res) }).joinToString(" ")
     }
@@ -118,6 +121,9 @@ fun NearbyStopCard(
             Row(Modifier.fillMaxWidth().defaultMinSize(minHeight = 32.dp), verticalAlignment = Alignment.CenterVertically) {
                 Text(group.name, Modifier.weight(1f), fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 Text(stringResource(R.string.map_nearby_distance, group.distanceMeters), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+            if (rows.isEmpty() && !pending && showPassagesHint) {
+                Text(stringResource(R.string.map_zone_tap_for_passages), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
             if (rows.isEmpty() && pending) Text(stringResource(R.string.map_stop_loading), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             rows.forEachIndexed { index, row ->

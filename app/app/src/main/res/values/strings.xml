@@ -648,6 +648,14 @@
     <string name="map_load_failed">Impossible de lire les arrêts.</string>
     <string name="map_retry">Réessayer</string>
     <string name="map_nearby_title">Arrêts proches</string>
+    <string name="map_tab_nearby">Proches</string>
+    <string name="map_tab_zone">Dans la zone</string>
+    <string name="map_tabs_description">Arrêts : proches de vous ou dans la zone de la carte</string>
+    <string name="map_nearby_locate_prompt">Activez la géolocalisation pour voir les arrêts proches de vous.</string>
+    <string name="map_nearby_locate_button">Activer la géolocalisation</string>
+    <string name="map_zone_empty">Aucun arrêt dans la zone visible.</string>
+    <string name="map_zone_truncated">%1$d premiers arrêts : zoomez pour resserrer la zone</string>
+    <string name="map_zone_tap_for_passages">Touchez l\'arrêt pour les passages</string>
     <string name="map_nearby_empty">Aucun arrêt à afficher.</string>
     <string name="map_nearby_distance">%1$d m</string>
     <!-- Carte d'arrêt du volet « Proches » (C7 T5) -->

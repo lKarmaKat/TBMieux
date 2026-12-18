@@ -53,7 +53,6 @@ class NearbyPanelTouchTest {
                         detent = detent,
                         nearbyCount = 3,
                         located = false,
-                        title = "Arrêts proches",
                         actions = actions,
                         onCollapsedContentMeasured = { measured += it },
                         onDragDelta = controller.onDrag,

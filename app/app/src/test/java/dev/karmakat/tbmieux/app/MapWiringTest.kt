@@ -147,6 +147,14 @@ class MapWiringTest {
 
     private fun waitForText(text: String) = waitFor("« $text » affiché") { compose.onNodeWithText(text).assertExists() }
 
+    /** Onglet « Dans la zone » (C8) : la liste d'arrêts avec passages vit là ; la carte factice rapporte le centre et la zone visible. */
+    private fun showZone() {
+        waitFor("carte affichée") { assertTrue(surface.callbacks != null) }
+        click(dev.karmakat.tbmieux.ui.map.MAP_TAB_ZONE_TAG)
+        surface.callbacks!!.onVisibleBounds(dev.karmakat.tbmieux.domain.GeoBounds(south = -80.0, west = -179.0, north = 80.0, east = 179.0))
+        compose.waitForIdle()
+    }
+
     private fun click(tag: String) {
         compose.onNode(hasTestTag(tag)).performSemanticsAction(SemanticsActions.OnClick)
         compose.waitForIdle()
@@ -219,8 +227,9 @@ class MapWiringTest {
         compose.onNode(hasTestTag(MAP_PANEL_TAG)).assertExists()
         compose.onNode(hasTestTag(MAP_NEARBY_TAG)).assertDoesNotExist()
         click(MAP_PANEL_TOGGLE_TAG)
+        showZone()
         waitForTag(MAP_NEARBY_TAG)
-        compose.onNodeWithText("Arrêts proches").assertExists()
+        compose.onNodeWithText("Dans la zone").assertExists()
         // Centrée sur Mérignac faute de dernier arrêt vu.
         assertTrue(textOf("fake_map_camera").contains("44.8386,-0.6465"))
     }
@@ -246,6 +255,7 @@ class MapWiringTest {
         seed()
         openMapFromHome()
         click(MAP_PANEL_TOGGLE_TAG)
+        showZone()
         waitForTag(mapNearbyTag(manege2.stopPointRef))
         click(mapNearbyTag(manege2.stopPointRef))
         waitFor("fiche du second quai") { assertTrue(textOf("fake_map_selected").endsWith(manege2.stopPointRef)) }
@@ -257,6 +267,7 @@ class MapWiringTest {
         seed()
         openMapFromHome()
         click(MAP_PANEL_TOGGLE_TAG)
+        showZone()
         waitForTag(mapNearbyTag(manege2.stopPointRef))
         compose.onNode(hasTestTag(mapNearbyTag(manege.stopPointRef))).assertDoesNotExist()
         click(mapNearbyTag(manege2.stopPointRef))
