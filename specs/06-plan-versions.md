@@ -25,6 +25,8 @@ Ce fichier ne contient plus que l'état des tranches. Le périmètre, le critèr
 | C4 | Carte : carte des trajets | fait, v0.14.0 | [C4](tranches/C4.md) |
 | C5 | Carte : localisation des bus | à faire (spec écrite, à valider) | [C5](tranches/C5.md) |
 | C6 | Carte : volet à trois crans | fait, v0.17.0 | [C6](tranches/C6.md) |
+| C7 | Carte : volet « Proches » par arrêt, avec passages | à faire (spec 11 écrite, en cours) | [C7](tranches/C7.md) |
+| C8 | Carte : onglet « Dans la zone » | à faire (spec 11 écrite, après C7) | [C8](tranches/C8.md) |
 | — | Transverses : listes de contrôle, décisions, captures, mode démo | — | [transverses](tranches/transverses.md) |
 | — | Correctifs par version (v0.14.1 à v0.18.0) | — | [correctifs](tranches/correctifs.md) |
 
