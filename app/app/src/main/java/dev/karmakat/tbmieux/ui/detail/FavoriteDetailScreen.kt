@@ -39,7 +39,6 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
@@ -425,7 +424,7 @@ private fun DepartureRow(departure: DepartureDisplay, formatter: DepartureTextFo
             if (departure.label !is TimeLabel.Clock) {
                 if (formatter.isApproaching(departure)) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
-                        Icon(painter = painterResource(R.drawable.ic_approaching), contentDescription = null, modifier = Modifier.size(18.dp), tint = Color.Unspecified)
+                        Icon(painter = painterResource(R.drawable.ic_approaching), contentDescription = null, modifier = Modifier.size(18.dp))
                         Text(formatter.short(departure), modifier = Modifier.padding(start = 4.dp), style = MaterialTheme.typography.bodyLarge)
                     }
                 } else {

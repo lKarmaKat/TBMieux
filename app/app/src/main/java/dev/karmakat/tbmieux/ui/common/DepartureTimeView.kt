@@ -10,7 +10,6 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -47,7 +46,7 @@ fun DepartureTimeView(
         }
     } else if (formatter.isApproaching(departure)) {
         Row(modifier = modifier, verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-            Icon(painter = painterResource(R.drawable.ic_approaching), contentDescription = null, modifier = Modifier.size(18.dp), tint = Color.Unspecified)
+            Icon(painter = painterResource(R.drawable.ic_approaching), contentDescription = null, modifier = Modifier.size(18.dp))
             Text(text = formatter.short(departure), style = style, fontWeight = fontWeight)
         }
     } else {

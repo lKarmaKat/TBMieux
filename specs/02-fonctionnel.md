@@ -60,7 +60,7 @@ Règles :
   - < 1 min → « Proche » ; ≤ 0 → le passage disparaît de la liste.
   - ≥ 60 min → affichage en heure (« 14:32 »).
 - **Bus en retard** : tout (filtrage, tri, disparition) se fait sur l'heure **prévue**, jamais sur la théorique. Un bus dont la théorique est échue (même de 30 min) mais dont la prévue est à venir reste affiché, avec son écart (« +30 min »). stop-monitoring peut ne plus le renvoyer : il est alors complété depuis `estimated-timetable` (`DelayedDepartureSource`, v0.17.1).
-- **« Proche »** s'affiche avec l'icône fournie par KarmaKat (`ic_approaching`, image de 36 × 35 px, à remplacer par une version plus grande dès qu'elle est disponible), dans la liste, le détail et les widgets ; jamais l'icône seule (le texte reste).
+- **« Proche »** s'affiche avec une icône monochrome dessinée d'après l'image fournie par KarmaKat (un point et deux arcs de signal), teintée comme les autres icônes de passage (`ic_approaching`), dans la liste, le détail et les widgets ; jamais l'icône seule (le texte reste).
 - **Écart** = heure prévue − heure théorique ; affiché seulement si |écart| ≥ 1 min.
 - Si seule l'heure théorique est disponible, l'afficher avec un marqueur « théorique » (icône « pas de suivi » + horaire en petit, ex. 14:32) ; ne jamais la présenter comme du temps réel. *(À valider sur des données réelles : cas non encore rencontré.)*
 - Aucun passage → « Aucun passage prévu » (et non une erreur). Cas fréquent la nuit et en fin de service.

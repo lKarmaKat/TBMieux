@@ -343,7 +343,8 @@ internal fun ApproachingTime(text: String, color: ColorProvider, fontSize: TextU
         Image(
             provider = ImageProvider(R.drawable.ic_approaching),
             contentDescription = null,
-            modifier = GlanceModifier.size((fontSize.value + 2).dp),
+            modifier = GlanceModifier.size((fontSize.value).dp),
+            colorFilter = ColorFilter.tint(color),
         )
         Spacer(modifier = GlanceModifier.width(3.dp))
         Text(text = text, style = TextStyle(color = color, fontWeight = fontWeight, fontSize = fontSize), maxLines = 1)
