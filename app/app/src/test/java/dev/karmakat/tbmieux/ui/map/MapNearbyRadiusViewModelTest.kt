@@ -3,6 +3,11 @@ package dev.karmakat.tbmieux.ui.map
 import dev.karmakat.tbmieux.domain.DepartureSource
 import dev.karmakat.tbmieux.domain.DirectionResolver
 import dev.karmakat.tbmieux.domain.GeoPoint
+import dev.karmakat.tbmieux.domain.MapStop
+import dev.karmakat.tbmieux.domain.RefreshDepartures
+import dev.karmakat.tbmieux.testutil.FakeDepartureCache
+import dev.karmakat.tbmieux.testutil.FakeDepartureSource
+import dev.karmakat.tbmieux.testutil.MapScenario.l1
 import dev.karmakat.tbmieux.domain.LocationResult
 import dev.karmakat.tbmieux.domain.NearbyDefaults
 import dev.karmakat.tbmieux.domain.UserFix
@@ -82,5 +87,30 @@ class MapNearbyRadiusViewModelTest {
         vm.locate(); runCurrent()
         assertTrue(vm.uiState.value.userNearby.isEmpty())
         assertTrue(vm.uiState.value.userFix != null)
+    }
+
+    @Test
+    fun `homonyme a 3 km du Manege - absent du groupe, ses passages ne sont jamais charges`() = runTest(main.dispatcher) {
+        val far = MapStop("bordeaux:StopPoint:BP:900:LOC", null, "Manège", manege.latitude + 3000.0 / 111_194.93, manege.longitude, listOf(l1))
+        catalog.mapStopList = MapScenario.stops + far
+        val clock = TestClock(MapScenario.now)
+        val cache = FakeDepartureCache()
+        val source = FakeDepartureSource().also { s -> MapScenario.stops.forEach { s.batches[it.stopPointRef] = MapScenario.batch(it.stopPointRef) } }
+        val vm = MapViewModel(
+            pickMode = false, catalog = catalog,
+            directions = DirectionResolver(DepartureSource { _, _ -> error("non") }, catalog, genericLabel = { "x" }),
+            gtfs = MapScenario.gtfs(), departures = DepartureSource { _, _ -> error("non") },
+            favorites = FakeFavoriteRepository(), lastStop = FakeLastStopStore(), clock = clock, tickMillis = 0,
+            departureCache = cache, refreshDepartures = RefreshDepartures(source, cache, FakeFavoriteRepository(), clock),
+        )
+        runCurrent()
+        vm.onCameraIdle(manege.latitude, manege.longitude, 15.0)
+        vm.toggleNearby()
+        runCurrent()
+        val group = vm.uiState.value.nearby.single()
+        assertEquals(setOf(manege.stopPointRef, MapScenario.manege2.stopPointRef), group.quayRefs.toSet())
+        assertTrue(source.calls.isNotEmpty())
+        assertTrue("aucun appel pour l'homonyme lointain", source.calls.none { it.stopPointRef == far.stopPointRef })
+        vm.setNearbyDetent(dev.karmakat.tbmieux.domain.SheetDetent.Collapsed)
     }
 }

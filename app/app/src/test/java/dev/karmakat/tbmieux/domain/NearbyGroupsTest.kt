@@ -145,13 +145,22 @@ class NearbyGroupsTest {
     }
 
     @Test
-    fun `le rayon s'applique au groupe - un quai a 299 m suffit, un groupe dont le plus proche est a 301 m est exclu`() {
-        val dedans = listOf(northOf("1", "Mixte", 299.0), northOf("2", "Mixte", 450.0))
-        val dehors = listOf(northOf("3", "Autre", 301.0), northOf("4", "Autre", 450.0))
-        val result = nearbyCenterGroups(dedans + dehors, origin)
+    fun `homonyme a 3 km - il n'entre pas dans le groupe, seuls les quais du rayon y sont`() {
+        val result = nearbyCenterGroups(listOf(northOf("1", "Mixte", 100.0), northOf("2", "Mixte", 3000.0)), origin)
         assertEquals(listOf("Mixte"), result.map { it.name })
-        // Le groupe garde tous ses quais, y compris celui au-dela du rayon : seul le quai le plus proche decide.
-        assertEquals(2, result.single().quays)
+        assertEquals(1, result.single().quays)
+        assertEquals(listOf("bordeaux:StopPoint:BP:1:LOC"), result.single().quayRefs)
+        // Seul l'homonyme lointain : aucun groupe.
+        assertTrue(nearbyGroups(listOf(northOf("2", "Mixte", 3000.0)), origin).isEmpty())
+    }
+
+    @Test
+    fun `deux quais du meme nom a 100 m et 250 m - un seul groupe, distance du plus proche`() {
+        val result = nearbyCenterGroups(listOf(northOf("1", "Mixte", 100.0), northOf("2", "Mixte", 250.0)), origin)
+        val group = result.single()
+        assertEquals(2, group.quays)
+        assertEquals(100.0, group.distanceMeters.toDouble(), 1.0)
+        assertEquals("bordeaux:StopPoint:BP:1:LOC", group.stopPointRef)
     }
 
     @Test

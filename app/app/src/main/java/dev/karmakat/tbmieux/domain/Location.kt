@@ -45,8 +45,8 @@ data class NearbyGroup(
 )
 
 /**
- * Groupes d'arrêts dont le quai le plus proche est à moins de [radiusMeters] de [origin] (distance à vol d'oiseau, haversine), regroupés par nom
- * normalisé comme la recherche (S2) : un groupe garde la distance de son quai le plus proche et l'union des lignes (tri naturel). Du plus proche au plus éloigné
+ * Quais à moins de [radiusMeters] de [origin] (distance à vol d'oiseau, haversine), regroupés par nom
+ * normalisé comme la recherche (S2) : seuls les quais dans le rayon entrent dans un groupe ; il garde la distance de son quai le plus proche et l'union des lignes (tri naturel). Du plus proche au plus éloigné
  * (égalité : nom puis identifiant du quai), au plus [limit] groupes.
  */
 fun nearbyGroups(
@@ -57,10 +57,10 @@ fun nearbyGroups(
 ): List<NearbyGroup> =
     stops.asSequence()
         .map { it to distanceMeters(origin, it.position) }
+        // Rayon quai par quai AVANT le regroupement : un homonyme lointain n'entre pas dans le groupe (ni ses passages).
+        .filter { it.second <= radiusMeters }
         .groupBy { normalizeForSearch(it.first.name) }
         .values
-        // Le rayon s'applique au GROUPE (quai le plus proche, D1) : un groupe gardé garde tous ses quais, même au-delà du rayon.
-        .filter { quays -> quays.minOf { it.second } <= radiusMeters }
         .map { quays ->
             val nearest = quays.minWith(compareBy({ it.second }, { it.first.stopPointRef }))
             NearbyGroup(
