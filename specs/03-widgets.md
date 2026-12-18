@@ -26,7 +26,7 @@ Le widget utilise des tailles réactives (`SizeMode.Exact` : la taille réelle d
 
 | Format | Taille indicative | Contenu |
 |---|---|---|
-| Compact | 2×1 | **1 favori** (le premier). Le contenu remplit **toute la hauteur** : il est centré verticalement, les tailles de texte grandissent avec la hauteur disponible, pas de bande vide en haut ou en bas. |
+| Compact | 2×1 | **1 favori** (le premier). Mêmes tailles de texte que le moyen, sans agrandissement avec la hauteur ; le contenu est centré verticalement dans le widget. Mêmes passages que le moyen pour ce favori, dans la limite de la largeur. |
 | Moyen | 3×3 (taille de pose par défaut ; en 3×2 : deux favoris) | **Autant de favoris que la hauteur le permet** (au moins 3 sur un widget de la hauteur posée par défaut), liste qui défile au-delà. |
 | Grand | 4×3 et plus | Même présentation que le moyen, avec plus de place ; défilement au-delà. |
 
@@ -34,7 +34,7 @@ Le widget utilise des tailles réactives (`SizeMode.Exact` : la taille réelle d
 
 - **Pas d'en-tête** : ni titre « TBMieux », ni ligne « màj » en tête.
 - **Ligne du haut** : « arrêt ➜ direction » (arrêt en gras), sur toute la largeur jusqu'au bouton d'actualisation ; la direction se tronque par « … » si elle ne tient pas.
-- **Ligne du bas** : la pastille de ligne (en dessous de la ligne du haut, pas à côté), puis les passages : le premier en gros, les suivants plus petits, séparés par « · », **jusqu'à trois**. L'unité « min » n'est écrite qu'une fois, après le dernier passage en minutes (« 1 · 8 min · 23:30 »). Les passages suivants le premier ne s'affichent que si la largeur le permet (compact étroit : un seul).
+- **Ligne du bas** : la pastille de ligne (en dessous de la ligne du haut, pas à côté), puis les passages : le premier en gros, les suivants plus petits, séparés par « · », **jusqu'à trois**. L'unité « min » n'est écrite qu'une fois, après le dernier passage en minutes (« 1 · 8 min · 23:30 »). Les passages suivants le premier ne s'affichent que si la largeur le permet (compact étroit : un seul). Tailles des passages : **premier passage 20 sp, passages suivants 15 sp, unité « min » 12 sp** ; identiques dans le compact, le moyen et le grand.
 - **Pastille** : le **point rouge** de perturbation sur son coin haut droit est conservé. Les icônes de passage sont conservées : horloge rouge (retard), bus et chevrons (à l'approche), onde barrée (horaire théorique, pas de suivi). Icône « information » après les passages si le favori a une information.
 - **Bouton d'actualisation** : au bout de la ligne du haut. Compact : celle du favori affiché. Moyen et grand : celle du **premier** favori seulement ; sa zone tactile occupe toute la hauteur de la ligne (≥ 44 dp de large).
 - **Appui** sur un favori : ouvre son détail (E3). Une seule cible TalkBack par favori (description complète).
@@ -50,7 +50,7 @@ Le widget utilise des tailles réactives (`SizeMode.Exact` : la taille réelle d
 ### Défilement (moyen et grand)
 
 - Le nombre de favoris visibles se déduit de la hauteur réelle du widget (une ligne de favori ≈ 52 dp). Au-delà, la liste défile verticalement.
-- S'il y a plus de favoris que de place, un petit repère en bas indique le nombre de favoris cachés (« + 2 autres favoris ») ; il n'apparaît pas sinon. Il ne compte pas dans la hauteur d'une ligne.
+- S'il y a plus de favoris que de place, **aucun repère** n'est affiché : la dernière ligne visible est coupée, ce qui signale la suite, et la liste défile. (Le repère « + N autres favoris » est supprimé ; le widget ne connaît pas la position de défilement, donc il ne peut pas le masquer en bas de liste.)
 - Limite connue : le défilement réel d'une liste de widget ne se teste que sur le téléphone (voir Points restants).
 
 ### Éléments communs
