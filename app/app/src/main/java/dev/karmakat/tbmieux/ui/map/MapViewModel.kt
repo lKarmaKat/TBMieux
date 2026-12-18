@@ -598,6 +598,12 @@ class MapViewModel(
 
     /** Arrêt touché (carte ou liste) : ouvre sa fiche avec tous ses couples ligne + sens. */
     fun selectStop(stopPointRef: String) {
+        // Un autre arrêt touché pendant la lecture des horaires d'un passage : le détail de ce passage n'est plus d'actualité.
+        passageJob?.cancel()
+        openStopSheet(stopPointRef)
+    }
+
+    private fun openStopSheet(stopPointRef: String) {
         val stop = _state.value.stops.firstOrNull { it.stopPointRef == stopPointRef } ?: return
         sheetJob?.cancel()
         fetchJob?.cancel()
@@ -716,6 +722,7 @@ class MapViewModel(
     fun selectCouple(key: CoupleKey) {
         val sheet = _state.value.sheet ?: return
         if (sheet.couples.none { it.key == key } || sheet.selected == key) return
+        passageJob?.cancel()
         courseJob?.cancel()
         updateSheet(sheet.stop.stopPointRef) { it.copy(selected = key, course = null) }
         viewModelScope.launch { updateRoute() }
@@ -980,8 +987,10 @@ class MapViewModel(
                 }
             }
             val quayRef = found?.first ?: group.stopPointRef
+            // Quai inconnu : rien n'est posé (un couple préféré resterait pour une ouverture ultérieure).
+            if (_state.value.stops.none { it.stopPointRef == quayRef }) return@launch
             preferredCouple = key
-            selectStop(quayRef)
+            openStopSheet(quayRef)
             val departure = found?.second ?: return@launch
             sheetJob?.join()
             val at = (departure.aimedAt ?: departure.expectedAt)?.atZone(ParisZone)?.toLocalDate() ?: return@launch
@@ -993,8 +1002,9 @@ class MapViewModel(
                 emptyList()
             }
             val match = matchRealtime(passages, listOf(departure), at).firstOrNull() ?: return@launch
-            // La fiche a pu changer pendant la lecture des horaires.
-            if (_state.value.sheet?.stop?.stopPointRef != quayRef) return@launch
+            // La fiche a pu changer pendant la lecture des horaires (autre arrêt, autre couple, arrêt retouché, fermeture).
+            val sheet = _state.value.sheet
+            if (sheet == null || sheet.stop.stopPointRef != quayRef || sheet.selected != key || sheet.course != null) return@launch
             openCourse(match.passage)
         }
     }
