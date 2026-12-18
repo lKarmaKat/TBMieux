@@ -32,6 +32,30 @@ object MapDefaults {
     const val STOP_ZOOM = 17.0
 
     const val NEARBY_COUNT = 8
+
+    /** Onglet « Dans la zone » : groupes listés au plus (D3, à valider) ; les passages ne sont chargés que pour les [NEARBY_COUNT] premiers (D7). */
+    const val ZONE_COUNT = 30
+}
+
+/** Limites visibles de la carte (rapportées à chaque fin de mouvement) ; la zone ne traverse pas l'antiméridien (sans objet à Bordeaux). */
+data class GeoBounds(val south: Double, val west: Double, val north: Double, val east: Double) {
+    /** Bords inclus. */
+    fun contains(point: GeoPoint): Boolean = point.latitude in south..north && point.longitude in west..east
+}
+
+/** Onglet du volet des arrêts (D11). */
+enum class NearbyTab { Nearby, Zone }
+
+/** Résultat de [zoneGroups] : [truncated] vrai s'il y avait plus de groupes que le plafond. */
+data class ZoneGroups(val groups: List<NearbyGroup>, val truncated: Boolean)
+
+/**
+ * Onglet « Dans la zone » (D3) : arrêts dans [bounds] (bords inclus), regroupés par nom comme [nearbyGroups], triés par distance au
+ * [center] de la carte (sans rayon), au plus [limit] groupes. Zone vide : aucun groupe.
+ */
+fun zoneGroups(stops: List<MapStop>, bounds: GeoBounds, center: GeoPoint, limit: Int = MapDefaults.ZONE_COUNT): ZoneGroups {
+    val all = nearbyGroups(stops.filter { bounds.contains(it.position) }, center, radiusMeters = Int.MAX_VALUE, limit = Int.MAX_VALUE)
+    return ZoneGroups(all.take(limit), truncated = all.size > limit)
 }
 
 /** Arrêts du centre de la carte : regroupés par nom, à moins de [NearbyDefaults.RADIUS_METERS] (groupe : quai le plus proche), du plus proche au plus éloigné, au plus [limit]. */
@@ -189,6 +213,13 @@ data class MapUiState(
     val pickNoStopAfter: Boolean = false,
     /** Cran du volet « arrêts proches » (C6) : réduit à l'ouverture, ne disparaît jamais. Sans rapport avec le cran de la fiche d'un arrêt. */
     val nearbyDetent: SheetDetent = SheetDetent.Collapsed,
+    /** Onglet choisi du volet (C8, D11). */
+    val nearbyTab: NearbyTab = NearbyTab.Nearby,
+    /** Limites visibles de la carte (C8) ; `null` tant que la carte ne les a pas rapportées. */
+    val visibleBounds: GeoBounds? = null,
+    /** Groupes de l'onglet « Dans la zone » (vides sous le zoom [MapDefaults.MIN_STOP_ZOOM] ou sans limites) ; [zoneTruncated] : plafond atteint. */
+    val zone: List<NearbyGroup> = emptyList(),
+    val zoneTruncated: Boolean = false,
     /**
      * Lignes de direction des groupes de [nearby] (clé : `stopPointRef` du groupe), lues dans le cache des passages (C7 T4).
      * Un groupe absent n'a pas encore ses couples ; un groupe jamais lu a des lignes `unavailable` (distinct de « Aucun passage prévu »).

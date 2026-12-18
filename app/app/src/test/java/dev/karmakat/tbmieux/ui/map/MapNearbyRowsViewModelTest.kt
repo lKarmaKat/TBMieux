@@ -22,6 +22,7 @@ import dev.karmakat.tbmieux.testutil.MapScenario.manege
 import dev.karmakat.tbmieux.testutil.MapScenario.manege2
 import dev.karmakat.tbmieux.testutil.MapScenario.quinconces
 import dev.karmakat.tbmieux.testutil.TestClock
+import dev.karmakat.tbmieux.testutil.showWholeZone
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.launch
@@ -67,7 +68,7 @@ class MapNearbyRowsViewModelTest {
     )
 
     /** Volet ouvert à mi-hauteur (D8 : rien n'est chargé au cran réduit). */
-    private fun TestScope.started(readCache: dev.karmakat.tbmieux.domain.DepartureCache = cache): MapViewModel = viewModel(readCache).also { runCurrent(); it.toggleNearby(); runCurrent() }
+    private fun TestScope.started(readCache: dev.karmakat.tbmieux.domain.DepartureCache = cache): MapViewModel = viewModel(readCache).also { runCurrent(); it.toggleNearby(); it.showWholeZone(); runCurrent() }
 
     private fun stocked() {
         for (ref in listOf(manege.stopPointRef, manege2.stopPointRef, quinconces.stopPointRef, MapScenario.lointain.stopPointRef)) {
@@ -84,7 +85,7 @@ class MapNearbyRowsViewModelTest {
             source.calls.map { it.stopPointRef }.toSet(),
         )
         assertEquals(4, source.calls.size)
-        assertEquals(3, vm.uiState.value.nearby.size)
+        assertEquals(3, vm.uiState.value.zone.size)
     }
 
     @Test
@@ -92,7 +93,7 @@ class MapNearbyRowsViewModelTest {
         stocked()
         source.batches[manege2.stopPointRef] = dev.karmakat.tbmieux.domain.DepartureBatch(manege2.stopPointRef, MapScenario.now, emptyList())
         val vm = started()
-        val group = vm.uiState.value.nearby.first { it.name == "Manège" }
+        val group = vm.uiState.value.zone.first { it.name == "Manège" }
         assertEquals(listOf(manege.stopPointRef, manege2.stopPointRef), group.quayRefs)
         val rows = vm.uiState.value.nearbyRows.getValue(group.stopPointRef)
         assertEquals(
@@ -110,8 +111,8 @@ class MapNearbyRowsViewModelTest {
         val many = (1..12).map { i -> MapStop("Q$i", null, "Arret $i", 44.84 + i * 0.0005, -0.64, listOf(l1)) }
         catalog.mapStopList = many
         val vm = started()
-        assertEquals(8, vm.uiState.value.nearby.size)
-        assertEquals(vm.uiState.value.nearby.map { it.stopPointRef }.toSet(), source.calls.map { it.stopPointRef }.toSet())
+        assertEquals(12, vm.uiState.value.zone.size)
+        assertEquals(vm.uiState.value.zone.take(8).map { it.stopPointRef }.toSet(), source.calls.map { it.stopPointRef }.toSet())
         assertEquals(8, source.calls.size)
         assertEquals(8, vm.uiState.value.nearbyRows.size)
     }
@@ -124,7 +125,7 @@ class MapNearbyRowsViewModelTest {
         source.batches[manege.stopPointRef] = MapScenario.batch(manege.stopPointRef)
         source.batches[manege2.stopPointRef] = DepartureBatchEmpty(manege2.stopPointRef)
         val vm = started()
-        val byName = vm.uiState.value.nearby.associate { it.name to vm.uiState.value.nearbyRows.getValue(it.stopPointRef) }
+        val byName = vm.uiState.value.zone.associate { it.name to vm.uiState.value.nearbyRows.getValue(it.stopPointRef) }
         // Échec avec cache : les passages précédents restent.
         assertTrue(byName.getValue("Quinconces").any { it.departures.isNotEmpty() })
         assertFalse(byName.getValue("Quinconces").any { it.unavailable })
@@ -139,15 +140,15 @@ class MapNearbyRowsViewModelTest {
         stocked()
         val vm = started()
         val first = source.calls.size
-        val order1 = vm.uiState.value.nearby.map { it.quayRefs }
+        val order1 = vm.uiState.value.zone.map { it.quayRefs }
         vm.onCameraIdle(manege.latitude, manege.longitude, 15.0)
         runCurrent()
-        assertEquals(order1, vm.uiState.value.nearby.map { it.quayRefs })
+        assertEquals(order1, vm.uiState.value.zone.map { it.quayRefs })
         assertEquals(first, source.calls.size)
         // Autre centre, autre ordre de groupes : le chargement repart mais les quais lus il y a moins de 15 s sont ignorés.
         vm.onCameraIdle(quinconces.latitude, quinconces.longitude, 15.0)
         runCurrent()
-        assertTrue("l'ordre des groupes a bien change", order1 != vm.uiState.value.nearby.map { it.quayRefs })
+        assertTrue("l'ordre des groupes a bien change", order1 != vm.uiState.value.zone.map { it.quayRefs })
         assertEquals(first, source.calls.size)
         clock.advance(java.time.Duration.ofSeconds(16))
         vm.onCameraIdle(MapScenario.lointain.latitude, MapScenario.lointain.longitude, 15.0)
@@ -165,6 +166,7 @@ class MapNearbyRowsViewModelTest {
         runCurrent()
         assertTrue(source.calls.isEmpty())
         vm.toggleNearby()
+        vm.showWholeZone()
         runCurrent()
         assertEquals(4, source.calls.size)
         assertEquals(3, vm.uiState.value.nearbyRows.size)
@@ -197,8 +199,8 @@ class MapNearbyRowsViewModelTest {
             favorites = FakeFavoriteRepository(), lastStop = FakeLastStopStore(), clock = clock, tickMillis = 0,
             alertCache = alerts, departureCache = cache, refreshDepartures = refresh,
         )
-        runCurrent(); vm.toggleNearby(); runCurrent()
-        val group = vm.uiState.value.nearby.first { it.name == "Manège" }
+        runCurrent(); vm.toggleNearby(); vm.showWholeZone(); runCurrent()
+        val group = vm.uiState.value.zone.first { it.name == "Manège" }
         assertFalse(vm.uiState.value.nearbyRows.getValue(group.stopPointRef).any { it.perturbation })
         alerts.replaceAll(MapScenario.now, MapScenario.now, listOf(dev.karmakat.tbmieux.domain.Alert("a1", 1, dev.karmakat.tbmieux.domain.AlertChannel.Perturbation, l1.lineRef, "t", null, null)))
         runCurrent()
@@ -223,10 +225,10 @@ class MapNearbyRowsViewModelTest {
     fun `les lignes sont elaguees aux groupes courants apres un changement de liste`() = runTest(main.dispatcher) {
         catalog.mapStopList = (1..12).map { i -> MapStop("Q$i", null, "Arret $i", 44.84 + i * 0.0005, -0.64, listOf(l1)) }
         val vm = started()
-        val first = vm.uiState.value.nearby.map { it.stopPointRef }.toSet()
+        val first = vm.uiState.value.zone.take(8).map { it.stopPointRef }.toSet()
         vm.onCameraIdle(44.8460, -0.64, 15.0)
         runCurrent()
-        val second = vm.uiState.value.nearby.map { it.stopPointRef }.toSet()
+        val second = vm.uiState.value.zone.take(8).map { it.stopPointRef }.toSet()
         assertTrue(first != second)
         assertEquals(second, vm.uiState.value.nearbyRows.keys)
     }
@@ -251,7 +253,7 @@ class MapNearbyRowsViewModelTest {
     fun `quai purge en cours de relance - les lignes precedentes restent affichees`() = runTest(main.dispatcher) {
         stocked()
         val vm = started()
-        val group = vm.uiState.value.nearby.first { it.name == "Quinconces" }
+        val group = vm.uiState.value.zone.first { it.name == "Quinconces" }
         val gate = kotlinx.coroutines.CompletableDeferred<Unit>()
         source.beforeAnswer = { if (it == quinconces.stopPointRef) gate.await() }
         cache.put(StopDepartures(quinconces.stopPointRef, MapScenario.now, MapScenario.now, listOf(MapScenario.departure(MapScenario.l59, "0", null, 5))))
@@ -301,7 +303,7 @@ class MapNearbyRowsViewModelTest {
         val vm = viewModel(late)
         val seen = mutableListOf<dev.karmakat.tbmieux.domain.MapUiState>()
         backgroundScope.launch(kotlinx.coroutines.test.UnconfinedTestDispatcher(testScheduler)) { vm.uiState.collect { seen += it } }
-        runCurrent(); vm.toggleNearby(); runCurrent()
+        runCurrent(); vm.toggleNearby(); vm.showWholeZone(); runCurrent()
         // Le refresh est fini, l'observation du volet n'a rien émis : la lecture postérieure au refresh a levé l'attente avec les vrais passages.
         assertTrue(vm.uiState.value.nearbyPending.isEmpty())
         assertTrue(vm.uiState.value.nearbyRows.values.flatten().any { it.departures.isNotEmpty() })
@@ -323,11 +325,11 @@ class MapNearbyRowsViewModelTest {
         catalog.mapStopList = (1..12).map { i -> MapStop("Q$i", null, "Arret $i", 44.84 + i * 0.0005, -0.64, listOf(l1)) }
         val blocked = BlockedObserveCache(cache, kotlinx.coroutines.CompletableDeferred())
         val vm = started(blocked)
-        val first = vm.uiState.value.nearby.map { it.stopPointRef }.toSet()
+        val first = vm.uiState.value.zone.take(8).map { it.stopPointRef }.toSet()
         assertEquals(first, vm.uiState.value.nearbyPending)
         vm.onCameraIdle(44.8460, -0.64, 15.0) // annule la tâche dont la lecture post-refresh attend
         runCurrent()
-        val second = vm.uiState.value.nearby.map { it.stopPointRef }.toSet()
+        val second = vm.uiState.value.zone.take(8).map { it.stopPointRef }.toSet()
         assertTrue(first != second)
         assertEquals(second, vm.uiState.value.nearbyPending)
         assertTrue(vm.uiState.value.nearbyRows.keys.none { it in first - second })
@@ -353,7 +355,7 @@ class MapNearbyRowsViewModelTest {
         assertTrue(vm.uiState.value.nearbyPending.isEmpty())
         vm.toggleNearby()
         runCurrent()
-        assertEquals(vm.uiState.value.nearby.map { it.stopPointRef }.toSet(), vm.uiState.value.nearbyPending)
+        assertEquals(vm.uiState.value.zone.take(8).map { it.stopPointRef }.toSet(), vm.uiState.value.nearbyPending)
         gate.complete(Unit)
         runCurrent()
         assertTrue(vm.uiState.value.nearbyPending.isEmpty())
@@ -365,10 +367,10 @@ class MapNearbyRowsViewModelTest {
         val gate = kotlinx.coroutines.CompletableDeferred<Unit>()
         source.beforeAnswer = { gate.await() }
         val vm = started()
-        val first = vm.uiState.value.nearby.map { it.stopPointRef }.toSet()
+        val first = vm.uiState.value.zone.take(8).map { it.stopPointRef }.toSet()
         vm.onCameraIdle(44.8460, -0.64, 15.0)
         runCurrent()
-        val second = vm.uiState.value.nearby.map { it.stopPointRef }.toSet()
+        val second = vm.uiState.value.zone.take(8).map { it.stopPointRef }.toSet()
         assertTrue(first != second)
         assertEquals(second, vm.uiState.value.nearbyPending)
         gate.complete(Unit)
@@ -382,8 +384,8 @@ class MapNearbyRowsViewModelTest {
         source.beforeAnswer = { gate.await() }
         source.errors[quinconces.stopPointRef] = DepartureFetchException(RefreshFailure.Network, "hors ligne")
         val vm = started()
-        val group = vm.uiState.value.nearby.first { it.name == "Quinconces" }
-        assertEquals(vm.uiState.value.nearby.map { it.stopPointRef }.toSet(), vm.uiState.value.nearbyPending)
+        val group = vm.uiState.value.zone.first { it.name == "Quinconces" }
+        assertEquals(vm.uiState.value.zone.take(8).map { it.stopPointRef }.toSet(), vm.uiState.value.nearbyPending)
         assertTrue(vm.uiState.value.nearbyRows.getValue(group.stopPointRef).all { it.unavailable })
         gate.complete(Unit)
         runCurrent()

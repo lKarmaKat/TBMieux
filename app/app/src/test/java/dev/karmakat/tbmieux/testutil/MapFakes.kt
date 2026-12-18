@@ -268,3 +268,9 @@ object MapScenario {
         ),
     ).also { it.mapStopList = stops }
 }
+
+/** Onglet « Dans la zone » ouvert sur une zone qui couvre tout le scénario (les tests de chargement des passages passent par lui). */
+fun dev.karmakat.tbmieux.ui.map.MapViewModel.showWholeZone() {
+    setNearbyTab(dev.karmakat.tbmieux.domain.NearbyTab.Zone)
+    onVisibleBounds(dev.karmakat.tbmieux.domain.GeoBounds(south = -80.0, west = -179.0, north = 80.0, east = 179.0))
+}

@@ -14,6 +14,7 @@ import dev.karmakat.tbmieux.testutil.MapScenario
 import dev.karmakat.tbmieux.testutil.MapScenario.l1
 import dev.karmakat.tbmieux.testutil.MapScenario.manege
 import dev.karmakat.tbmieux.testutil.TestClock
+import dev.karmakat.tbmieux.testutil.showWholeZone
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.runCurrent
@@ -59,11 +60,11 @@ class MapNearbyPassageViewModelTest {
             departureCache = cache.takeIf { withCache },
             refreshDepartures = RefreshDepartures(source, cache, FakeFavoriteRepository(), clock).takeIf { withCache },
         )
-        runCurrent(); vm.toggleNearby(); runCurrent()
+        runCurrent(); vm.toggleNearby(); vm.showWholeZone(); runCurrent()
         return vm
     }
 
-    private fun MapViewModel.manegeGroup() = uiState.value.nearby.first { it.name == "Manège" }
+    private fun MapViewModel.manegeGroup() = uiState.value.zone.first { it.name == "Manège" }
 
     @Test
     fun `passage apparie - le detail de la course s'ouvre sur la fiche du quai`() = runTest(main.dispatcher) {

@@ -6,59 +6,63 @@ import dev.karmakat.tbmieux.domain.AlertCache
 import dev.karmakat.tbmieux.domain.AlertRefreshLauncher
 import dev.karmakat.tbmieux.domain.CameraPadding
 import dev.karmakat.tbmieux.domain.CameraRequest
-import dev.karmakat.tbmieux.domain.CourseView
-import dev.karmakat.tbmieux.domain.DayTimetable
-import dev.karmakat.tbmieux.domain.NoSchedule
-import dev.karmakat.tbmieux.domain.ParisZone
-import dev.karmakat.tbmieux.domain.matchRealtime
-import dev.karmakat.tbmieux.domain.RefreshAlerts
-import dev.karmakat.tbmieux.domain.ScheduleSource
-import dev.karmakat.tbmieux.domain.ScheduledPassage
-import dev.karmakat.tbmieux.domain.SheetDetent
-import dev.karmakat.tbmieux.domain.TimetableDates
-import dev.karmakat.tbmieux.domain.defaultHour
 import dev.karmakat.tbmieux.domain.Couple
 import dev.karmakat.tbmieux.domain.CoupleKey
+import dev.karmakat.tbmieux.domain.CourseView
+import dev.karmakat.tbmieux.domain.DayTimetable
 import dev.karmakat.tbmieux.domain.Departure
+import dev.karmakat.tbmieux.domain.DepartureCache
 import dev.karmakat.tbmieux.domain.DepartureSource
 import dev.karmakat.tbmieux.domain.DirectionResolver
 import dev.karmakat.tbmieux.domain.FavoriteRepository
+import dev.karmakat.tbmieux.domain.GeoBounds
 import dev.karmakat.tbmieux.domain.GeoPoint
 import dev.karmakat.tbmieux.domain.GtfsLookup
 import dev.karmakat.tbmieux.domain.LastStopStore
+import dev.karmakat.tbmieux.domain.LocateFailure
+import dev.karmakat.tbmieux.domain.LocateStatus
+import dev.karmakat.tbmieux.domain.LocationProvider
+import dev.karmakat.tbmieux.domain.LocationResult
 import dev.karmakat.tbmieux.domain.MapDefaults
 import dev.karmakat.tbmieux.domain.MapFocus
 import dev.karmakat.tbmieux.domain.MapSearch
 import dev.karmakat.tbmieux.domain.MapStop
 import dev.karmakat.tbmieux.domain.MapUiState
-import dev.karmakat.tbmieux.domain.NewFavorite
-import dev.karmakat.tbmieux.domain.DepartureCache
-import dev.karmakat.tbmieux.domain.PickConstraint
-import dev.karmakat.tbmieux.domain.StopDepartures
-import dev.karmakat.tbmieux.domain.StopRow
 import dev.karmakat.tbmieux.domain.NearbyDefaults
 import dev.karmakat.tbmieux.domain.NearbyGroup
+import dev.karmakat.tbmieux.domain.NearbyTab
+import dev.karmakat.tbmieux.domain.NewFavorite
+import dev.karmakat.tbmieux.domain.NoSchedule
+import dev.karmakat.tbmieux.domain.ParisZone
+import dev.karmakat.tbmieux.domain.PickConstraint
+import dev.karmakat.tbmieux.domain.RefreshAlerts
 import dev.karmakat.tbmieux.domain.RefreshDepartures
-import dev.karmakat.tbmieux.domain.buildStopRows
+import dev.karmakat.tbmieux.domain.RouteOverlay
+import dev.karmakat.tbmieux.domain.ScheduleSource
+import dev.karmakat.tbmieux.domain.ScheduledPassage
+import dev.karmakat.tbmieux.domain.SheetDetent
+import dev.karmakat.tbmieux.domain.SheetPassages
+import dev.karmakat.tbmieux.domain.StopCatalog
+import dev.karmakat.tbmieux.domain.StopDepartures
+import dev.karmakat.tbmieux.domain.StopGroup
+import dev.karmakat.tbmieux.domain.StopRow
+import dev.karmakat.tbmieux.domain.StopSheet
+import dev.karmakat.tbmieux.domain.TimetableDates
+import dev.karmakat.tbmieux.domain.TripPrefill
+import dev.karmakat.tbmieux.domain.ZoneGroups
 import dev.karmakat.tbmieux.domain.buildStopCouples
+import dev.karmakat.tbmieux.domain.buildStopRows
+import dev.karmakat.tbmieux.domain.defaultHour
+import dev.karmakat.tbmieux.domain.distanceMeters
 import dev.karmakat.tbmieux.domain.frameOf
+import dev.karmakat.tbmieux.domain.lineBadgeColors
+import dev.karmakat.tbmieux.domain.matchRealtime
+import dev.karmakat.tbmieux.domain.nearbyCenterGroups
+import dev.karmakat.tbmieux.domain.nearbyGroups
+import dev.karmakat.tbmieux.domain.normalizeForSearch
 import dev.karmakat.tbmieux.domain.stopsAfter
 import dev.karmakat.tbmieux.domain.stopsOfSequences
-import dev.karmakat.tbmieux.domain.RouteOverlay
-import dev.karmakat.tbmieux.domain.SheetPassages
-import dev.karmakat.tbmieux.domain.StopGroup
-import dev.karmakat.tbmieux.domain.StopSheet
-import dev.karmakat.tbmieux.domain.StopCatalog
-import dev.karmakat.tbmieux.domain.TripPrefill
-import dev.karmakat.tbmieux.domain.LocateFailure
-import dev.karmakat.tbmieux.domain.LocateStatus
-import dev.karmakat.tbmieux.domain.LocationProvider
-import dev.karmakat.tbmieux.domain.LocationResult
-import dev.karmakat.tbmieux.domain.nearbyGroups
-import dev.karmakat.tbmieux.domain.distanceMeters
-import dev.karmakat.tbmieux.domain.lineBadgeColors
-import dev.karmakat.tbmieux.domain.nearbyCenterGroups
-import dev.karmakat.tbmieux.domain.normalizeForSearch
+import dev.karmakat.tbmieux.domain.zoneGroups
 import java.time.Clock
 import java.time.Duration
 import java.time.LocalDate
@@ -66,18 +70,18 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.FlowPreview
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.TimeoutCancellationException
+import kotlinx.coroutines.async
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
-import kotlinx.coroutines.flow.first
-import kotlinx.coroutines.async
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.combine
-import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.debounce
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
@@ -236,6 +240,8 @@ class MapViewModel(
                     center = center,
                     zoom = zoom,
                     nearby = nearbyCenterGroups(shown, center, radiusMeters = nearbyRadiusMeters),
+                    zone = zoneOf(shown, state.visibleBounds, center, zoom).groups,
+                    zoneTruncated = zoneOf(shown, state.visibleBounds, center, zoom).truncated,
                     userNearby = state.userFix?.let { nearbyGroups(shown, it.point, radiusMeters = nearbyRadiusMeters) }.orEmpty(),
                     pickRoute = pick?.route,
                     pickOrderUnknown = pick?.orderUnknown ?: false,
@@ -263,7 +269,8 @@ class MapViewModel(
      */
     private fun nearbyVisible(): Boolean {
         val st = _state.value
-        return st.nearbyDetent != SheetDetent.Collapsed && nearbyForeground && st.sheet == null && st.userFix == null
+        // Seul l'onglet de la zone porte des passages : « Proches » liste les arrêts autour de la position (sans passage) ou invite à l'activer.
+        return st.nearbyDetent != SheetDetent.Collapsed && nearbyForeground && st.sheet == null && st.nearbyTab == NearbyTab.Zone
     }
 
     private fun startNearbyRows() {
@@ -276,7 +283,7 @@ class MapViewModel(
             _state.update { it.copy(nearbyPending = emptySet()) }
             return
         }
-        val groups = _state.value.nearby
+        val groups = listedGroups(_state.value)
         val key = groups.map { it.quayRefs }
         if (key == nearbyRowsKey) return
         nearbyRowsKey = key
@@ -458,10 +465,35 @@ class MapViewModel(
     fun onCameraIdle(latitude: Double, longitude: Double, zoom: Double) {
         _state.update {
             val center = GeoPoint(latitude, longitude)
-            it.copy(center = center, zoom = zoom, nearby = nearbyCenterGroups(it.stops, center, radiusMeters = nearbyRadiusMeters))
+            val zone = zoneOf(it.stops, it.visibleBounds, center, zoom)
+            it.copy(center = center, zoom = zoom, nearby = nearbyCenterGroups(it.stops, center, radiusMeters = nearbyRadiusMeters), zone = zone.groups, zoneTruncated = zone.truncated)
         }
         startNearbyRows()
     }
+
+    /** Limites visibles rapportées par la carte à chaque fin de mouvement (C8) : recalcule la liste « Dans la zone ». */
+    fun onVisibleBounds(bounds: GeoBounds) {
+        _state.update {
+            val zone = zoneOf(it.stops, bounds, it.center, it.zoom)
+            it.copy(visibleBounds = bounds, zone = zone.groups, zoneTruncated = zone.truncated)
+        }
+        startNearbyRows()
+    }
+
+    /** Choix de l'onglet du volet (D11) : celui de la zone charge les passages de ses 8 premiers groupes (D7). */
+    fun setNearbyTab(tab: NearbyTab) {
+        if (_state.value.nearbyTab == tab) return
+        _state.update { it.copy(nearbyTab = tab) }
+        startNearbyRows()
+    }
+
+    /** Sous le zoom minimal ou sans limites connues : pas de liste de zone (D4). */
+    private fun zoneOf(stops: List<MapStop>, bounds: GeoBounds?, center: GeoPoint, zoom: Double): ZoneGroups =
+        if (bounds == null || zoom < MapDefaults.MIN_STOP_ZOOM) ZoneGroups(emptyList(), false) else zoneGroups(stops, bounds, center)
+
+    /** Groupes dont les passages sont chargés : les 8 premiers de la zone (D7) ; « Proches » n'en charge aucun. */
+    private fun listedGroups(s: MapUiState): List<NearbyGroup> =
+        if (s.nearbyTab == NearbyTab.Zone) s.zone.take(MapDefaults.NEARBY_COUNT) else emptyList()
 
     /**
      * Déplace la caméra ; sauf [follow], tout déplacement voulu ailleurs met fin au suivi de « Ma position ». Par défaut, la cible est
@@ -1010,7 +1042,7 @@ class MapViewModel(
      */
     fun openNearbyPassage(groupRef: String, key: CoupleKey, journeyRef: String?) {
         val state = _state.value
-        val group = state.nearby.firstOrNull { it.stopPointRef == groupRef } ?: return
+        val group = (state.nearby + state.zone).firstOrNull { it.stopPointRef == groupRef } ?: return
         passageJob?.cancel()
         passageJob = viewModelScope.launch {
             val cached = try {

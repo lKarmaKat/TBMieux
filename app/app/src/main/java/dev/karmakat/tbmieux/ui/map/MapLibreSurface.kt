@@ -221,6 +221,9 @@ class MapLibreSurface : MapSurface {
                 m.addOnCameraIdleListener {
                     val position = m.cameraPosition
                     position.target?.let { currentCallbacks.onCameraIdle(it.latitude, it.longitude, position.zoom) }
+                    runCatching { m.projection.visibleRegion.latLngBounds }.getOrNull()?.let { b ->
+                        currentCallbacks.onVisibleBounds(dev.karmakat.tbmieux.domain.GeoBounds(b.latitudeSouth, b.longitudeWest, b.latitudeNorth, b.longitudeEast))
+                    }
                 }
                 m.addOnMapClickListener { latLng ->
                     handleTap(m, latLng, density.density, currentCallbacks)

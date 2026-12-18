@@ -15,6 +15,7 @@ import dev.karmakat.tbmieux.testutil.MapScenario
 import dev.karmakat.tbmieux.testutil.MapScenario.manege
 import dev.karmakat.tbmieux.testutil.MapScenario.manege2
 import dev.karmakat.tbmieux.testutil.TestClock
+import dev.karmakat.tbmieux.testutil.showWholeZone
 import java.time.Duration
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.launch
@@ -75,7 +76,7 @@ class MapNearbyLoopViewModelTest {
         }
     }
 
-    private fun TestScope.started(): MapViewModel = viewModel().also { opened = it; runCurrent(); it.toggleNearby(); runCurrent() }
+    private fun TestScope.started(): MapViewModel = viewModel().also { opened = it; runCurrent(); it.toggleNearby(); it.showWholeZone(); runCurrent() }
 
     /** Un cycle de la boucle : l'horloge injectée et le temps virtuel avancent ensemble. */
     private fun TestScope.cycle(by: Duration = interval) {
@@ -138,7 +139,7 @@ class MapNearbyLoopViewModelTest {
             nearbyRefreshInterval = Duration.ofSeconds(5),
         )
         opened = vm
-        runCurrent(); vm.toggleNearby(); runCurrent()
+        runCurrent(); vm.toggleNearby(); vm.showWholeZone(); runCurrent()
         assertEquals(4, source.calls.size)
         // Releve a 15 s : a 14 s l'horloge ne permet pas encore un second appel, a 16 s oui, un seul par quai.
         clock.advance(Duration.ofSeconds(14)); advanceTimeBy(14_000); runCurrent()
@@ -198,18 +199,24 @@ class MapNearbyLoopViewModelTest {
     }
 
     @Test
-    fun `Ma position affichee - la boucle s'arrete, elle repart quand la position est effacee`() = loopTest {
+    fun `onglet Proches - la boucle s'arrete, elle repart au retour sur l'onglet de la zone, Ma position affichee ou non`() = loopTest {
         location.result = dev.karmakat.tbmieux.domain.LocationResult.Found(dev.karmakat.tbmieux.domain.UserFix(MapScenario.manege.position, 25f))
         val vm = started()
         vm.locate()
         runCurrent()
         assertTrue(vm.uiState.value.userFix != null)
+        // Position affichee : l'onglet de la zone garde sa boucle (justification : C8, la zone n'est plus remplacee par Ma position).
         val before = source.calls.size
-        cycle(Duration.ofSeconds(120))
-        assertEquals(before, source.calls.size)
-        vm.clearLocation()
+        cycle()
+        assertTrue(source.calls.size > before)
+        vm.setNearbyTab(dev.karmakat.tbmieux.domain.NearbyTab.Nearby)
         runCurrent()
-        assertTrue("la liste du centre revient et se recharge", source.calls.size > before)
+        val stopped = source.calls.size
+        cycle(Duration.ofSeconds(120))
+        assertEquals("Proches ne charge aucun passage", stopped, source.calls.size)
+        vm.setNearbyTab(dev.karmakat.tbmieux.domain.NearbyTab.Zone)
+        runCurrent()
+        assertTrue("la zone se recharge", source.calls.size > stopped)
     }
 
     /** Lignes sans les minutes affichées (elles avancent avec l'horloge) : ce qui ne doit jamais bouger entre deux cycles aux mêmes données. */

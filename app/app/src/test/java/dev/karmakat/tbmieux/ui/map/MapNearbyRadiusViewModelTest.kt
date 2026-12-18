@@ -106,8 +106,11 @@ class MapNearbyRadiusViewModelTest {
         runCurrent()
         vm.onCameraIdle(manege.latitude, manege.longitude, 15.0)
         vm.toggleNearby()
+        // Les passages se chargent pour l'onglet de la zone (sans rayon) : une zone resserrée autour du Manège laisse l'homonyme lointain dehors.
+        vm.setNearbyTab(dev.karmakat.tbmieux.domain.NearbyTab.Zone)
+        vm.onVisibleBounds(dev.karmakat.tbmieux.domain.GeoBounds(manege.latitude - 0.01, manege.longitude - 0.01, manege.latitude + 0.01, manege.longitude + 0.01))
         runCurrent()
-        val group = vm.uiState.value.nearby.single()
+        val group = vm.uiState.value.zone.single()
         assertEquals(setOf(manege.stopPointRef, MapScenario.manege2.stopPointRef), group.quayRefs.toSet())
         assertTrue(source.calls.isNotEmpty())
         assertTrue("aucun appel pour l'homonyme lointain", source.calls.none { it.stopPointRef == far.stopPointRef })

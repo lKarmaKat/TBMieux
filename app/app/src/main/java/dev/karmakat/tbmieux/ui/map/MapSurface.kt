@@ -42,6 +42,8 @@ class MapSurfaceCallbacks(
     val onTripStepTapped: (Int) -> Unit = {},
     /** Geste de l'utilisateur sur la carte (déplacer, zoomer) : met fin au suivi de « Ma position » (C6). */
     val onUserMovedMap: () -> Unit = {},
+    /** Limites visibles à chaque fin de mouvement (C8) : onglet « Dans la zone ». */
+    val onVisibleBounds: (dev.karmakat.tbmieux.domain.GeoBounds) -> Unit = {},
 )
 
 /**
