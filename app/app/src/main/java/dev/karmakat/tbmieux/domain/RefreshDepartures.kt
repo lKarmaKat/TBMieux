@@ -57,6 +57,11 @@ data class RefreshResult(
     val failed: Map<String, RefreshFailure>,
     /** Arrêts non interrogés : actualisés depuis moins de 15 s, ou par un appel concurrent pendant l'attente. */
     val skipped: Set<String> = emptySet(),
+    /**
+     * Sous-ensemble de [skipped] pour [RefreshDepartures.invoke] : quais en cours d'actualisation par la carte ([RefreshDepartures.refreshQuays]),
+     * non attendus (le cache est mis à jour par la carte) ; jamais un échec, donc jamais de nouvelle tentative du widget.
+     */
+    val refreshedByMap: Set<String> = emptySet(),
     /** La purge (arrêts qui ne sont plus favoris, passages échus) a échoué ; les écritures réussies sont conservées. */
     val storageFailure: Boolean = false,
 ) {
@@ -95,8 +100,10 @@ data class RefreshProblem(
  * - plafond de charge : un arrêt actualisé depuis moins de [MIN_INTERVAL] est ignoré sauf `force` (geste explicite),
  *   et un arrêt actualisé par un appel concurrent pendant l'attente du verrou n'est jamais redemandé ;
  *   un arrêt n'est ignoré que si ses lignes favorites actuelles ont déjà été récupérées (nouveau favori : requête) ;
- * - chaque arrêt est écrit en une transaction ; les passages échus et les arrêts qui ne sont plus favoris sont purgés,
- *   une panne de purge est signalée ([RefreshResult.storageFailure]) sans perdre le résultat.
+ * - chaque arrêt est écrit en une transaction ; les passages échus et les arrêts qui ne sont plus favoris sont purgés
+ *   (sauf un quai écrit par la carte, [refreshQuays], épargné 15 min), une panne de purge est signalée
+ *   ([RefreshResult.storageFailure]) sans perdre le résultat ;
+ * - un quai en cours d'actualisation par la carte n'est pas attendu par [invoke] ([RefreshResult.refreshedByMap]).
  * Deux appels simultanés sont exécutés l'un après l'autre.
  */
 class RefreshDepartures(
@@ -131,8 +138,10 @@ class RefreshDepartures(
 
     /**
      * En mémoire seulement (jamais en base) : par quai, `journeyRef` -> instant de la dernière mesure temps réel FRAÎCHE de la
-     * course. Un retard repris du cache ([mergeCachedDelays]) ne renouvelle jamais cette date. Vidée quai par quai à chaque écriture,
-     * vide après un redémarrage (aucun report : la course reste théorique).
+     * course. Un retard repris du cache ([mergeCachedDelays]) ne renouvelle jamais cette date. Remplacée quai par quai à chaque écriture,
+     * vide après un redémarrage (aucun report : la course reste théorique). La date est l'heure locale d'écriture, pas l'âge réel
+     * de la source (`estimated-timetable` est mis en cache 60 s côté dépôt). Ni cette table, ni [quayMutexes], ni `lastSuccess` ne
+     * sont vidées par une purge du cache (sans effet : sans cache, aucune fusion n'est possible).
      */
     private val measures = ConcurrentHashMap<String, Map<String, Instant>>()
 
@@ -176,21 +185,31 @@ class RefreshDepartures(
                 storageFailure = true
             }
 
-            val now = clock.instant()
             val semaphore = Semaphore(maxParallel)
             val skipped = ConcurrentHashMap.newKeySet<String>()
+            val byMap = ConcurrentHashMap.newKeySet<String>()
             val targets = byStop.filterKeys { only == null || it in only }
             val outcomes = coroutineScope {
                 targets.map { (stop, stopFavorites) ->
                     val lines = stopFavorites.map { it.lineRef }.toSet()
                     async {
                         semaphore.withPermit {
-                            mutexFor(stop).withLock {
-                                if (canSkip(stop, lines, clock.instant(), generationAtCall, force)) {
-                                    skipped += stop
-                                    stop to null
-                                } else {
-                                    stop to refreshStop(stop, lines)
+                            // Quai tenu par la carte : on ne l'attend pas (budget du widget), pas de réseau ni d'écriture ici.
+                            val quayMutex = mutexFor(stop)
+                            if (!quayMutex.tryLock()) {
+                                skipped += stop
+                                byMap += stop
+                                stop to null
+                            } else {
+                                try {
+                                    if (canSkip(stop, lines, clock.instant(), generationAtCall, force)) {
+                                        skipped += stop
+                                        stop to null
+                                    } else {
+                                        stop to refreshStop(stop, lines)
+                                    }
+                                } finally {
+                                    quayMutex.unlock()
                                 }
                             }
                         }
@@ -209,6 +228,7 @@ class RefreshDepartures(
                 succeeded = outcomes.filter { it.second == null && it.first !in skipped }.map { it.first }.toSet(),
                 failed = outcomes.mapNotNull { (stop, failure) -> failure?.let { stop to it } }.toMap(),
                 skipped = skipped.toSet(),
+                refreshedByMap = byMap.toSet(),
                 storageFailure = storageFailure,
             )
         }
@@ -217,12 +237,14 @@ class RefreshDepartures(
     /**
      * Actualise des quais quelconques (volet des arrêts proches, C7), sans lien avec les favoris : toutes les lignes sont
      * conservées, rien n'est purgé hors passages échus, la couverture des favoris n'est pas touchée. Mêmes plafonds que
-     * [invoke] (15 s par quai sauf [force], [maxParallel] requêtes à la fois, verrou propre à ce chemin, qui ne bloque pas [invoke]) ; un échec garde le cache du quai.
+     * [invoke] (15 s par quai sauf [force], [maxParallel] requêtes à la fois, verrou propre à ce chemin) ; un échec garde le cache du quai. Quais distincts : [invoke] et ce chemin ne s'attendent pas. Quai
+     * commun : [invoke] n'attend jamais ce chemin (il saute le quai, [RefreshResult.refreshedByMap]) ; en sens inverse, ce chemin attend
+     * le verrou du quai puis saute s'il vient d'être écrit. Un saut parce qu'un favori vient d'écrire le quai ignore [force] : le ↻
+     * explicite peut ne pas rafraîchir une ligne non favorite pendant 15 s.
      */
     suspend fun refreshQuays(stopPointRefs: Set<String>, force: Boolean = false): RefreshResult {
         val generationAtCall = generation.get()
         return quayLock.withLock {
-            val now = clock.instant()
             val semaphore = Semaphore(maxParallel)
             val skipped = ConcurrentHashMap.newKeySet<String>()
             // Un quai absent du cache (purgé, ou jamais écrit) n'est jamais ignoré, même actualisé il y a moins de 15 s.

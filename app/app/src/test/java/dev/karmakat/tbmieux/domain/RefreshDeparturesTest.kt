@@ -389,7 +389,7 @@ class RefreshDeparturesTest {
     }
 
     @Test
-    fun `refreshQuays et invoke ne se bloquent pas l'un l'autre`() = runTest {
+    fun `refreshQuays et invoke sur des quais distincts ne se bloquent pas`() = runTest {
         fav("S1")
         val useCase = useCase()
         val started = CompletableDeferred<Unit>()
@@ -397,7 +397,7 @@ class RefreshDeparturesTest {
         source.beforeAnswer = { stop -> if (stop == "S1") { started.complete(Unit); release.await() } }
         val invoking = async { useCase() }
         started.await()
-        // invoke attend toujours la réponse de S1 : le chemin des quais passe quand même.
+        // invoke attend toujours la réponse de S1 : le chemin des quais passe quand même (quais distincts seulement).
         val quays = async { useCase.refreshQuays(setOf("Q")) }
         runCurrent()
         assertTrue(quays.isCompleted)
@@ -532,7 +532,7 @@ class RefreshDeparturesTest {
     }
 
     @Test
-    fun `refreshQuays n'applique aucune fusion et ne renouvelle pas la mesure`() = runTest {
+    fun `refreshQuays n'applique aucune fusion, il ecrit ce qu'il lit`() = runTest {
         fav("S1", "L1", "0")
         val useCase = RefreshDepartures(ScopedSource(source), cache, favorites, clock)
         measuredByMap(useCase)
@@ -587,5 +587,62 @@ class RefreshDeparturesTest {
         val second = quays.await()
         assertEquals(setOf("S1"), second.skipped)
         assertEquals(1, source.calls.size)
+    }
+
+    @Test
+    fun `invoke pendant que refreshQuays tient le quai - rend sans requete, sans echec, sans attente`() = runTest {
+        fav("S1")
+        val useCase = useCase()
+        val started = CompletableDeferred<Unit>()
+        val release = CompletableDeferred<Unit>()
+        source.beforeAnswer = { started.complete(Unit); release.await() }
+        val quays = async { useCase.refreshQuays(setOf("S1")) }
+        started.await()
+        val result = useCase()
+        assertEquals(setOf("S1"), result.skipped)
+        assertEquals(setOf("S1"), result.refreshedByMap)
+        assertTrue(result.failed.isEmpty())
+        assertTrue(result.succeeded.isEmpty())
+        assertFalse(result.allFailed)
+        assertNull(result.dominantFailure)
+        assertEquals(1, source.calls.size)
+        release.complete(Unit)
+        assertEquals(setOf("S1"), quays.await().succeeded)
+    }
+
+    @Test
+    fun `fusion - une mesure fraiche a 10 minutes renouvelle la date, le retard est repris a 20 minutes`() = runTest {
+        fav("S1", "L1", "0")
+        val useCase = RefreshDepartures(ScopedSource(source), cache, favorites, clock)
+        measuredByMap(useCase, aimed = 7200)
+        clock.advance(Duration.ofMinutes(10))
+        source.batches["S1"] = batch("S1", delayed("L2", "J2", 7200 - 600, 300))
+        useCase.refreshQuays(setOf("S1"), force = true) // nouvelle mesure fraiche
+        val expected = now.plusSeconds(7200 - 600 + 300)
+        clock.advance(Duration.ofMinutes(10)) // 20 min apres la premiere mesure, 10 apres la seconde
+        assertEquals(expected, favoriteWith(useCase, theoretical("L2", "J2", 7200 - 1200)).single { it.journeyRef == "J2" }.expectedAt)
+    }
+
+    @Test
+    fun `fusion - meme journeyRef et meme sens mais autre ligne n'est pas fusionne`() = runTest {
+        fav("S1", "L1", "0")
+        val useCase = RefreshDepartures(ScopedSource(source), cache, favorites, clock)
+        measuredByMap(useCase)
+        clock.advance(Duration.ofMinutes(1))
+        val result = favoriteWith(useCase, Departure("L3", "0", "Dir", "J2", null, now.plusSeconds(3540)))
+        assertNull(result.single { it.journeyRef == "J2" }.expectedAt)
+    }
+
+    @Test
+    fun `purge - 15 minutes pile epargne, 15 minutes et 1 seconde efface`() = runTest {
+        fav("S1")
+        val useCase = useCase()
+        useCase.refreshQuays(setOf("Q"))
+        clock.advance(Duration.ofMinutes(15))
+        useCase(force = true)
+        assertTrue(cache.current.containsKey("Q"))
+        clock.advance(Duration.ofSeconds(1))
+        useCase(force = true)
+        assertFalse(cache.current.containsKey("Q"))
     }
 }
