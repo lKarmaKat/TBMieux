@@ -389,18 +389,6 @@ class RefreshDeparturesTest {
     }
 
     @Test
-    fun `une purge des favoris oublie les quais non favoris - ils sont redemandes`() = runTest {
-        fav("S1")
-        val useCase = useCase()
-        useCase.refreshQuays(setOf("Q"))
-        useCase() // retainStops(favoris) vide Q et l'oublie
-        assertFalse(cache.current.containsKey("Q"))
-        val before = source.calls.size
-        useCase.refreshQuays(setOf("Q"))
-        assertEquals(before + 1, source.calls.size)
-    }
-
-    @Test
     fun `refreshQuays et invoke ne se bloquent pas l'un l'autre`() = runTest {
         fav("S1")
         val useCase = useCase()
@@ -454,60 +442,150 @@ class RefreshDeparturesTest {
         assertTrue(scoped.scopes.isEmpty())
     }
 
-    private suspend fun favoriteRefreshWithPrevious(previous: StopDepartures?, fresh: List<Departure>): List<Departure> {
-        fav("S1", "L1", "0")
-        previous?.let { cache.put(it) }
-        source.batches["S1"] = batch("S1", *fresh.toTypedArray())
-        RefreshDepartures(ScopedSource(source), cache, favorites, clock)()
+    private val minutes15 = Duration.ofMinutes(15)
+
+    /** Un quai S1 (favori L1) dont la ligne L2 a été mesurée en retard par la carte (refreshQuays) à l'instant courant. */
+    private suspend fun measuredByMap(useCase: RefreshDepartures, journey: String = "J2", aimed: Long = 3600, late: Long = 240) {
+        source.batches["S1"] = batch("S1", delayed("L2", journey, aimed, late))
+        useCase.refreshQuays(setOf("S1"))
+    }
+
+    private suspend fun favoriteWith(useCase: RefreshDepartures, vararg fresh: Departure): List<Departure> {
+        source.batches["S1"] = batch("S1", *fresh)
+        useCase(force = true)
         return cache.current.getValue("S1").departures
     }
 
     @Test
-    fun `fusion - une course non favorite garde le retard du cache precedent`() = runTest {
-        val previous = StopDepartures("S1", now.minusSeconds(60), now.minusSeconds(60), listOf(delayed("L2", "J2", 300, 240)))
-        val result = favoriteRefreshWithPrevious(previous, listOf(dep("L1", "0", 60), theoretical("L2", "J2", 300)))
-        val j2 = result.single { it.journeyRef == "J2" }
-        assertEquals(now.plusSeconds(540), j2.expectedAt)
-        assertEquals(now.plusSeconds(300), j2.aimedAt)
+    fun `fusion - une course non favorite garde le retard mesure par la carte`() = runTest {
+        fav("S1", "L1", "0")
+        val useCase = RefreshDepartures(ScopedSource(source), cache, favorites, clock)
+        measuredByMap(useCase)
+        clock.advance(Duration.ofMinutes(5))
+        val result = favoriteWith(useCase, dep("L1", "0", 3000), theoretical("L2", "J2", 3300))
+        assertEquals(now.minus(Duration.ofMinutes(5)).plusSeconds(3600 + 240), result.single { it.journeyRef == "J2" }.expectedAt)
+    }
+
+    @Test
+    fun `fusion - un retard ne vit pas plus de 15 minutes apres sa mesure, meme si le quai est reecrit entre-temps`() = runTest {
+        fav("S1", "L1", "0")
+        val useCase = RefreshDepartures(ScopedSource(source), cache, favorites, clock)
+        measuredByMap(useCase, aimed = 7200)
+        val measuredAt = now
+        val expected = measuredAt.plusSeconds(7200 + 240)
+        clock.advance(Duration.ofMinutes(10))
+        assertEquals(expected, favoriteWith(useCase, theoretical("L2", "J2", 7200 - 600)).single { it.journeyRef == "J2" }.expectedAt)
+        clock.advance(Duration.ofMinutes(5)) // 15 min pile : repris
+        assertEquals(expected, favoriteWith(useCase, theoretical("L2", "J2", 7200 - 900)).single { it.journeyRef == "J2" }.expectedAt)
+        clock.advance(Duration.ofSeconds(1)) // 15 min 1 s apres la mesure, bien que reecrit il y a 1 s : plus repris
+        assertNull(favoriteWith(useCase, theoretical("L2", "J2", 7200 - 901)).single { it.journeyRef == "J2" }.expectedAt)
+        // Une fois perdu, il ne revient pas.
+        clock.advance(Duration.ofMinutes(1))
+        assertNull(favoriteWith(useCase, theoretical("L2", "J2", 7200 - 961)).single { it.journeyRef == "J2" }.expectedAt)
     }
 
     @Test
     fun `fusion - une course absente des nouveaux stop-monitoring disparait, pas de passage fantome`() = runTest {
-        val previous = StopDepartures("S1", now.minusSeconds(60), now.minusSeconds(60), listOf(delayed("L2", "FANTOME", 300, 240)))
-        val result = favoriteRefreshWithPrevious(previous, listOf(dep("L1", "0", 60)))
-        assertEquals(listOf("L1-0-60"), result.map { it.journeyRef })
+        fav("S1", "L1", "0")
+        val useCase = RefreshDepartures(ScopedSource(source), cache, favorites, clock)
+        measuredByMap(useCase, "FANTOME")
+        clock.advance(Duration.ofMinutes(1))
+        assertEquals(listOf("L1-0-60"), favoriteWith(useCase, dep("L1", "0", 60)).map { it.journeyRef })
     }
 
     @Test
-    fun `fusion - sans cache precedent ou course inconnue, la course reste theorique`() = runTest {
-        val result = favoriteRefreshWithPrevious(null, listOf(theoretical("L2", "J2", 300)))
-        assertNull(result.single().expectedAt)
-        cache.retainStops(emptySet())
-        val other = StopDepartures("S1", now.minusSeconds(60), now.minusSeconds(60), listOf(delayed("L2", "AUTRE", 300, 240)))
-        cache.put(other)
-        source.batches["S1"] = batch("S1", theoretical("L2", "J2", 300))
+    fun `fusion - apres redemarrage (table vide) ou course inconnue, la course reste theorique`() = runTest {
+        fav("S1", "L1", "0")
+        cache.put(StopDepartures("S1", now, now, listOf(delayed("L2", "J2", 600, 240))))
+        val fresh = RefreshDepartures(ScopedSource(source), cache, favorites, clock)
+        assertNull(favoriteWith(fresh, theoretical("L2", "J2", 600)).single { it.journeyRef == "J2" }.expectedAt)
+        val useCase = RefreshDepartures(ScopedSource(source), cache, favorites, clock)
+        measuredByMap(useCase, "AUTRE")
         clock.advance(Duration.ofSeconds(20))
-        RefreshDepartures(ScopedSource(source), cache, favorites, clock)()
-        assertNull(cache.current.getValue("S1").departures.single { it.journeyRef == "J2" }.expectedAt)
+        assertNull(favoriteWith(useCase, theoretical("L2", "J2", 600)).single { it.journeyRef == "J2" }.expectedAt)
     }
 
     @Test
-    fun `fusion - un retard plus ancien que 15 minutes n'est pas repris, 15 minutes pile oui`() = runTest {
-        val old = Duration.ofMinutes(15).plusSeconds(1)
-        val tooOld = StopDepartures("S1", now.minus(old), now.minus(old), listOf(delayed("L2", "J2", 600, 240)))
-        assertNull(favoriteRefreshWithPrevious(tooOld, listOf(theoretical("L2", "J2", 600))).single { it.journeyRef == "J2" }.expectedAt)
-        cache.retainStops(emptySet())
-        val limit = Duration.ofMinutes(15)
-        cache.put(StopDepartures("S1", now.minus(limit), now.minus(limit), listOf(delayed("L2", "J2", 600, 240))))
-        source.batches["S1"] = batch("S1", theoretical("L2", "J2", 600))
-        RefreshDepartures(ScopedSource(source), cache, favorites, clock)()
-        assertEquals(now.plusSeconds(840), cache.current.getValue("S1").departures.single { it.journeyRef == "J2" }.expectedAt)
+    fun `fusion - un temps reel frais gagne sur le cache precedent`() = runTest {
+        fav("S1", "L1", "0")
+        val useCase = RefreshDepartures(ScopedSource(source), cache, favorites, clock)
+        measuredByMap(useCase, late = 600)
+        clock.advance(Duration.ofMinutes(2))
+        val result = favoriteWith(useCase, delayed("L2", "J2", 3600 - 120, 60))
+        assertEquals(now.plusSeconds(3600 - 120 + 60), result.single { it.journeyRef == "J2" }.expectedAt)
     }
 
     @Test
-    fun `fusion - la ligne favorite n'est jamais fusionnee, elle garde le frais`() = runTest {
-        val previous = StopDepartures("S1", now.minusSeconds(60), now.minusSeconds(60), listOf(delayed("L1", "J1", 300, 240)))
-        val result = favoriteRefreshWithPrevious(previous, listOf(theoretical("L1", "J1", 300)))
+    fun `fusion - la ligne favorite et un meme journeyRef de ligne ou sens different ne sont pas fusionnes`() = runTest {
+        fav("S1", "L1", "0")
+        val useCase = RefreshDepartures(ScopedSource(source), cache, favorites, clock)
+        source.batches["S1"] = batch("S1", delayed("L1", "J1", 3600, 240), delayed("L2", "J2", 3600, 240))
+        useCase.refreshQuays(setOf("S1"))
+        clock.advance(Duration.ofMinutes(1))
+        val result = favoriteWith(
+            useCase,
+            theoretical("L1", "J1", 3540), // ligne favorite : jamais reprise
+            Departure("L2", "1", "Dir", "J2", null, now.plusSeconds(3540)), // meme journeyRef, autre sens
+        )
         assertNull(result.single { it.journeyRef == "J1" }.expectedAt)
+        assertNull(result.single { it.journeyRef == "J2" }.expectedAt)
+    }
+
+    @Test
+    fun `refreshQuays n'applique aucune fusion et ne renouvelle pas la mesure`() = runTest {
+        fav("S1", "L1", "0")
+        val useCase = RefreshDepartures(ScopedSource(source), cache, favorites, clock)
+        measuredByMap(useCase)
+        clock.advance(Duration.ofMinutes(1))
+        source.batches["S1"] = batch("S1", theoretical("L2", "J2", 3500))
+        useCase.refreshQuays(setOf("S1"), force = true)
+        assertNull(cache.current.getValue("S1").departures.single().expectedAt)
+    }
+
+    @Test
+    fun `cache precedent illisible - ecriture sans fusion, l'actualisation n'echoue pas`() = runTest {
+        fav("S1", "L1", "0")
+        val useCase = RefreshDepartures(ScopedSource(source), cache, favorites, clock)
+        measuredByMap(useCase)
+        clock.advance(Duration.ofMinutes(1))
+        cache.readError = IllegalStateException("lecture impossible")
+        source.batches["S1"] = batch("S1", theoretical("L2", "J2", 3500))
+        val result = useCase(force = true)
+        assertEquals(setOf("S1"), result.succeeded)
+        assertTrue(result.failed.isEmpty())
+        cache.readError = null
+        assertNull(cache.current.getValue("S1").departures.single().expectedAt)
+    }
+
+    @Test
+    fun `quai de la carte - une purge des favoris l'epargne 15 minutes puis l'efface`() = runTest {
+        fav("S1")
+        val useCase = useCase()
+        useCase.refreshQuays(setOf("Q"))
+        useCase()
+        assertTrue(cache.current.containsKey("Q"))
+        clock.advance(Duration.ofMinutes(16))
+        useCase(force = true)
+        assertFalse(cache.current.containsKey("Q"))
+    }
+
+    // Le faux cache n'est pas transactionnel : ce test prouve l'exclusion des deux chemins sur un meme quai (verrou par quai), pas la transaction Room.
+    @Test
+    fun `meme quai par les deux chemins - une seule requete, le second appelant saute`() = runTest {
+        fav("S1")
+        val useCase = useCase()
+        val started = CompletableDeferred<Unit>()
+        val release = CompletableDeferred<Unit>()
+        source.beforeAnswer = { started.complete(Unit); release.await() }
+        val invoking = async { useCase() }
+        started.await()
+        val quays = async { useCase.refreshQuays(setOf("S1")) }
+        runCurrent()
+        assertFalse(quays.isCompleted) // attend le verrou du quai
+        release.complete(Unit)
+        assertEquals(setOf("S1"), invoking.await().succeeded)
+        val second = quays.await()
+        assertEquals(setOf("S1"), second.skipped)
+        assertEquals(1, source.calls.size)
     }
 }

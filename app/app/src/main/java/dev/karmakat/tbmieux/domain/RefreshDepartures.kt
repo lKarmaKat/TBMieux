@@ -110,6 +110,31 @@ class RefreshDepartures(
 
     /** Verrou de [refreshQuays], distinct de [lock] : écritures transactionnelles par quai, `lastSuccess` concurrent, aucun quai partiel. */
     private val quayLock = Mutex()
+
+    /**
+     * Un verrou par quai : « plafond de 15 s + requête réseau + lecture du cache précédent + fusion + écriture » d'un même quai ne se
+     * chevauchent jamais, quel que soit le chemin ([invoke] ou [refreshQuays]) ; le second appelant voit alors le succès du premier
+     * (`generation`) et saute. Ordre des verrous, sans cycle : [lock] ou [quayLock], puis le verrou du quai, puis [cacheLock].
+     */
+    private val quayMutexes = ConcurrentHashMap<String, Mutex>()
+
+    /**
+     * Court verrou autour de « enregistrer + replaceStop » et de la purge de [invoke] : une purge ne peut pas effacer un quai que
+     * [refreshQuays] est en train d'écrire (son enregistrement dans [recentQuays] précède l'écriture, sous ce verrou).
+     */
+    private val cacheLock = Mutex()
+
+    /** Quais écrits par [refreshQuays] (volet des arrêts proches) et date de l'écriture : la purge des favoris les épargne 15 min. */
+    private val recentQuays = ConcurrentHashMap<String, Instant>()
+
+    /**
+     * En mémoire seulement (jamais en base) : par quai, `journeyRef` -> instant de la dernière mesure temps réel FRAÎCHE de la
+     * course. Un retard repris du cache ([mergeCachedDelays]) ne renouvelle jamais cette date. Vidée quai par quai à chaque écriture,
+     * vide après un redémarrage (aucun report : la course reste théorique).
+     */
+    private val measures = ConcurrentHashMap<String, Map<String, Instant>>()
+
+    private fun mutexFor(stop: String): Mutex = quayMutexes.getOrPut(stop) { Mutex() }
     private val generation = AtomicLong()
     private val lastSuccess = ConcurrentHashMap<String, Success>()
     private val _coverage = MutableStateFlow<Map<String, Set<String>>>(emptyMap())
@@ -137,7 +162,11 @@ class RefreshDepartures(
             val byStop = all.groupBy { it.stopPointRef }
             var storageFailure = false
             try {
-                cache.retainStops(byStop.keys)
+                cacheLock.withLock {
+                    val limit = clock.instant().minus(MERGED_DELAY_MAX_AGE)
+                    recentQuays.entries.removeIf { it.value < limit }
+                    cache.retainStops(byStop.keys + recentQuays.keys)
+                }
                 _coverage.update { it.filterKeys { stop -> stop in byStop } }
             } catch (e: CancellationException) {
                 throw e
@@ -154,11 +183,13 @@ class RefreshDepartures(
                     val lines = stopFavorites.map { it.lineRef }.toSet()
                     async {
                         semaphore.withPermit {
-                            if (canSkip(stop, lines, now, generationAtCall, force)) {
-                                skipped += stop
-                                stop to null
-                            } else {
-                                stop to refreshStop(stop, lines)
+                            mutexFor(stop).withLock {
+                                if (canSkip(stop, lines, clock.instant(), generationAtCall, force)) {
+                                    skipped += stop
+                                    stop to null
+                                } else {
+                                    stop to refreshStop(stop, lines)
+                                }
                             }
                         }
                     }
@@ -205,11 +236,16 @@ class RefreshDepartures(
                 stopPointRefs.map { stop ->
                     async {
                         semaphore.withPermit {
-                            if (stop in present && canSkip(stop, emptySet(), now, generationAtCall, force)) {
-                                skipped += stop
-                                stop to null
-                            } else {
-                                stop to refreshStop(stop, null)
+                            mutexFor(stop).withLock {
+                                // Actualisé par l'autre chemin pendant l'attente du verrou du quai : on réutilise ce résultat, même si le quai
+                                // n'était pas encore dans le cache à la lecture ci-dessus.
+                                val concurrent = (lastSuccess[stop]?.generation ?: 0L) > generationAtCall
+                                if (concurrent || (stop in present && canSkip(stop, emptySet(), clock.instant(), generationAtCall, force))) {
+                                    skipped += stop
+                                    stop to null
+                                } else {
+                                    stop to refreshStop(stop, null)
+                                }
                             }
                         }
                     }
@@ -241,13 +277,13 @@ class RefreshDepartures(
     }
 
     /**
-     * `null` si l'arrêt a été actualisé, sinon la nature de l'échec. Ne capture jamais l'annulation. [lineRefs] : lignes favorites
-     * couvertes (suivi de couverture), `null` pour un quai hors favoris ; un quai est toujours écrit avec TOUTES ses lignes.
+     * `null` si l'arrêt a été actualisé, sinon la nature de l'échec. Ne capture jamais l'annulation. Appelée sous le verrou du quai.
+     * [lineRefs] : lignes favorites couvertes (suivi de couverture), `null` pour un quai de la carte ; un quai est toujours écrit
+     * avec TOUTES ses lignes. Favoris : retards (`estimated-timetable`) pour leurs seules lignes ; les autres lignes du quai
+     * reprennent un retard mesuré il y a au plus 15 min ([mergeCachedDelays]). Carte : toutes les lignes, aucune fusion.
      */
     private suspend fun refreshStop(stopPointRef: String, lineRefs: Set<String>?): RefreshFailure? {
         val batch = try {
-            // Favoris : retards (`estimated-timetable`) pour leurs seules lignes, comme avant ; les autres lignes du quai
-            // reprennent le retard de la dernière écriture complète (fusion ci-dessous). Carte : toutes les lignes.
             if (lineRefs != null && source is DelayScopedDepartureSource) source.fetchDelayScoped(stopPointRef, lineRefs) else source.fetch(stopPointRef, null)
         } catch (e: CancellationException) {
             throw e
@@ -256,7 +292,9 @@ class RefreshDepartures(
         }
         return try {
             val now = clock.instant()
-            val previous = if (lineRefs != null && source is DelayScopedDepartureSource) {
+            val canMerge = lineRefs != null && source is DelayScopedDepartureSource
+            // Lecture impossible du cache précédent : écriture sans fusion, l'actualisation n'échoue pas.
+            val previous = if (canMerge) {
                 try {
                     cache.observe(setOf(stopPointRef)).first().firstOrNull()
                 } catch (e: CancellationException) {
@@ -267,11 +305,25 @@ class RefreshDepartures(
             } else {
                 null
             }
-            val merged = if (lineRefs != null) mergeCachedDelays(batch.departures, previous, lineRefs, now) else batch.departures
-            val useful = merged.filter { departure ->
-                (departure.expectedAt ?: departure.aimedAt)?.let { it >= now.minus(EXPIRY_GRACE) } == true
+            val oldMeasures = measures[stopPointRef].orEmpty()
+            val merged = if (canMerge) mergeCachedDelays(batch.departures, previous, lineRefs!!, now, oldMeasures) else batch.departures
+            val carried = merged.indices.filter { batch.departures[it].expectedAt == null && merged[it].expectedAt != null }.toSet()
+            // Un retard repris dont stop-monitoring annonce encore la course n'est pas écarté ; le reste suit la marge de 2 min.
+            val useful = merged.filterIndexed { index, departure ->
+                index in carried || (departure.expectedAt ?: departure.aimedAt)?.let { it >= now.minus(EXPIRY_GRACE) } == true
             }
-            cache.replaceStop(stopPointRef, batch.responseAt, now, useful)
+            val usefulCarried = merged.filterIndexed { index, _ -> index in carried }.mapNotNull { it.journeyRef }.toSet()
+            val newMeasures = HashMap<String, Instant>()
+            for (d in useful) {
+                val ref = d.journeyRef ?: continue
+                if (d.expectedAt == null) continue
+                newMeasures[ref] = if (ref in usefulCarried) oldMeasures.getValue(ref) else now
+            }
+            cacheLock.withLock {
+                if (lineRefs == null) recentQuays[stopPointRef] = now
+                cache.replaceStop(stopPointRef, batch.responseAt, now, useful)
+                measures[stopPointRef] = newMeasures
+            }
             lastSuccess[stopPointRef] = Success(generation.incrementAndGet(), now)
             if (lineRefs != null) _coverage.update { it + (stopPointRef to lineRefs) }
             null

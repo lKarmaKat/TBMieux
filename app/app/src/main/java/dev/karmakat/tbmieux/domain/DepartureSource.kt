@@ -13,23 +13,31 @@ interface DelayScopedDepartureSource : DepartureSource {
     suspend fun fetchDelayScoped(stopPointRef: String, delayLines: Set<String>): DepartureBatch
 }
 
-/** Âge maximal d'un retard repris du cache précédent ([mergeCachedDelays]) : la limite « donnée périmée » de [DataAge], 15 min. */
+/** Âge maximal d'une mesure temps réel fraîche pour qu'un retard soit repris ([mergeCachedDelays]) : la limite « donnée périmée » de [DataAge], 15 min. */
 val MERGED_DELAY_MAX_AGE = DataAge.OUTDATED_LIMIT
 
 /**
  * Fusion des retards : un passage frais d'une ligne hors [favoriteLines] sans temps réel reprend l'heure prévue du même passage
- * (même `journeyRef`) dans [previous] (dernière écriture complète du quai, celle de la carte), seulement si cette écriture a au plus
- * [MERGED_DELAY_MAX_AGE] ; une course absente de [fresh] n'est jamais reprise (pas de passage fantôme), une course inconnue du
- * cache précédent reste théorique.
+ * (même `journeyRef`, même ligne et même sens) dans [previous] (le cache du quai, écrit par la carte ou par un favori) seulement si
+ * sa dernière mesure temps réel fraîche, [measuredAt] (en mémoire, jamais renouvelée par un report), a au plus
+ * [MERGED_DELAY_MAX_AGE] ; une course absente de [fresh] n'est jamais reprise (pas de passage fantôme), un `expectedAt` frais
+ * gagne toujours, une course inconnue ou sans mesure reste théorique.
  */
-fun mergeCachedDelays(fresh: List<Departure>, previous: StopDepartures?, favoriteLines: Set<String>, now: java.time.Instant): List<Departure> {
+fun mergeCachedDelays(
+    fresh: List<Departure>,
+    previous: StopDepartures?,
+    favoriteLines: Set<String>,
+    now: java.time.Instant,
+    measuredAt: Map<String, java.time.Instant>,
+): List<Departure> {
     if (previous == null) return fresh
-    val age = DataAge.of(previous.responseAt, previous.fetchedAt, now)
-    if (age.age > MERGED_DELAY_MAX_AGE) return fresh
     val delayed = previous.departures.filter { it.journeyRef != null && it.expectedAt != null }.associateBy { it.journeyRef }
     return fresh.map { d ->
-        if (d.lineRef in favoriteLines || d.expectedAt != null || d.journeyRef == null) return@map d
-        val before = delayed[d.journeyRef] ?: return@map d
+        val ref = d.journeyRef
+        if (d.lineRef in favoriteLines || d.expectedAt != null || ref == null) return@map d
+        val before = delayed[ref] ?: return@map d
+        val measured = measuredAt[ref] ?: return@map d
+        if (java.time.Duration.between(measured, now) > MERGED_DELAY_MAX_AGE) return@map d
         if (before.lineRef != d.lineRef || before.directionRef != d.directionRef) d else d.copy(expectedAt = before.expectedAt)
     }
 }

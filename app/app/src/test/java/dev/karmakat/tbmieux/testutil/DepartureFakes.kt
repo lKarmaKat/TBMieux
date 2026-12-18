@@ -39,6 +39,9 @@ class FakeDepartureCache : DepartureCache {
     var writeError: Exception? = null
     var retainError: Exception? = null
     var purgeError: Exception? = null
+
+    /** Erreur levée à chaque lecture (`observe`), pour simuler un cache illisible. */
+    var readError: Exception? = null
     val writes = mutableListOf<String>()
     var purgedBefore: Instant? = null
 
@@ -47,7 +50,7 @@ class FakeDepartureCache : DepartureCache {
 
     override fun observe(stopPointRefs: Collection<String>): Flow<List<StopDepartures>> {
         observeCount++
-        return state.map { map -> stopPointRefs.distinct().sorted().mapNotNull { map[it] } }
+        return state.map { map -> readError?.let { throw it }; stopPointRefs.distinct().sorted().mapNotNull { map[it] } }
     }
 
     override suspend fun replaceStop(stopPointRef: String, responseAt: Instant?, fetchedAt: Instant, departures: List<Departure>) {
