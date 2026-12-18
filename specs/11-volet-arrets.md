@@ -32,13 +32,14 @@ Les choix ci-dessous sont ceux de la spec. Ceux marqués **(à valider)** peuven
 | D11 | Bascule | Deux onglets (`Proches` / `Dans la zone`) dans l'en-tête du volet, à gauche du bouton ▲/▼ ; le titre séparé « Arrêts proches » disparaît (les onglets portent le nom). |
 | D12 | ↻ retiré du volet | Le volet n'a pas de bouton ↻ : le rafraîchissement est automatique (boucle de 30 s, D8) ; le bouton de rafraîchissement est réservé au widget. Décision de KarmaKat, après C7. |
 | D13 | Textes d'état | Alignés sur le widget : « Données indisponibles » (échec, voix « données indisponibles »), « Aucun passage prévu » (aucun passage) ; D4 : « Zoomez pour voir les arrêts de la zone » est le texte retenu. |
+| D14 | Pas de ↻ ni de « màj » | Le bouton de rafraîchissement (↻) et l'heure de mise à jour (« màj HH:mm ») n'existent que dans le widget. Le volet « Proches » ne les affiche pas : il se met à jour seul toutes les 30 s. |
 
 ## 4. Présentation
 
 Reprise des maquettes validées : widgets (`specs/widgets/maquette-widgets.html`) et volet carte (`specs/captures/maquettes/maquette-volet-carte-1-*.png`).
 
 - **Carte d'arrêt** : une carte grise arrondie par arrêt (fond de carte), en-tête « nom » en gras, distance à droite (une seule fois). Pas de bouton ↻ (le rafraîchissement est automatique). Entre deux cartes : 8 dp.
-- **Ligne de direction** : libellé « → Terminus » sur une ligne, puis une rangée : pastille de ligne (`LineBadge`, couleur officielle), premier passage en gros (`20 sp`, unité `12 sp`), deux suivants en `15 sp`, et `màj HH:mm` à droite seulement pour une donnée de plus de 5 min.
+- **Ligne de direction** : libellé « → Terminus » sur une ligne, puis une rangée : pastille de ligne (`LineBadge`, couleur officielle), premier passage en gros (`20 sp`, unité `12 sp`), deux suivants en `15 sp`. Pas de « màj HH:mm » sur le volet (D14).
 - **Séparateur** : filet fin entre deux directions d'un même arrêt.
 - **Règles de passage** (reprises des widgets et de S3) : minutes arrondies vers le bas ; « Proche » sous 1 min ; HH:mm à partir de 60 min ; horaire théorique (`~HH:mm`) quand il n'y a pas de temps réel ; horloge rouge pour un passage en retard ; **point rouge** sur la pastille en cas de perturbation (S4).
 - **Données anciennes** : plus de 15 min, la ligne est grisée (opacité réduite), comme le widget ; « Aucun passage prévu » si le quai n'annonce rien.
