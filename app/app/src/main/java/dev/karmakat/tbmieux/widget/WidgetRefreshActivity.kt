@@ -3,6 +3,8 @@ package dev.karmakat.tbmieux.widget
 import android.app.Activity
 import android.os.Bundle
 import android.util.Log
+import android.widget.Toast
+import dev.karmakat.tbmieux.R
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -29,7 +31,9 @@ class WidgetRefreshActivity : Activity() {
         val deps = applicationContext.widgetDependencies()
         job = scope.launch {
             try {
-                WidgetActions.onRefreshTapped(deps)
+                if (!WidgetActions.onRefreshTapped(deps)) {
+                    Toast.makeText(this@WidgetRefreshActivity, R.string.widget_refresh_already_running, Toast.LENGTH_SHORT).show()
+                }
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {

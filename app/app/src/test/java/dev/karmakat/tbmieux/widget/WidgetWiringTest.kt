@@ -99,6 +99,36 @@ class WidgetWiringTest {
     }
 
     @Test
+    fun `appui pendant une actualisation signalee - renvoie faux, aucune requete, rien relance`() = runBlocking {
+        deps.widgetRefreshState.started = clock.instant()
+        assertFalse(WidgetActions.onRefreshTapped(deps))
+        assertTrue("aucune requête", deps.departureSource.calls.isEmpty())
+        assertEquals("aucun redessin", 0, deps.widgetUpdater.count)
+        assertEquals("l'indicateur reste tel quel", clock.instant(), deps.widgetRefreshState.started)
+    }
+
+    @Test
+    fun `appui sans actualisation en cours - renvoie vrai`() = runBlocking {
+        assertTrue(WidgetActions.onRefreshTapped(deps))
+    }
+
+    @Test
+    fun `le toucher pendant une actualisation en cours affiche le toast, et pas quand elle est lancee`() {
+        val intent = WidgetActions.refresh(context)
+        val launched = org.robolectric.Robolectric.buildActivity(WidgetRefreshActivity::class.java, intent).create()
+        runBlocking { launched.get().job!!.join() }
+        assertNull("aucun toast quand l'actualisation est lancée", org.robolectric.shadows.ShadowToast.getLatestToast())
+
+        deps.widgetRefreshState.started = clock.instant()
+        deps.departureSource.calls.clear()
+        val ignored = org.robolectric.Robolectric.buildActivity(WidgetRefreshActivity::class.java, intent).create()
+        runBlocking { ignored.get().job!!.join() }
+        assertEquals("Actualisation déjà en cours", org.robolectric.shadows.ShadowToast.getTextOfLatestToast())
+        assertTrue("aucune requête", deps.departureSource.calls.isEmpty())
+        assertTrue(ignored.get().isFinishing)
+    }
+
+    @Test
     fun `le bouton n'interroge que les arrets affiches par les widgets, pas tous les favoris`() = runBlocking {
         deps.favoriteRepository.add(NewFavorite("S2", "L2", "0", "Autre", "2", "Direction"))
         WidgetActions.onRefreshTapped(deps)

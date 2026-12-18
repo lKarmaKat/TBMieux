@@ -94,14 +94,17 @@ object WidgetActions {
     /**
      * Appui sur le bouton : le clic est consigné AVANT tout (diagnostic de Réglages), puis [requestRefresh] ; le sort
      * (lancé ou ignoré car une actualisation est déjà signalée en cours) est consigné ensuite.
+     *
+     * @return vrai si l'actualisation a été lancée, faux si l'appui a été ignoré (l'appelant en informe l'utilisateur).
      */
-    suspend fun onRefreshTapped(deps: WidgetDependencies) {
+    suspend fun onRefreshTapped(deps: WidgetDependencies): Boolean {
         val state = deps.widgetRefreshState
         runCatching { state.recordClick(WidgetClickInfo(deps.clock.instant(), WidgetClickOutcome.RECEIVED)) }
         val started = requestRefresh(deps)
         runCatching {
             state.recordClick(WidgetClickInfo(deps.clock.instant(), if (started) WidgetClickOutcome.STARTED else WidgetClickOutcome.IGNORED_BUSY))
         }
+        return started
     }
 
     /**

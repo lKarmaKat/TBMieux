@@ -216,6 +216,7 @@
     <string name="widget_not_loaded">Non chargé</string>
     <string name="widget_refresh">Actualiser</string>
     <string name="widget_refreshing">Actualisation en cours</string>
+    <string name="widget_refresh_already_running">Actualisation déjà en cours</string>
     <string name="widget_refresh_failed">Échec, réessayez</string>
     <string name="spoken_widget_refresh_failed">dernière actualisation échouée, appuyez pour réessayer</string>
     <string name="widget_updated">màj %1$s</string>
