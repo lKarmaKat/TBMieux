@@ -4,7 +4,6 @@ import android.content.Context
 import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.glance.EmittableImage
 import androidx.glance.EmittableWithText
 import androidx.glance.GlanceTheme
 import androidx.glance.testing.GlanceNodeMatcher
@@ -18,6 +17,7 @@ import androidx.glance.testing.unit.hasAnyDescendant
 import androidx.glance.testing.unit.hasContentDescription
 import androidx.glance.testing.unit.hasText
 import androidx.test.core.app.ApplicationProvider
+import dev.karmakat.tbmieux.testutil.isImage
 import dev.karmakat.tbmieux.domain.AlertLevel
 import dev.karmakat.tbmieux.domain.WidgetState
 import dev.karmakat.tbmieux.widget.WidgetTestData.data
@@ -254,8 +254,6 @@ class WidgetListContentTest {
         assertEquals(4, visibleFavorites(208.dp, 6))
         assertEquals(5, visibleFavorites(278.dp, 6)) // 5,35 -> 5
     }
-
-    private val isImage = GlanceNodeMatcher<MappedNode>("image") { it.value.emittable is EmittableImage }
 
     private val startsWithPlus = GlanceNodeMatcher<MappedNode>("texte commençant par « + »") { node ->
         val emittable = node.value.emittable

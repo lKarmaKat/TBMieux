@@ -7,9 +7,6 @@ import androidx.glance.appwidget.testing.unit.hasRunCallbackClickAction
 import androidx.glance.appwidget.testing.unit.hasStartActivityClickAction
 import androidx.glance.appwidget.testing.unit.isIndeterminateCircularProgressIndicator
 import androidx.glance.appwidget.testing.unit.runGlanceAppWidgetUnitTest
-import androidx.glance.EmittableImage
-import androidx.glance.testing.GlanceNodeMatcher
-import androidx.glance.testing.unit.MappedNode
 import androidx.glance.testing.unit.hasAnyDescendant
 import androidx.glance.testing.unit.hasContentDescription
 import org.junit.Assert.assertFalse
@@ -17,6 +14,7 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import androidx.glance.testing.unit.hasText
 import androidx.test.core.app.ApplicationProvider
+import dev.karmakat.tbmieux.testutil.isImage
 import dev.karmakat.tbmieux.domain.DataAge
 import dev.karmakat.tbmieux.domain.AlertLevel
 import dev.karmakat.tbmieux.domain.WidgetState
@@ -185,9 +183,6 @@ class CompactWidgetContentTest {
         onNode(isIndeterminateCircularProgressIndicator()).assertDoesNotExist()
         onNode(hasContentDescription("Actualisation en cours") and hasStartActivityClickAction(WidgetActions.refresh(context)) and hasAnyDescendant(isImage)).assertExists()
     }
-
-    private val isImage = GlanceNodeMatcher<MappedNode>("image") { it.value.emittable is EmittableImage }
-
 
     // --- Tailles : identiques au moyen, quelle que soit la hauteur ----------------------------------------------------------
 
