@@ -1,0 +1,166 @@
+package dev.karmakat.tbmieux.ui.map
+
+import dev.karmakat.tbmieux.domain.CoupleKey
+import dev.karmakat.tbmieux.domain.DepartureFetchException
+import dev.karmakat.tbmieux.domain.DepartureSource
+import dev.karmakat.tbmieux.domain.DirectionResolver
+import dev.karmakat.tbmieux.domain.EmptyReason
+import dev.karmakat.tbmieux.domain.GeoPoint
+import dev.karmakat.tbmieux.domain.MapStop
+import dev.karmakat.tbmieux.domain.RefreshDepartures
+import dev.karmakat.tbmieux.domain.RefreshFailure
+import dev.karmakat.tbmieux.domain.StopDepartures
+import dev.karmakat.tbmieux.testutil.FakeDepartureCache
+import dev.karmakat.tbmieux.testutil.FakeDepartureSource
+import dev.karmakat.tbmieux.testutil.FakeFavoriteRepository
+import dev.karmakat.tbmieux.testutil.FakeLastStopStore
+import dev.karmakat.tbmieux.testutil.MainDispatcherRule
+import dev.karmakat.tbmieux.testutil.MapScenario
+import dev.karmakat.tbmieux.testutil.MapScenario.l1
+import dev.karmakat.tbmieux.testutil.MapScenario.l34
+import dev.karmakat.tbmieux.testutil.MapScenario.manege
+import dev.karmakat.tbmieux.testutil.MapScenario.manege2
+import dev.karmakat.tbmieux.testutil.MapScenario.quinconces
+import dev.karmakat.tbmieux.testutil.TestClock
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.test.TestScope
+import kotlinx.coroutines.test.runCurrent
+import kotlinx.coroutines.test.runTest
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Rule
+import org.junit.Test
+
+/** Passages des groupes du volet « Proches » (C7 T4) : lus dans le cache, écrits par RefreshDepartures seulement. */
+@OptIn(ExperimentalCoroutinesApi::class)
+class MapNearbyRowsViewModelTest {
+    @get:Rule
+    val main = MainDispatcherRule()
+
+    private val catalog = MapScenario.catalog()
+    private val clock = TestClock(MapScenario.now)
+    private val cache = FakeDepartureCache()
+    private val source = FakeDepartureSource()
+    private val refresh = RefreshDepartures(source, cache, FakeFavoriteRepository(), clock)
+
+    private fun viewModel() = MapViewModel(
+        pickMode = false,
+        catalog = catalog,
+        directions = DirectionResolver(
+            departureSource = DepartureSource { _, _ -> error("pas de résolveur ici") },
+            catalog = catalog,
+            genericLabel = { ref -> if (ref == "0") "Aller" else "Retour" },
+        ),
+        gtfs = MapScenario.gtfs(),
+        departures = DepartureSource { _, _ -> error("la liste ne passe pas par la source de la fiche") },
+        favorites = FakeFavoriteRepository(),
+        lastStop = FakeLastStopStore(),
+        clock = clock,
+        tickMillis = 0,
+        departureCache = cache,
+        refreshDepartures = refresh,
+    )
+
+    private fun TestScope.started(): MapViewModel = viewModel().also { runCurrent() }
+
+    private fun stocked() {
+        for (ref in listOf(manege.stopPointRef, manege2.stopPointRef, quinconces.stopPointRef, MapScenario.lointain.stopPointRef)) {
+            source.batches[ref] = MapScenario.batch(ref)
+        }
+    }
+
+    @Test
+    fun `un appel par quai des groupes proches, jamais la source de la fiche`() = runTest(main.dispatcher) {
+        stocked()
+        val vm = started()
+        assertEquals(
+            setOf(manege.stopPointRef, manege2.stopPointRef, quinconces.stopPointRef, MapScenario.lointain.stopPointRef),
+            source.calls.map { it.stopPointRef }.toSet(),
+        )
+        assertEquals(4, source.calls.size)
+        assertEquals(3, vm.uiState.value.nearby.size)
+    }
+
+    @Test
+    fun `un groupe de deux quais reunit les couples de ses quais sans doublon`() = runTest(main.dispatcher) {
+        stocked()
+        source.batches[manege2.stopPointRef] = dev.karmakat.tbmieux.domain.DepartureBatch(manege2.stopPointRef, MapScenario.now, emptyList())
+        val vm = started()
+        val group = vm.uiState.value.nearby.first { it.name == "Manège" }
+        assertEquals(listOf(manege.stopPointRef, manege2.stopPointRef), group.quayRefs)
+        val rows = vm.uiState.value.nearbyRows.getValue(group.stopPointRef)
+        assertEquals(
+            listOf(CoupleKey(l1.lineRef, "0"), CoupleKey(l1.lineRef, "1"), CoupleKey(l34.lineRef, "0"), CoupleKey(l34.lineRef, "1")),
+            rows.map { it.couple.key },
+        )
+        assertEquals(2, rows[0].departures.size)
+        // Ligne 34 sens 0 : donnée lue et fraîche, rien d'annoncé : « Aucun passage prévu ».
+        assertEquals(EmptyReason.NoDeparture, rows[2].emptyReason)
+        assertFalse(rows.any { it.unavailable || it.missingQuays })
+    }
+
+    @Test
+    fun `plus de huit groupes - seuls les huit premiers sont charges`() = runTest(main.dispatcher) {
+        val many = (1..12).map { i -> MapStop("Q$i", null, "Arret $i", 44.84 + i * 0.0005, -0.64, listOf(l1)) }
+        catalog.mapStopList = many
+        val vm = started()
+        assertEquals(8, vm.uiState.value.nearby.size)
+        assertEquals(vm.uiState.value.nearby.map { it.stopPointRef }.toSet(), source.calls.map { it.stopPointRef }.toSet())
+        assertEquals(8, source.calls.size)
+        assertEquals(8, vm.uiState.value.nearbyRows.size)
+    }
+
+    @Test
+    fun `un echec garde le cache, un groupe jamais lu reste non charge et distinct de aucun passage`() = runTest(main.dispatcher) {
+        cache.put(StopDepartures(quinconces.stopPointRef, MapScenario.now, MapScenario.now, listOf(MapScenario.departure(MapScenario.l59, "0", null, 5))))
+        source.errors[quinconces.stopPointRef] = DepartureFetchException(RefreshFailure.Network, "hors ligne")
+        source.errors[MapScenario.lointain.stopPointRef] = DepartureFetchException(RefreshFailure.Network, "hors ligne")
+        source.batches[manege.stopPointRef] = MapScenario.batch(manege.stopPointRef)
+        source.batches[manege2.stopPointRef] = DepartureBatchEmpty(manege2.stopPointRef)
+        val vm = started()
+        val byName = vm.uiState.value.nearby.associate { it.name to vm.uiState.value.nearbyRows.getValue(it.stopPointRef) }
+        // Échec avec cache : les passages précédents restent.
+        assertTrue(byName.getValue("Quinconces").any { it.departures.isNotEmpty() })
+        assertFalse(byName.getValue("Quinconces").any { it.unavailable })
+        // Échec sans cache : jamais lu, pas « Aucun passage prévu ».
+        assertTrue(byName.getValue("Arcachon").all { it.unavailable && it.emptyReason == null })
+        // Lu mais vide : « Aucun passage prévu ».
+        assertTrue(byName.getValue("Manège").any { it.emptyReason == EmptyReason.NoDeparture })
+    }
+
+    @Test
+    fun `meme liste de groupes - pas de nouvel appel, plafond de quinze secondes sinon`() = runTest(main.dispatcher) {
+        stocked()
+        val vm = started()
+        val first = source.calls.size
+        vm.onCameraIdle(manege.latitude, manege.longitude, 15.0)
+        runCurrent()
+        assertEquals(first, source.calls.size)
+        // Autre centre, autre ordre de groupes : le chargement repart mais les quais lus il y a moins de 15 s sont ignorés.
+        vm.onCameraIdle(quinconces.latitude, quinconces.longitude, 15.0)
+        runCurrent()
+        assertEquals(first, source.calls.size)
+        clock.advance(java.time.Duration.ofSeconds(16))
+        vm.onCameraIdle(MapScenario.lointain.latitude, MapScenario.lointain.longitude, 15.0)
+        runCurrent()
+        assertEquals(first * 2, source.calls.size)
+    }
+
+    @Test
+    fun `sans cache ni actualisation, la liste reste sans lignes`() = runTest(main.dispatcher) {
+        val vm = MapViewModel(
+            pickMode = false, catalog = catalog,
+            directions = DirectionResolver(DepartureSource { _, _ -> error("x") }, catalog, genericLabel = { "Aller" }),
+            gtfs = MapScenario.gtfs(), departures = DepartureSource { _, _ -> error("x") },
+            favorites = FakeFavoriteRepository(), lastStop = FakeLastStopStore(), clock = clock, tickMillis = 0,
+        )
+        runCurrent()
+        assertTrue(vm.uiState.value.nearbyRows.isEmpty())
+        assertNull(vm.uiState.value.nearbyRows["x"])
+    }
+
+    @Suppress("FunctionName")
+    private fun DepartureBatchEmpty(ref: String) = dev.karmakat.tbmieux.domain.DepartureBatch(ref, MapScenario.now, emptyList())
+}

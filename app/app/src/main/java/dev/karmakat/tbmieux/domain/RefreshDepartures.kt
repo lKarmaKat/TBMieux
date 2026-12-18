@@ -176,6 +176,48 @@ class RefreshDepartures(
         }
     }
 
+    /**
+     * Actualise des quais quelconques (volet des arrêts proches, C7), sans lien avec les favoris : toutes les lignes sont
+     * conservées, rien n'est purgé hors passages échus, la couverture des favoris n'est pas touchée. Mêmes plafonds que
+     * [invoke] (15 s par quai sauf [force], [maxParallel] requêtes à la fois, verrou commun) ; un échec garde le cache du quai.
+     */
+    suspend fun refreshQuays(stopPointRefs: Set<String>, force: Boolean = false): RefreshResult {
+        val generationAtCall = generation.get()
+        return lock.withLock {
+            val now = clock.instant()
+            val semaphore = Semaphore(maxParallel)
+            val skipped = ConcurrentHashMap.newKeySet<String>()
+            val outcomes = coroutineScope {
+                stopPointRefs.map { stop ->
+                    async {
+                        semaphore.withPermit {
+                            if (canSkip(stop, emptySet(), now, generationAtCall, force)) {
+                                skipped += stop
+                                stop to null
+                            } else {
+                                stop to refreshStop(stop, null)
+                            }
+                        }
+                    }
+                }.awaitAll()
+            }
+            var storageFailure = false
+            try {
+                cache.purgeExpired(clock.instant().minus(EXPIRY_GRACE))
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                storageFailure = true
+            }
+            RefreshResult(
+                succeeded = outcomes.filter { it.second == null && it.first !in skipped }.map { it.first }.toSet(),
+                failed = outcomes.mapNotNull { (stop, failure) -> failure?.let { stop to it } }.toMap(),
+                skipped = skipped.toSet(),
+                storageFailure = storageFailure,
+            )
+        }
+    }
+
     private fun canSkip(stop: String, lines: Set<String>, now: Instant, generationAtCall: Long, force: Boolean): Boolean {
         val last = lastSuccess[stop] ?: return false
         if (!_coverage.value[stop].orEmpty().containsAll(lines)) return false
@@ -185,9 +227,9 @@ class RefreshDepartures(
     }
 
     /** `null` si l'arrêt a été actualisé, sinon la nature de l'échec. Ne capture jamais l'annulation. */
-    private suspend fun refreshStop(stopPointRef: String, lineRefs: Set<String>): RefreshFailure? {
+    private suspend fun refreshStop(stopPointRef: String, lineRefs: Set<String>?): RefreshFailure? {
         val batch = try {
-            source.fetch(stopPointRef, lineRefs.singleOrNull())
+            source.fetch(stopPointRef, lineRefs?.singleOrNull())
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
@@ -196,12 +238,12 @@ class RefreshDepartures(
         return try {
             val now = clock.instant()
             val useful = batch.departures.filter { departure ->
-                departure.lineRef in lineRefs &&
+                (lineRefs == null || departure.lineRef in lineRefs) &&
                     (departure.expectedAt ?: departure.aimedAt)?.let { it >= now.minus(EXPIRY_GRACE) } == true
             }
             cache.replaceStop(stopPointRef, batch.responseAt, now, useful)
             lastSuccess[stopPointRef] = Success(generation.incrementAndGet(), now)
-            _coverage.update { it + (stopPointRef to lineRefs) }
+            if (lineRefs != null) _coverage.update { it + (stopPointRef to lineRefs) }
             null
         } catch (e: CancellationException) {
             throw e

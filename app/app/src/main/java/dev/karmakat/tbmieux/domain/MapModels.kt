@@ -184,6 +184,11 @@ data class MapUiState(
     val pickNoStopAfter: Boolean = false,
     /** Cran du volet « arrêts proches » (C6) : réduit à l'ouverture, ne disparaît jamais. Sans rapport avec le cran de la fiche d'un arrêt. */
     val nearbyDetent: SheetDetent = SheetDetent.Collapsed,
+    /**
+     * Lignes de direction des groupes de [nearby] (clé : `stopPointRef` du groupe), lues dans le cache des passages (C7 T4).
+     * Un groupe absent n'a pas encore ses couples ; un groupe jamais lu a des lignes `unavailable` (distinct de « Aucun passage prévu »).
+     */
+    val nearbyRows: Map<String, List<StopRow>> = emptyMap(),
     /** Zone masquée de la carte (volet en bas, recherche en haut), rapportée par l'écran ; sert de marge de caméra. */
     val cover: CameraPadding = CameraPadding.None,
     /** « Ma position » actif : la caméra recentre la position dans la zone visible quand le volet change de cran, jusqu'à un geste sur la carte. */

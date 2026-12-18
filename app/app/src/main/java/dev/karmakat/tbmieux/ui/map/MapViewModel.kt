@@ -31,7 +31,10 @@ import dev.karmakat.tbmieux.domain.MapSearch
 import dev.karmakat.tbmieux.domain.MapStop
 import dev.karmakat.tbmieux.domain.MapUiState
 import dev.karmakat.tbmieux.domain.NewFavorite
+import dev.karmakat.tbmieux.domain.DepartureCache
 import dev.karmakat.tbmieux.domain.PickConstraint
+import dev.karmakat.tbmieux.domain.RefreshDepartures
+import dev.karmakat.tbmieux.domain.buildStopRows
 import dev.karmakat.tbmieux.domain.buildStopCouples
 import dev.karmakat.tbmieux.domain.frameOf
 import dev.karmakat.tbmieux.domain.stopsAfter
@@ -112,6 +115,9 @@ class MapViewModel(
     private val pickConstraint: PickConstraint? = null,
     /** Ouverture depuis la fiche d'un favori (C4) : la fiche de cet arrêt s'ouvre dès que les arrêts sont lus. */
     private val focus: MapFocus? = null,
+    /** Cache des passages (lecture) et actualisation (seul écrivain) des cartes d'arrêt du volet (C7) ; `null` : pas de passages dans le volet. */
+    private val departureCache: DepartureCache? = null,
+    private val refreshDepartures: RefreshDepartures? = null,
 ) : ViewModel() {
 
     private val _state = MutableStateFlow(MapUiState(pickMode = pickMode, now = clock.instant(), pickConstraint = pickConstraint))
@@ -127,6 +133,8 @@ class MapViewModel(
     private var courseJob: Job? = null
     private var importJob: Job? = null
     private var locateJob: Job? = null
+    private var nearbyRowsJob: Job? = null
+    private var nearbyRowsKey: List<List<String>>? = null
     private var cameraId = 0L
     private var focusApplied = false
     /** Couple à sélectionner à l'ouverture de la prochaine fiche (celui du favori de [focus]). */
@@ -219,6 +227,67 @@ class MapViewModel(
                 )
             }
             applyFocus()
+            startNearbyRows()
+        }
+    }
+
+    // --- Passages des groupes proches (C7 T4) ---------------------------------------------------------------
+
+    /**
+     * Charge les passages des groupes de [MapUiState.nearby] (8 au plus) : lecture du cache (`observe`) et une actualisation par
+     * quai via [RefreshDepartures.refreshQuays] (plafond de 15 s et 3 en parallèle). Ne repart que si les groupes changent.
+     * Un échec garde le cache précédent ; jamais d'appel direct à l'API ni de boucle (T7).
+     */
+    private fun startNearbyRows() {
+        val cache = departureCache ?: return
+        if (pickMode) return
+        val groups = _state.value.nearby
+        val key = groups.map { it.quayRefs }
+        if (key == nearbyRowsKey) return
+        nearbyRowsKey = key
+        nearbyRowsJob?.cancel()
+        if (groups.isEmpty()) {
+            _state.update { it.copy(nearbyRows = emptyMap()) }
+            return
+        }
+        val stops = _state.value.stops.associateBy { it.stopPointRef }
+        val quayRefs = groups.flatMap { it.quayRefs }.distinct()
+        nearbyRowsJob = viewModelScope.launch {
+            val couples = groups.associate { group ->
+                group.stopPointRef to group.quayRefs.mapNotNull { stops[it] }
+                    .flatMap { quay -> buildCouples(quay) }
+                    .distinctBy { it.key }
+            }
+            launch {
+                try {
+                    refreshDepartures?.refreshQuays(quayRefs.toSet())
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: Exception) {
+                    // Confort : le cache précédent reste lisible.
+                }
+            }
+            try {
+                cache.observe(quayRefs).collect { read ->
+                    val s = _state.value
+                    val now = clock.instant()
+                    val rows = groups.associate { group ->
+                        group.stopPointRef to buildStopRows(
+                            couples = couples.getValue(group.stopPointRef),
+                            expectedQuays = group.quayRefs,
+                            stops = read.filter { it.stopPointRef in group.quayRefs },
+                            alerts = s.alerts,
+                            alertsFetchedAt = s.alertsFetchedAt,
+                            now = now,
+                        )
+                    }
+                    _state.update { it.copy(nearbyRows = rows) }
+                }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                // Lecture du cache impossible : les lignes restent « non chargées ».
+            }
         }
     }
 
@@ -298,6 +367,7 @@ class MapViewModel(
             val center = GeoPoint(latitude, longitude)
             it.copy(center = center, zoom = zoom, nearby = nearbyCenterGroups(it.stops, center))
         }
+        startNearbyRows()
     }
 
     /**

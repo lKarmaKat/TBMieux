@@ -572,6 +572,8 @@ private fun MapDestination(
                     locationProvider = container.locationProvider,
                     pickConstraint = pickConstraint,
                     focus = focus,
+                    departureCache = container.departureCache,
+                    refreshDepartures = container.refreshDepartures,
                 )
             }
         },

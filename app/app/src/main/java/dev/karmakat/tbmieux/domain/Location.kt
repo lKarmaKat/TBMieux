@@ -39,6 +39,8 @@ data class NearbyGroup(
     val distanceMeters: Int,
     val lines: List<LineSummary>,
     val quays: Int,
+    /** Tous les quais du groupe (`stopPointRef`, tri alphabétique) : passages à lire, couples à réunir. */
+    val quayRefs: List<String> = emptyList(),
 )
 
 /**
@@ -65,6 +67,7 @@ fun nearbyGroups(
                 distanceMeters = nearest.second.toInt(),
                 lines = quays.flatMap { it.first.lines }.distinctBy { it.lineRef }.sortedNaturally(),
                 quays = quays.size,
+                quayRefs = quays.map { it.first.stopPointRef }.sorted(),
             )
         }
         .sortedWith(compareBy({ it.distanceMeters }, { it.name }, { it.stopPointRef }))
