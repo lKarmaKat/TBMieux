@@ -28,7 +28,7 @@ import org.junit.Rule
 import org.junit.Test
 
 /**
- * Boucle de rafraîchissement du volet « Proches » et ↻ d'un groupe (C7 T7, D8). Temps virtuel : on avance l'horloge injectée et celle
+ * Boucle de rafraîchissement du volet « Proches » (C7 T7, D8 ; pas de ↻ depuis la correction de KarmaKat). Temps virtuel : on avance l'horloge injectée et celle
  * des coroutines du même pas ; chaque test referme le volet à la fin (la boucle est infinie, `advanceUntilIdle()` est interdit).
  */
 @OptIn(ExperimentalCoroutinesApi::class)
@@ -208,5 +208,28 @@ class MapNearbyLoopViewModelTest {
         vm.clearLocation()
         runCurrent()
         assertTrue("la liste du centre revient et se recharge", source.calls.size > before)
+    }
+
+    /** Lignes sans les minutes affichées (elles avancent avec l'horloge) : ce qui ne doit jamais bouger entre deux cycles aux mêmes données. */
+    private fun dev.karmakat.tbmieux.domain.MapUiState.stable() = nearbyRows.mapValues { (_, rows) ->
+        rows.map { listOf(it.couple, it.departures.size, it.emptyReason, it.unavailable, it.missingQuays, it.perturbation, it.dimmed) }
+    }
+
+    @Test
+    fun `memes passages d'un cycle a l'autre - lignes stables et un seul etat observe`() = loopTest {
+        val vm = started()
+        val before = vm.uiState.value.stable()
+        assertTrue(before.isNotEmpty())
+        val seen = mutableListOf<Map<String, List<List<Any?>>>>()
+        val watcher = backgroundScope.launch(kotlinx.coroutines.test.UnconfinedTestDispatcher(testScheduler)) { vm.uiState.collect { seen += it.stable() } }
+        val calls = source.calls.size
+        // 15 s d'horloge : le plafond par quai est levé, le cycle interroge vraiment le réseau (mêmes passages).
+        clock.advance(Duration.ofSeconds(15))
+        advanceTimeBy(interval.toMillis())
+        runCurrent()
+        watcher.cancel()
+        assertTrue("la boucle a bien interroge le reseau", source.calls.size > calls)
+        assertEquals(before, vm.uiState.value.stable())
+        assertEquals("aucun changement visible : une seule version des lignes", 1, seen.distinct().size)
     }
 }
