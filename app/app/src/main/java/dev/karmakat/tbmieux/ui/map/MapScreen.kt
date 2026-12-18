@@ -111,7 +111,6 @@ import dev.karmakat.tbmieux.domain.DepartureDisplay
 import dev.karmakat.tbmieux.domain.LineSummary
 import dev.karmakat.tbmieux.domain.MapSearch
 import dev.karmakat.tbmieux.domain.MapUiState
-import dev.karmakat.tbmieux.domain.NearbyStop
 import dev.karmakat.tbmieux.domain.SheetDetent
 import dev.karmakat.tbmieux.domain.SheetPassages
 import dev.karmakat.tbmieux.domain.StopGroup
@@ -596,7 +595,7 @@ private fun BottomPanel(
 }
 
 @Composable
-private fun NearbyContent(nearby: List<NearbyStop>, ready: Boolean, onStopTapped: (String) -> Unit) {
+private fun NearbyContent(nearby: List<NearbyGroup>, ready: Boolean, onStopTapped: (String) -> Unit) {
     // Le titre est dans l'en-tête du volet ([NearbyPanel]).
     Column(Modifier.testTag(MAP_NEARBY_TAG)) {
         if (nearby.isEmpty()) {
@@ -607,24 +606,24 @@ private fun NearbyContent(nearby: List<NearbyStop>, ready: Boolean, onStopTapped
             )
         } else {
             LazyColumn {
-                items(nearby, key = { it.stop.stopPointRef }) { item ->
-                    val lines = item.stop.lines.joinToString(", ") { it.code }
-                    val description = stringResource(R.string.map_nearby_description, item.stop.name, item.distanceMeters, lines)
+                items(nearby, key = { it.stopPointRef }) { item ->
+                    val lines = item.lines.joinToString(", ") { it.code }
+                    val description = stringResource(R.string.map_nearby_description, item.name, item.distanceMeters, lines)
                     Row(
-                        Modifier.fillMaxWidth().defaultMinSize(minHeight = 56.dp).testTag(mapNearbyTag(item.stop.stopPointRef))
-                            .clickable(role = Role.Button) { onStopTapped(item.stop.stopPointRef) }
+                        Modifier.fillMaxWidth().defaultMinSize(minHeight = 56.dp).testTag(mapNearbyTag(item.stopPointRef))
+                            .clickable(role = Role.Button) { onStopTapped(item.stopPointRef) }
                             .clearAndSetSemantics {
                                 contentDescription = description
                                 role = Role.Button
-                                onClick { onStopTapped(item.stop.stopPointRef); true }
+                                onClick { onStopTapped(item.stopPointRef); true }
                             }
                             .padding(horizontal = 16.dp, vertical = 6.dp),
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(12.dp),
                     ) {
                         Column(Modifier.weight(1f)) {
-                            Text(item.stop.name, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                            Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) { item.stop.lines.take(5).forEach { LineBadge(it.code) } }
+                            Text(item.name, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) { item.lines.take(5).forEach { LineBadge(it.code) } }
                         }
                         Text(stringResource(R.string.map_nearby_distance, item.distanceMeters), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }

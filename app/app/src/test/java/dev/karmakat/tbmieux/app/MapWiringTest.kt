@@ -252,6 +252,17 @@ class MapWiringTest {
     }
 
     @Test
+    fun `liste des arrets proches - un seul element pour deux quais de meme nom`() {
+        seed()
+        openMapFromHome()
+        click(MAP_PANEL_TOGGLE_TAG)
+        waitForTag(mapNearbyTag(manege2.stopPointRef))
+        compose.onNode(hasTestTag(mapNearbyTag(manege.stopPointRef))).assertDoesNotExist()
+        click(mapNearbyTag(manege2.stopPointRef))
+        waitFor("fiche du quai le plus proche") { assertTrue(textOf("fake_map_selected").endsWith(manege2.stopPointRef)) }
+    }
+
+    @Test
     fun `selecteur de sens - le trace et les passages sont ceux du couple choisi`() {
         seed()
         openMapFromHome()

@@ -34,17 +34,9 @@ object MapDefaults {
     const val NEARBY_COUNT = 8
 }
 
-/** Arrêt proche du centre de la carte. */
-data class NearbyStop(val stop: MapStop, val distanceMeters: Int)
-
-/** Les [limit] arrêts les plus proches de [center], du plus proche au plus éloigné (égalité : nom puis identifiant). */
-fun nearestStops(stops: List<MapStop>, center: GeoPoint, limit: Int = MapDefaults.NEARBY_COUNT): List<NearbyStop> =
-    stops.asSequence()
-        .map { it to distanceMeters(center, it.position) }
-        .sortedWith(compareBy({ it.second }, { it.first.name }, { it.first.stopPointRef }))
-        .take(limit)
-        .map { (stop, d) -> NearbyStop(stop, d.toInt()) }
-        .toList()
+/** Arrêts du centre de la carte : tous les arrêts regroupés par nom, sans rayon, du plus proche au plus éloigné. */
+fun nearbyCenterGroups(stops: List<MapStop>, center: GeoPoint, limit: Int = MapDefaults.NEARBY_COUNT): List<NearbyGroup> =
+    nearbyGroups(stops, center, radiusMeters = Int.MAX_VALUE, limit = limit)
 
 /**
  * Choix d'un arrêt d'étape sur la carte (C4, specs/09 §3.6) : la carte montre le tracé du couple [lineRef] + [directionRef] et
@@ -163,7 +155,7 @@ data class MapUiState(
     /** Dernier centre et zoom rapportés par la carte. */
     val center: GeoPoint = MapDefaults.MERIGNAC,
     val zoom: Double = MapDefaults.DEFAULT_ZOOM,
-    val nearby: List<NearbyStop> = emptyList(),
+    val nearby: List<NearbyGroup> = emptyList(),
     val query: String = "",
     val search: MapSearch = MapSearch.Idle,
     val sheet: StopSheet? = null,

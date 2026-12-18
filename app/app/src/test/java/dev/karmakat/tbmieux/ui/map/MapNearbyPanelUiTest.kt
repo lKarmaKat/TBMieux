@@ -144,7 +144,7 @@ class MapNearbyPanelUiTest {
 
     @Test
     fun `sans position - la pastille compte les arrets autour du centre de la carte`() {
-        show(state.copy(nearby = dev.karmakat.tbmieux.domain.nearestStops(MapScenario.stops, GeoPoint(44.8401, -0.6402), 2)))
+        show(state.copy(nearby = dev.karmakat.tbmieux.domain.nearbyCenterGroups(MapScenario.stops, GeoPoint(44.8401, -0.6402), 2)))
         compose.onNodeWithText("2 arrêts proches ▲", useUnmergedTree = true).assertExists()
     }
 
@@ -244,7 +244,7 @@ class MapNearbyPanelUiTest {
 
     @Test
     fun `pastille - sans position, description du nombre d'arrets proches du centre de la carte`() {
-        show(state.copy(nearby = dev.karmakat.tbmieux.domain.nearestStops(MapScenario.stops, GeoPoint(44.8401, -0.6402), 2)))
+        show(state.copy(nearby = dev.karmakat.tbmieux.domain.nearbyCenterGroups(MapScenario.stops, GeoPoint(44.8401, -0.6402), 2)))
         assertEquals("2 arrêts proches.", description(MAP_PANEL_PILL_TAG))
         assertEquals(null, node(MAP_PANEL_PILL_TAG).fetchSemanticsNode().config.getOrNull(SemanticsProperties.LiveRegion))
     }

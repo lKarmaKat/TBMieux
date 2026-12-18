@@ -225,8 +225,8 @@ class MapNearbyPanelWiringTest {
     fun `une fiche ouverte puis fermee - le volet est de retour au meme cran`() {
         openMap()
         click(MAP_PANEL_TOGGLE_TAG)
-        waitForTag(mapNearbyTag(manege.stopPointRef))
-        click(mapNearbyTag(manege.stopPointRef))
+        waitForTag(mapNearbyTag(manege2.stopPointRef))
+        click(mapNearbyTag(manege2.stopPointRef))
         waitForTag(MAP_SHEET_CLOSE_TAG)
         compose.onNode(hasTestTag(MAP_PANEL_TAG)).assertDoesNotExist()
         click(MAP_SHEET_CLOSE_TAG)

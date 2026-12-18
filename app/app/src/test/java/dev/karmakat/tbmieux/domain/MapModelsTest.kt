@@ -16,18 +16,22 @@ class MapModelsTest {
     }
 
     @Test
-    fun `arrets les plus proches - tries par distance, limites et departages par nom puis identifiant`() {
-        val center = MapScenario.manege.position
-        val near = nearestStops(MapScenario.stops, center, limit = 2)
-        assertEquals(listOf(MapScenario.manege.stopPointRef, MapScenario.manege2.stopPointRef), near.map { it.stop.stopPointRef })
-        assertEquals(0, near.first().distanceMeters)
-        assertTrue(near[1].distanceMeters in 1..50)
-        assertEquals(emptyList<NearbyStop>(), nearestStops(emptyList(), center))
-        val twins = listOf(MapScenario.manege2, MapScenario.manege.copy(latitude = MapScenario.manege2.latitude, longitude = MapScenario.manege2.longitude))
+    fun `arrets du centre - deux quais de meme nom donnent une entree, distance du plus proche, lignes sans doublon, tri par distance`() {
+        val center = MapScenario.manege2.position
+        val groups = nearbyCenterGroups(MapScenario.stops, center)
+        assertEquals(MapScenario.stops.map { it.name }.map(::normalizeForSearch).distinct().size, groups.size)
+        val manege = groups.single { normalizeForSearch(it.name) == normalizeForSearch(MapScenario.manege.name) }
+        assertEquals(MapScenario.manege2.stopPointRef, manege.stopPointRef)
+        assertEquals(0, manege.distanceMeters)
+        assertEquals(2, manege.quays)
+        assertEquals(manege.lines.map { it.lineRef }.distinct(), manege.lines.map { it.lineRef })
         assertEquals(
-            twins.map { it.stopPointRef }.sorted(),
-            nearestStops(twins, MapScenario.manege2.position).map { it.stop.stopPointRef },
+            (MapScenario.manege.lines + MapScenario.manege2.lines).map { it.lineRef }.toSet(),
+            manege.lines.map { it.lineRef }.toSet(),
         )
+        assertTrue(groups.zipWithNext().all { (a, b) -> a.distanceMeters <= b.distanceMeters })
+        assertEquals(1, nearbyCenterGroups(MapScenario.stops, center, limit = 1).size)
+        assertEquals(emptyList<NearbyGroup>(), nearbyCenterGroups(emptyList(), center))
     }
 
     @Test

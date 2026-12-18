@@ -48,7 +48,7 @@ import dev.karmakat.tbmieux.domain.LocationResult
 import dev.karmakat.tbmieux.domain.nearbyGroups
 import dev.karmakat.tbmieux.domain.distanceMeters
 import dev.karmakat.tbmieux.domain.lineBadgeColors
-import dev.karmakat.tbmieux.domain.nearestStops
+import dev.karmakat.tbmieux.domain.nearbyCenterGroups
 import dev.karmakat.tbmieux.domain.normalizeForSearch
 import java.time.Clock
 import java.time.Duration
@@ -210,7 +210,7 @@ class MapViewModel(
                     camera = camera,
                     center = center,
                     zoom = zoom,
-                    nearby = nearestStops(shown, center),
+                    nearby = nearbyCenterGroups(shown, center),
                     userNearby = state.userFix?.let { nearbyGroups(shown, it.point) }.orEmpty(),
                     pickRoute = pick?.route,
                     pickOrderUnknown = pick?.orderUnknown ?: false,
@@ -295,7 +295,7 @@ class MapViewModel(
     fun onCameraIdle(latitude: Double, longitude: Double, zoom: Double) {
         _state.update {
             val center = GeoPoint(latitude, longitude)
-            it.copy(center = center, zoom = zoom, nearby = nearestStops(it.stops, center))
+            it.copy(center = center, zoom = zoom, nearby = nearbyCenterGroups(it.stops, center))
         }
     }
 

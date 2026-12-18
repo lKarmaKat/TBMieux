@@ -91,8 +91,8 @@ class MapViewModelTest {
         assertEquals(MapDefaults.MERIGNAC, state.camera.target)
         assertEquals(MapDefaults.DEFAULT_ZOOM, state.camera.zoom, 0.0)
         assertEquals(4, state.stops.size)
-        // Plus proche d'abord : les deux quais du Manège (le second est un peu plus près de Mérignac), puis Quinconces, puis Arcachon.
-        assertEquals(listOf(manege2.stopPointRef, manege.stopPointRef, quinconces.stopPointRef, MapScenario.lointain.stopPointRef), state.nearby.map { it.stop.stopPointRef })
+        // Plus proche d'abord : le Manège (un seul groupe pour ses deux quais, représenté par le plus proche, le second), puis Quinconces, puis Arcachon.
+        assertEquals(listOf(manege2.stopPointRef, quinconces.stopPointRef, MapScenario.lointain.stopPointRef), state.nearby.map { it.stopPointRef })
         assertTrue(state.nearby.zipWithNext().all { (a, b) -> a.distanceMeters <= b.distanceMeters })
     }
 
@@ -103,7 +103,7 @@ class MapViewModelTest {
         runCurrent()
         assertEquals(quinconces.position, vm.uiState.value.camera.target)
         assertEquals(MapDefaults.STOP_ZOOM, vm.uiState.value.camera.zoom, 0.0)
-        assertEquals(quinconces.stopPointRef, vm.uiState.value.nearby.first().stop.stopPointRef)
+        assertEquals(quinconces.stopPointRef, vm.uiState.value.nearby.first().stopPointRef)
 
         lastStop.value = "bordeaux:StopPoint:BP:9999:LOC"
         val other = viewModel()
@@ -118,7 +118,7 @@ class MapViewModelTest {
         assertFalse(vm.uiState.value.showZoomHint)
         vm.onCameraIdle(quinconces.latitude, quinconces.longitude, 12.0)
         assertTrue(vm.uiState.value.showZoomHint)
-        assertEquals(quinconces.stopPointRef, vm.uiState.value.nearby.first().stop.stopPointRef)
+        assertEquals(quinconces.stopPointRef, vm.uiState.value.nearby.first().stopPointRef)
         vm.onCameraIdle(quinconces.latitude, quinconces.longitude, MapDefaults.MIN_STOP_ZOOM)
         assertFalse(vm.uiState.value.showZoomHint)
     }
