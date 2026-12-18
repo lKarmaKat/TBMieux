@@ -134,6 +134,8 @@ class RefreshDepartures(
             try {
                 cache.retainStops(byStop.keys)
                 _coverage.update { it.filterKeys { stop -> stop in byStop } }
+                // Les quais purgés du cache ne sont plus « actualisés depuis moins de 15 s ».
+                lastSuccess.keys.retainAll(byStop.keys)
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
@@ -187,11 +189,19 @@ class RefreshDepartures(
             val now = clock.instant()
             val semaphore = Semaphore(maxParallel)
             val skipped = ConcurrentHashMap.newKeySet<String>()
+            // Un quai absent du cache (purgé, ou jamais écrit) n'est jamais ignoré, même actualisé il y a moins de 15 s.
+            val present = try {
+                cache.observe(stopPointRefs).first().map { it.stopPointRef }.toSet()
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                emptySet()
+            }
             val outcomes = coroutineScope {
                 stopPointRefs.map { stop ->
                     async {
                         semaphore.withPermit {
-                            if (canSkip(stop, emptySet(), now, generationAtCall, force)) {
+                            if (stop in present && canSkip(stop, emptySet(), now, generationAtCall, force)) {
                                 skipped += stop
                                 stop to null
                             } else {
@@ -227,9 +237,10 @@ class RefreshDepartures(
     }
 
     /** `null` si l'arrêt a été actualisé, sinon la nature de l'échec. Ne capture jamais l'annulation. */
+    /** [lineRefs] : lignes favorites couvertes (suivi de couverture) ; `null` pour un quai hors favoris. Un quai est toujours écrit avec TOUTES ses lignes. */
     private suspend fun refreshStop(stopPointRef: String, lineRefs: Set<String>?): RefreshFailure? {
         val batch = try {
-            source.fetch(stopPointRef, lineRefs?.singleOrNull())
+            source.fetch(stopPointRef, null)
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
@@ -238,8 +249,7 @@ class RefreshDepartures(
         return try {
             val now = clock.instant()
             val useful = batch.departures.filter { departure ->
-                (lineRefs == null || departure.lineRef in lineRefs) &&
-                    (departure.expectedAt ?: departure.aimedAt)?.let { it >= now.minus(EXPIRY_GRACE) } == true
+                (departure.expectedAt ?: departure.aimedAt)?.let { it >= now.minus(EXPIRY_GRACE) } == true
             }
             cache.replaceStop(stopPointRef, batch.responseAt, now, useful)
             lastSuccess[stopPointRef] = Success(generation.incrementAndGet(), now)

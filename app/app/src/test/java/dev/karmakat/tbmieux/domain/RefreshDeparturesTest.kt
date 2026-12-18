@@ -64,17 +64,18 @@ class RefreshDeparturesTest {
     }
 
     @Test
-    fun `LineRef envoye seulement si l'arret n'a qu'une ligne favorite`() = runTest {
+    fun `un quai n'est jamais ecrit partiellement - requete sans LineRef, meme avec une seule ligne favorite`() = runTest {
+        // C7 : le cache est partage avec le volet des arrets proches ; l'ancien envoi de LineRef (une seule ligne favorite) est supprime.
         fav("S1", "L1", "0"); fav("S1", "L1", "1") // une seule ligne, deux directions
         fav("S2", "L1", "0"); fav("S2", "L2", "0") // deux lignes
         useCase()()
         val byStop = source.calls.associate { it.stopPointRef to it.lineRef }
-        assertEquals("L1", byStop["S1"])
+        assertNull(byStop["S1"])
         assertNull(byStop["S2"])
     }
 
     @Test
-    fun `seuls les passages des lignes favorites sont gardes, toutes directions confondues`() = runTest {
+    fun `toutes les lignes et directions du quai sont gardees, seuls les passages echus depuis longtemps sont ecartes`() = runTest {
         fav("S1", "L1", "0")
         source.batches["S1"] = batch(
             "S1",
@@ -84,7 +85,7 @@ class RefreshDeparturesTest {
         )
         useCase()()
         val stop = cache.current.getValue("S1")
-        assertEquals(setOf("L1-0-60", "L1-1-120", "recemment-echu"), stop.departures.map { it.journeyRef }.toSet())
+        assertEquals(setOf("L1-0-60", "L1-1-120", "L9-0-180", "recemment-echu"), stop.departures.map { it.journeyRef }.toSet())
         assertEquals(now, stop.fetchedAt)
         assertEquals(now.minusSeconds(3), stop.responseAt)
     }
@@ -345,5 +346,75 @@ class RefreshDeparturesTest {
         assertTrue(result.storageFailure)
         assertEquals(RefreshFailure.Storage, result.dominantFailure)
         assertFalse(result.isEmpty)
+    }
+
+    // --- refreshQuays (C7) ---
+
+    @Test
+    fun `refreshQuays - ni purge des quais non favoris, ni touche a la couverture des favoris`() = runTest {
+        fav("S1", "L1")
+        val useCase = useCase()
+        source.batches["S1"] = batch("S1", dep("L1", "0", 60))
+        useCase()
+        val coverage = useCase.coverage.value
+        cache.retainError = IllegalStateException("retainStops ne doit pas etre appele")
+        source.batches["Q"] = batch("Q", dep("L5", "0", 60), dep("L6", "1", 90))
+        val result = useCase.refreshQuays(setOf("Q"))
+        assertEquals(setOf("Q"), result.succeeded)
+        assertFalse(result.storageFailure)
+        assertEquals(coverage, useCase.coverage.value)
+        assertEquals(setOf("L5", "L6"), cache.current.getValue("Q").departures.map { it.lineRef }.toSet())
+        assertTrue(cache.current.containsKey("S1"))
+    }
+
+    @Test
+    fun `refreshQuays - plafond de 15 s, force le leve, un quai purge n'est pas ignore`() = runTest {
+        val useCase = useCase()
+        useCase.refreshQuays(setOf("Q"))
+        useCase.refreshQuays(setOf("Q"))
+        assertEquals(1, source.calls.size)
+        useCase.refreshQuays(setOf("Q"), force = true)
+        assertEquals(2, source.calls.size)
+        // Quai disparu du cache (purge) : redemande tout de suite.
+        cache.retainStops(emptySet())
+        val result = useCase.refreshQuays(setOf("Q"))
+        assertEquals(setOf("Q"), result.succeeded)
+        assertEquals(3, source.calls.size)
+        clock.advance(Duration.ofSeconds(16))
+        useCase.refreshQuays(setOf("Q"))
+        assertEquals(4, source.calls.size)
+    }
+
+    @Test
+    fun `une purge des favoris oublie les quais non favoris - ils sont redemandes`() = runTest {
+        fav("S1")
+        val useCase = useCase()
+        useCase.refreshQuays(setOf("Q"))
+        useCase() // retainStops(favoris) vide Q et l'oublie
+        assertFalse(cache.current.containsKey("Q"))
+        val before = source.calls.size
+        useCase.refreshQuays(setOf("Q"))
+        assertEquals(before + 1, source.calls.size)
+    }
+
+    @Test
+    fun `refreshQuays concurrent avec invoke - verrou respecte, le quai deja actualise pendant l'attente est ignore`() = runTest {
+        fav("S1")
+        val useCase = useCase()
+        val started = CompletableDeferred<Unit>()
+        val release = CompletableDeferred<Unit>()
+        source.beforeAnswer = { stop -> if (stop == "S1") { started.complete(Unit); release.await() } }
+        val invoking = async { useCase() }
+        started.await()
+        val quays = async { useCase.refreshQuays(setOf("S1", "Q")) }
+        runCurrent()
+        assertFalse(quays.isCompleted) // attend le verrou
+        release.complete(Unit)
+        val first = invoking.await()
+        val second = quays.await()
+        assertEquals(setOf("S1"), first.succeeded)
+        assertEquals(setOf("S1"), second.skipped)
+        assertEquals(setOf("Q"), second.succeeded)
+        assertEquals(listOf("S1", "Q"), source.calls.map { it.stopPointRef })
     }
 }
