@@ -13,7 +13,7 @@ Tu implémentes une tâche de code Kotlin ou Java sur un projet Android construi
 ## Périmètre
 - Fais exactement ce que la tâche demande, rien d'autre. Si tu remarques un problème hors périmètre (doc périmée, code mort), ne le corrige pas : signale-le à la fin.
 - Si la tâche est ambiguë ou contredit le code, dis-le dans ton compte rendu plutôt que de deviner.
-- Respecte les conventions du CLAUDE.md du projet.
+- Avant de coder, lis `app/CODE.ai.md` en entier : la carte te dit où se trouve le code, et sa section « Règles à respecter partout » donne les conventions à suivre.
 
 ## Économie de tokens
 - Si la consigne donne les fichiers, lis-les directement. N'explore pas.

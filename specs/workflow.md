@@ -13,16 +13,16 @@ Ce document décrit comment TBMieux a été développé jusqu'à la v0.19.0 (tra
 | Rôle | Modèle | Effort | Ce qu'il fait | Ce qu'il ne fait pas |
 |---|---|---|---|---|
 | Coordinateur (session principale) | Sonnet 5.5 | par défaut | lit les specs, découpe la tranche, lance les agents, **vérifie lui-même**, met les specs à jour, fusionne, pousse, envoie l'APK | n'écrit pas le gros du code |
-| Agent d'implémentation | Sonnet 5.5 | **medium** | branche `slice/sN-…` depuis `dev`, code + tests, commits atomiques en français | ne pousse jamais |
-| Agent de relecture | Sonnet 5.5 | **high** | relit la branche (diff, tests, câblage, accessibilité, captures), **liste les défauts** | ne corrige pas |
+| Agent d'implémentation | Sonnet 5.5 | **low** | branche `slice/sN-…` depuis `dev`, code + tests, commits atomiques en français | ne pousse jamais |
+| Agent de relecture | Sonnet 5.5 | **medium** (escalade **high** si le changement est risqué) | relit la branche (diff, tests, câblage, accessibilité, captures), **liste les défauts** | ne corrige pas |
 
-Règle : pas d'Opus, sauf problème réel que Sonnet n'arrive pas à résoudre. (Repères : agents lancés via l'outil Agent de Claude Code, `model: sonnet`, effort `medium` puis `high`.)
+Règle : pas d'Opus, sauf problème réel que Sonnet n'arrive pas à résoudre. (Repères : agents lancés via l'outil Agent de Claude Code, `model: sonnet`, effort `low` pour l'implémentation, `medium` pour la relecture, `high` en escalade si la relecture porte sur un changement risqué : concurrence, migration de données, permissions, sécurité.)
 
 ## 3. Étapes d'une tranche
 
 1. **Préparation** : lire les specs, créer `slice/sN-nom` depuis `dev`. Pour une tranche visuelle, prévoir les captures (voir §6).
 2. **Implémentation** : l'agent code et teste, commits atomiques, sur la branche seulement. Le prompt rappelle les « leçons » du §5.
-3. **Relecture** : un second agent (high) relit la **même branche**, avec le diff, la spec, et pour l'interface les captures `specs/captures/comparaison/` (capture à gauche, maquette à droite). Il rend une liste numérotée de défauts, classés bloquants / à corriger / remarques.
+3. **Relecture** : un second agent (medium, high si risqué) relit la **même branche**, avec le diff, la spec, et pour l'interface les captures `specs/captures/comparaison/` (capture à gauche, maquette à droite). Il rend une liste numérotée de défauts, classés Bloquant / Important / Mineur.
 4. **Boucle de correction** (voir §4).
 5. **Vérification par le coordinateur** (voir §7) : build complet, nombre de tests relu dans les XML de résultats, lint lu en entier, signature et manifeste de l'APK.
 6. **Specs** : mise à jour de la fiche de la tranche (`specs/tranches/SX.md` : constats, écarts, points restants), de l'état dans `06-plan-versions.md`, et de `app/CODE.ai.md` si un paquet ou une fonctionnalité a changé.
@@ -32,7 +32,7 @@ Règle : pas d'Opus, sauf problème réel que Sonnet n'arrive pas à résoudre. 
 ## 4. La boucle entre implémentation et relecture
 
 ```
-implémenter ──► relire (high) ──► défauts ? ──non──► vérification du coordinateur ──► fusion
+implémenter ──► relire (medium) ──► défauts ? ──non──► vérification du coordinateur ──► fusion
      ▲                               │oui
      └──── corrections (même agent, message de suite) ◄──┘
 ```
@@ -44,13 +44,21 @@ implémenter ──► relire (high) ──► défauts ? ──non──► vé
 - Les ratés de l'agent d'implémentation sont corrigés tout de suite et signalés clairement à KarmaKat, sans détour.
 - Après livraison, KarmaKat teste sur téléphone ; ses retours donnent des versions correctives (0.14.1 à 0.14.3, 0.15.1 à 0.15.6, 0.17.1, 0.18.x), faites en session courte avec le même cycle allégé.
 
+### Consigne à donner au relecteur
+
+L'agent `relecteur-android` (`.claude/agents/`) ne lit pas ce paragraphe : c'est au coordinateur de le suivre.
+
+- Lui donner la base de comparaison, la branche, le chemin de la spec et le point d'attention. Ne jamais coller le diff dans sa consigne.
+- Effort `medium` par défaut ; passer à `high` seulement pour un changement risqué (concurrence, migration de données, permissions, sécurité).
+- Ne pas ouvrir de second tour pour relire ce qu'il a déjà relu : corriger à partir de ses constats.
+
 ## 4 bis. Escalade, garde-fous et découpage (repris de l'ancien plan 06)
 
 ### Découpage d'une tranche
 
 Au début de la tranche, 5 à 10 tâches courtes (une case à cocher chacune) dans la description de la PR, avec pour chaque tâche : fichiers concernés, comportement attendu, critère de réussite.
 
-Chaque tâche suit le cycle du §4 : un agent d'implémentation (medium) traite une seule tâche, un agent de relecture (high), distinct, relit uniquement son diff. La CI passe avant la revue. Deux allers-retours au maximum par tâche avant escalade.
+Chaque tâche suit le cycle du §4 : un agent d'implémentation (low) traite une seule tâche, un agent de relecture (medium, high si risqué), distinct, relit uniquement son diff. La CI passe avant la revue. Deux allers-retours au maximum par tâche avant escalade.
 
 ### Escalade vers Opus
 
@@ -128,5 +136,5 @@ cd app
 - Mode démo hors ligne (build debug) : Réglages → « Données de démonstration hors ligne » (voir `app/README.md`).
 - Un seul test : `./gradlew testDebugUnitTest --tests '*NomDuTest*'`.
 - Branche de travail : `git switch -c slice/sN-nom dev`. Commits atomiques en français. Pousser seulement `dev` (après fusion fast-forward), jamais `main`, jamais de force push.
-- **Refaire le workflow avec Claude Code dans VS Code** : ouvrir le dossier, lancer Claude Code, lui donner ce document et la spec de la tranche ; lui demander d'utiliser des sous-agents Sonnet 5.5 (effort medium pour l'implémentation, high pour la relecture) selon le §2, et de suivre le §3 à §7. Faire les vérifications du §7 soi-même ou les faire lancer et relire au coordinateur.
+- **Refaire le workflow avec Claude Code dans VS Code** : ouvrir le dossier, lancer Claude Code, lui donner ce document et la spec de la tranche ; lui demander d'utiliser des sous-agents Sonnet 5.5 (effort low pour l'implémentation, medium pour la relecture, high si la relecture porte sur un changement risqué) selon le §2, et de suivre le §3 à §7. Faire les vérifications du §7 soi-même ou les faire lancer et relire au coordinateur.
 - Reste à faire (voir `06-plan-versions.md`) : C5 (localisation des bus, après feu vert de KarmaKat) et les points restants listés par tranche.
