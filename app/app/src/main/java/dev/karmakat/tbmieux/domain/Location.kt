@@ -28,7 +28,7 @@ fun interface LocationProvider {
 
 /** Constantes des arrêts proches de la position (valeurs de conception, specs/09 §3.2). */
 object NearbyDefaults {
-    /** Rayon maximal des arrêts proches, pour « Ma position » ET le centre de la carte (distance du quai le plus proche du groupe) : 150 pour le réduire. */
+    /** Rayon maximal des arrêts proches, pour « Ma position » ET le centre de la carte (distance de chaque quai, filtrée avant le regroupement) : 150 pour le réduire. */
     const val RADIUS_METERS = 300
     const val LIMIT = 12
 }
