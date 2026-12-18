@@ -153,6 +153,12 @@ class MapNearbyPanelUiTest {
     }
 
     @Test
+    fun `rien dans le rayon - le volet ouvert dit Aucun arret a afficher`() {
+        show(state.copy(nearbyDetent = SheetDetent.Half, nearby = emptyList()))
+        compose.onNodeWithText("Aucun arrêt à afficher.", useUnmergedTree = true).assertExists()
+    }
+
+    @Test
     fun `ouvrir le volet a mi-hauteur - la liste apparait`() {
         show(withNearby(3))
         node(MAP_PANEL_TOGGLE_TAG).performSemanticsAction(SemanticsActions.OnClick)

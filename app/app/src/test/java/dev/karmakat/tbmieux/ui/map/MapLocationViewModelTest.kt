@@ -45,7 +45,6 @@ class MapLocationViewModelTest {
 
     private fun viewModel(withProvider: Boolean = true, timeout: Long = MapViewModel.LOCATE_TIMEOUT_MILLIS, lastStop: FakeLastStopStore = FakeLastStopStore()) = MapViewModel(
         pickMode = false,
-        nearbyRadiusMeters = Int.MAX_VALUE, // scénario étalé sur des kilomètres (rayon réel : NearbyDefaults)
         catalog = catalog,
         directions = DirectionResolver(
             departureSource = DepartureSource { _, _ -> error("pas de résolveur ici") },
@@ -233,6 +232,8 @@ class MapLocationViewModelTest {
         runCurrent()
         assertEquals(here, vm.uiState.value.userFix)
         val camera = vm.uiState.value.camera
+        // La carte rapporte son centre une fois la caméra posée sur la position (rayon réel de 300 m : le centre par défaut est trop loin).
+        vm.onCameraIdle(camera.target.latitude, camera.target.longitude, camera.zoom)
         vm.clearLocation()
         val state = vm.uiState.value
         assertNull(state.userFix)

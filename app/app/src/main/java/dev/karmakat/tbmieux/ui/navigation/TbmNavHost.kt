@@ -23,6 +23,7 @@ import androidx.navigation.compose.rememberNavController
 import dev.karmakat.tbmieux.AppContainer
 import dev.karmakat.tbmieux.BuildConfig
 import dev.karmakat.tbmieux.domain.MapFocus
+import dev.karmakat.tbmieux.domain.NearbyDefaults
 import dev.karmakat.tbmieux.domain.PickConstraint
 import dev.karmakat.tbmieux.domain.TripPrefill
 import dev.karmakat.tbmieux.ui.add.AddFavoriteRoute
@@ -575,7 +576,7 @@ private fun MapDestination(
                     departureCache = container.departureCache,
                     refreshDepartures = container.refreshDepartures,
                     nearbyRefreshInterval = MapViewModel.NEARBY_REFRESH_INTERVAL,
-                    nearbyRadiusMeters = container.nearbyRadiusOverride ?: dev.karmakat.tbmieux.domain.NearbyDefaults.RADIUS_METERS,
+                    nearbyRadiusMeters = container.nearbyRadiusOverride ?: NearbyDefaults.RADIUS_METERS,
                 )
             }
         },
