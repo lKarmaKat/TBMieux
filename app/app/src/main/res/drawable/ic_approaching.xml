@@ -1,0 +1,26 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- « Proche » : un point et deux arcs de signal, dessinés d'après l'image fournie par KarmaKat.
+     Monochrome : la couleur vient de l'appelant (teinte), comme les autres icônes de passage. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="18dp"
+    android:height="18dp"
+    android:viewportWidth="36"
+    android:viewportHeight="36">
+    <group
+        android:translateX="1.25"
+        android:translateY="-1.5">
+        <path
+            android:fillColor="#FF000000"
+            android:pathData="M10.5,22.7 A2.8,2.8 0 1 1 10.5,28.3 A2.8,2.8 0 1 1 10.5,22.7 Z" />
+        <path
+            android:strokeColor="#FF000000"
+            android:strokeWidth="2.6"
+            android:strokeLineCap="round"
+            android:pathData="M10.5,17 A8.5,8.5 0 0 1 19,25.5" />
+        <path
+            android:strokeColor="#FF000000"
+            android:strokeWidth="2.6"
+            android:strokeLineCap="round"
+            android:pathData="M10.5,11 A14.5,14.5 0 0 1 25,25.5" />
+    </group>
+</vector>
