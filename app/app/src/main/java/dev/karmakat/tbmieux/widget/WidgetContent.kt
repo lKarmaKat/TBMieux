@@ -112,9 +112,9 @@ fun bodyIntent(context: Context, model: WidgetUiModel): Intent = when (val targe
 internal object WidgetTextSizes {
     val stop: TextUnit = 14.sp
     val badge: TextUnit = 15.sp
-    val first: TextUnit = 24.sp
-    val next: TextUnit = 17.sp
-    val unit: TextUnit = 14.sp
+    val first: TextUnit = 20.sp
+    val next: TextUnit = 15.sp
+    val unit: TextUnit = 12.sp
     val updated: TextUnit = 11.sp
     val gap: Dp = 10.dp
 }

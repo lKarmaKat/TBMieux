@@ -291,17 +291,17 @@ class WidgetListContentTest {
 
     @Test
     fun `trois passages seulement si la largeur le permet, le premier toujours`() {
-        assertEquals(3, fittingPassages(three, 400.dp, 24.sp, 17.sp, 14.sp).size)
+        assertEquals(3, fittingPassages(three, 400.dp, WidgetTextSizes.first, WidgetTextSizes.next, WidgetTextSizes.unit).size)
         // ligne de 180 dp : marge 10, bouton 44, pastille ~30, écart 10 -> ~86 dp pour les passages
-        assertEquals(2, fittingPassages(three, 86.dp, 24.sp, 17.sp, 14.sp).size)
-        assertEquals(1, fittingPassages(three, 20.dp, 24.sp, 17.sp, 14.sp).size)
-        assertEquals(1, fittingPassages(listOf(NextPassage("4 min")), 5.dp, 24.sp, 17.sp, 14.sp).size)
+        assertEquals(2, fittingPassages(three, 86.dp, WidgetTextSizes.first, WidgetTextSizes.next, WidgetTextSizes.unit).size)
+        assertEquals(1, fittingPassages(three, 20.dp, WidgetTextSizes.first, WidgetTextSizes.next, WidgetTextSizes.unit).size)
+        assertEquals(1, fittingPassages(listOf(NextPassage("4 min")), 5.dp, WidgetTextSizes.first, WidgetTextSizes.next, WidgetTextSizes.unit).size)
     }
 
     @Test
     fun `l'icone d'horaire theorique est comptee dans la largeur`() {
-        val plain = estimatedPassagesWidth(listOf(NextPassage("23:30"), NextPassage("23:40")), 24.sp, 17.sp, 14.sp)
-        val withIcon = estimatedPassagesWidth(listOf(NextPassage("23:30", theoretical = true), NextPassage("23:40")), 24.sp, 17.sp, 14.sp)
+        val plain = estimatedPassagesWidth(listOf(NextPassage("23:30"), NextPassage("23:40")), WidgetTextSizes.first, WidgetTextSizes.next, WidgetTextSizes.unit)
+        val withIcon = estimatedPassagesWidth(listOf(NextPassage("23:30", theoretical = true), NextPassage("23:40")), WidgetTextSizes.first, WidgetTextSizes.next, WidgetTextSizes.unit)
         assertTrue(withIcon > plain)
     }
 

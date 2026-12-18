@@ -186,6 +186,9 @@ class CompactWidgetContentTest {
     @Test
     fun `le compact utilise les tailles du moyen, sans agrandissement avec la hauteur`() {
         // une seule source de tailles : WidgetTextSizes, partagée avec la liste ; rien n'est fonction de la hauteur
+        assertEquals(20f, WidgetTextSizes.first.value)
+        assertEquals(15f, WidgetTextSizes.next.value)
+        assertEquals(12f, WidgetTextSizes.unit.value)
         assertEquals(14f, WidgetTextSizes.stop.value)
         assertEquals(15f, WidgetTextSizes.badge.value)
         assertEquals(11f, WidgetTextSizes.updated.value)
