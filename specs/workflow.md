@@ -1,12 +1,12 @@
 # Workflow de développement (implémentation, relecture, boucle de correction)
 
-Ce document décrit comment TBMieux a été développé jusqu'à la v0.19.0 (tranches S0 à S10, carte C1 à C4) et comment reprendre la suite, avec les sessions Claude ou à la main dans VS Code. Il ne contient ni clé ni secret. La vérité fonctionnelle reste dans `specs/` (`06-plan-versions.md` pour l'état des tranches) et `app/README.md` (constats par tranche).
+Ce document décrit comment TBMieux a été développé jusqu'à la v0.19.0 (tranches S0 à S10, carte C1 à C4) et comment reprendre la suite, avec les sessions Claude ou à la main dans VS Code. Il ne contient ni clé ni secret. La vérité fonctionnelle reste dans `specs/` (`06-plan-versions.md` pour l'état des tranches, `specs/tranches/` pour le détail de chaque tranche) et dans `app/CODE.ai.md` (carte du code).
 
 ## 1. Principe : une session par tranche
 
 - Une **tranche** est un morceau vertical livrable (écran + données + tests + APK). Le découpage est dans `specs/06-plan-versions.md`.
 - Chaque tranche se fait dans une **session neuve** pour que le contexte ne grossisse pas. En fin de tranche, la session met à jour les specs (état, écarts, points restants) pour que la suivante reparte de là.
-- Au démarrage d'une session : lire `specs/06-plan-versions.md`, `app/README.md`, `git log --oneline`, puis la spec de la tranche.
+- Au démarrage d'une session : lire l'état des tranches (`specs/06-plan-versions.md`), la fiche de la tranche (`specs/tranches/SX.md`), la carte du code (`app/CODE.ai.md`), `git log --oneline`, puis la spec de la tranche. Les autres fiches de `specs/tranches/` ne sont pas lues.
 
 ## 2. Les rôles et les modèles
 
@@ -25,7 +25,7 @@ Règle : pas d'Opus, sauf problème réel que Sonnet n'arrive pas à résoudre. 
 3. **Relecture** : un second agent (high) relit la **même branche**, avec le diff, la spec, et pour l'interface les captures `specs/captures/comparaison/` (capture à gauche, maquette à droite). Il rend une liste numérotée de défauts, classés bloquants / à corriger / remarques.
 4. **Boucle de correction** (voir §4).
 5. **Vérification par le coordinateur** (voir §7) : build complet, nombre de tests relu dans les XML de résultats, lint lu en entier, signature et manifeste de l'APK.
-6. **Specs** : mise à jour de `06-plan-versions.md`, de la spec de la tranche et de `app/README.md` (« Constats de … », écarts, points restants).
+6. **Specs** : mise à jour de la fiche de la tranche (`specs/tranches/SX.md` : constats, écarts, points restants), de l'état dans `06-plan-versions.md`, et de `app/CODE.ai.md` si un paquet ou une fonctionnalité a changé.
 7. **Fusion** : `git merge --ff-only slice/sN-… ` dans `dev`, puis `git push origin dev`.
 8. **Livraison** : APK debug envoyé à KarmaKat avec un message court (nouveautés, quoi tester sur le Redmi Note 13 / HyperOS). Puis la session s'arrête.
 
@@ -43,6 +43,30 @@ implémenter ──► relire (high) ──► défauts ? ──non──► vé
 - Si la vérification du coordinateur échoue (build, tests, lint), retour à l'agent d'implémentation avec la sortie exacte de l'erreur. Rien ne s'affirme « réussi » sans avoir été exécuté.
 - Les ratés de l'agent d'implémentation sont corrigés tout de suite et signalés clairement à KarmaKat, sans détour.
 - Après livraison, KarmaKat teste sur téléphone ; ses retours donnent des versions correctives (0.14.1 à 0.14.3, 0.15.1 à 0.15.6, 0.17.1, 0.18.x), faites en session courte avec le même cycle allégé.
+
+## 4 bis. Escalade, garde-fous et découpage (repris de l'ancien plan 06)
+
+### Découpage d'une tranche
+
+Au début de la tranche, 5 à 10 tâches courtes (une case à cocher chacune) dans la description de la PR, avec pour chaque tâche : fichiers concernés, comportement attendu, critère de réussite.
+
+Chaque tâche suit le cycle du §4 : un agent d'implémentation (medium) traite une seule tâche, un agent de relecture (high), distinct, relit uniquement son diff. La CI passe avant la revue. Deux allers-retours au maximum par tâche avant escalade.
+
+### Escalade vers Opus
+
+Opus n'est utilisé **que s'il y a un problème**, c'est-à-dire :
+- une tâche non résolue après deux allers-retours implémentation/revue ;
+- un défaut de conception que la revue juge structurel (et non un simple bug) ;
+- un blocage technique sans cause identifiée après diagnostic (ex. comportement inexpliqué de Glance/WorkManager).
+
+Chaque escalade est **signalée explicitement** dans la PR (raison, tâche concernée) pour que le surcoût reste visible. Sans problème, aucun appel à Opus.
+
+### Garde-fous de coût
+
+- Chaque agent repart sans mémoire : on lui donne un contexte **minimal et précis** plutôt que tout le dépôt.
+- Les agents travaillent sur des tâches **petites** ; une tâche trop grosse est redécoupée avant d'être implémentée.
+- La CI et les tests sur données réelles (`specs/exemples/`) servent de preuves ; on évite les longues explications en langage naturel.
+- Pas de requêtes répétées à l'API réelle depuis les sessions : les tests s'appuient sur les échantillons.
 
 ## 5. Leçons à répéter dans chaque prompt d'agent
 

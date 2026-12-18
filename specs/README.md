@@ -9,7 +9,8 @@ Version du document : 0.1 (brouillon) — 2026-12-15
 | [03-widgets.md](03-widgets.md) | Widgets : tailles, configuration, rafraîchissement |
 | [04-donnees-api-tbm.md](04-donnees-api-tbm.md) | API open data TBM (SIRI-Lite) : endpoints, champs, pièges constatés |
 | [05-architecture.md](05-architecture.md) | Pile technique, modules, stockage, qualité |
-| [06-plan-versions.md](06-plan-versions.md) | Découpage v0 / v1 / v2, critères d'acceptation |
+| [06-plan-versions.md](06-plan-versions.md) | Index des tranches et état d'avancement |
+| [tranches/](tranches/) | Une fiche par tranche : périmètre, critère d'acceptation, détail livré, constats |
 | [07-publication-et-questions-ouvertes.md](07-publication-et-questions-ouvertes.md) | Précautions pour une publication future, points à trancher |
 | [exemples/](exemples/) | Réponses **réelles** de l'API (réduites), servant de jeux de test |
 
