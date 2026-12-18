@@ -15,6 +15,7 @@ import dev.karmakat.tbmieux.domain.NearbyGroup
 import dev.karmakat.tbmieux.domain.StopRow
 import dev.karmakat.tbmieux.domain.StopRowDeparture
 import dev.karmakat.tbmieux.testutil.MapScenario
+import androidx.compose.ui.semantics.getOrNull
 import org.junit.Assert.assertEquals
 import org.junit.Rule
 import org.junit.Test
@@ -34,13 +35,16 @@ class NearbyStopCardTouchTest {
     private val couple = Couple(CoupleKey(MapScenario.l34.lineRef, "0"), MapScenario.l34, "Mérignac Les Pins")
     private val opened = mutableListOf<String>()
     private val passages = mutableListOf<String?>()
+    private val refreshes = mutableListOf<String>()
+    private var refreshing = false
 
     private fun shown(minutes: Long) = DeparturePresenter().present(
         Departure(MapScenario.l34.lineRef, "0", null, "J$minutes", MapScenario.now.plusSeconds(minutes * 60), MapScenario.now.plusSeconds(minutes * 60)),
         MapScenario.now,
     )!!
 
-    private fun show() {
+    private fun show(isRefreshing: Boolean = false) {
+        refreshing = isRefreshing
         val row = StopRow(
             couple = couple,
             departures = listOf(4L, 11L).map { StopRowDeparture(shown(it), false) },
@@ -52,6 +56,8 @@ class NearbyStopCardTouchTest {
                     group, listOf(row), emptyMap(),
                     onOpen = { opened += "fiche" },
                     onOpenPassage = { _, d -> passages += d.display.journeyRef },
+                    onRefresh = { refreshes += "groupe" },
+                    refreshing = refreshing,
                 )
             }
         }
@@ -73,5 +79,34 @@ class NearbyStopCardTouchTest {
         compose.waitForIdle()
         assertEquals(listOf("fiche"), opened)
         assertEquals(emptyList<String?>(), passages)
+    }
+
+    private fun refreshButton() = compose.onNode(hasTestTag(mapNearbyRefreshTag("Q-CHUT")), useUnmergedTree = true)
+
+    @Test
+    fun `bouton de rafraichissement - 32 dp, libelle, vrai toucher appelle onRefresh seul`() {
+        show()
+        val node = refreshButton().fetchSemanticsNode()
+        val density = androidx.test.core.app.ApplicationProvider.getApplicationContext<android.content.Context>().resources.displayMetrics.density
+        assertEquals(32f * density, node.size.width.toFloat(), 1f)
+        assertEquals(32f * density, node.size.height.toFloat(), 1f)
+        assertEquals(
+            listOf("Actualiser les passages d'Avenue du Chut"),
+            node.config.getOrNull(androidx.compose.ui.semantics.SemanticsProperties.ContentDescription),
+        )
+        refreshButton().performClick()
+        compose.waitForIdle()
+        assertEquals(listOf("groupe"), refreshes)
+        assertEquals(emptyList<String>(), opened)
+        assertEquals(emptyList<String?>(), passages)
+    }
+
+    @Test
+    fun `actualisation en cours - le bouton est inactif et le toucher ne fait rien`() {
+        show(isRefreshing = true)
+        refreshButton().performClick()
+        compose.waitForIdle()
+        assertEquals(emptyList<String>(), refreshes)
+        assertEquals(true, refreshButton().fetchSemanticsNode().config.contains(androidx.compose.ui.semantics.SemanticsProperties.Disabled))
     }
 }

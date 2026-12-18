@@ -160,6 +160,11 @@ fun MapRoute(
     onAddToTrip: (TripPrefill) -> Unit = {},
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
+    // La boucle du volet « Proches » ne tourne que l'écran au premier plan (D8).
+    androidx.lifecycle.compose.LifecycleStartEffect(viewModel) {
+        viewModel.setNearbyForeground(true)
+        onStopOrDispose { viewModel.setNearbyForeground(false) }
+    }
     val snackbar = remember { SnackbarHostState() }
     val scope = rememberCoroutineScope()
     val context = LocalContext.current
@@ -235,6 +240,7 @@ fun MapRoute(
         onUserMovedMap = viewModel::onUserMovedMap,
         onClearLocation = viewModel::clearLocation,
         onOpenPassage = viewModel::openNearbyPassage,
+        onRefreshGroup = viewModel::refreshNearbyGroup,
     )
     val fullActions = FullSheetActions(
         onSelectCouple = viewModel::selectCouple,
@@ -388,7 +394,7 @@ fun MapScreen(
                             if (state.userFix != null) {
                                 UserNearbyContent(state.userNearby, state.stopsAvailable, state.ready, onStopTapped, locateActions.onClear)
                             } else {
-                                NearbyContent(state.nearby, state.nearbyRows, state.nearbyPending, state.colors, state.ready, onStopTapped, nearbyActions.onOpenPassage)
+                                NearbyContent(state.nearby, state.nearbyRows, state.nearbyPending, state.nearbyRefreshing, state.colors, state.ready, onStopTapped, nearbyActions.onOpenPassage, nearbyActions.onRefreshGroup)
                             }
                         }
                     } else {
@@ -602,10 +608,12 @@ private fun NearbyContent(
     nearby: List<NearbyGroup>,
     rows: Map<String, List<StopRow>>,
     pending: Set<String>,
+    refreshing: Set<String>,
     colors: Map<String, RouteColors>,
     ready: Boolean,
     onStopTapped: (String) -> Unit,
     onOpenPassage: (String, dev.karmakat.tbmieux.domain.CoupleKey, String?) -> Unit,
+    onRefreshGroup: (String) -> Unit,
 ) {
     // Le titre est dans l'en-tête du volet ([NearbyPanel]). Une carte par groupe (C7 T5) : voir [NearbyStopCard].
     Column(Modifier.testTag(MAP_NEARBY_TAG)) {
@@ -618,7 +626,7 @@ private fun NearbyContent(
         } else {
             LazyColumn {
                 items(nearby, key = { it.stopPointRef }) { group ->
-                    NearbyStopCard(group, rows[group.stopPointRef].orEmpty(), colors, pending = group.stopPointRef in pending, onOpen = { onStopTapped(group.stopPointRef) }, onOpenPassage = { row, d -> onOpenPassage(group.stopPointRef, row.couple.key, d.display.journeyRef) })
+                    NearbyStopCard(group, rows[group.stopPointRef].orEmpty(), colors, pending = group.stopPointRef in pending, onOpen = { onStopTapped(group.stopPointRef) }, onOpenPassage = { row, d -> onOpenPassage(group.stopPointRef, row.couple.key, d.display.journeyRef) }, onRefresh = { onRefreshGroup(group.stopPointRef) }, refreshing = group.stopPointRef in refreshing)
                 }
             }
         }

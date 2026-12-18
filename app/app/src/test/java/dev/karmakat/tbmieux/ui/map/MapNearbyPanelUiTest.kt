@@ -50,6 +50,7 @@ class MapNearbyPanelUiTest {
     private val tapped = mutableListOf<String>()
     private val locates = mutableListOf<String>()
     private val clears = mutableListOf<String>()
+    private val refreshTaps = mutableListOf<String>()
     private val passageTaps = mutableListOf<Triple<String, dev.karmakat.tbmieux.domain.CoupleKey, String?>>()
     private var state by mutableStateOf(MapUiState(ready = true, stops = MapScenario.stops, now = MapScenario.now))
 
@@ -92,6 +93,7 @@ class MapNearbyPanelUiTest {
                     onCoverChanged = { covers += it },
                     onClearLocation = { clears += "clear" },
                     onOpenPassage = { g, k, j -> passageTaps += Triple(g, k, j) },
+                    onRefreshGroup = { refreshTaps += it },
                 ),
             )
             }
@@ -460,10 +462,26 @@ class MapNearbyPanelUiTest {
     }
 
     @Test
+    fun `bouton de rafraichissement du groupe - porte le libelle et rapporte le groupe`() {
+        showCards(mapOf(chut.stopPointRef to listOf(row(c34a, 4, 11, 80))), chut)
+        val button = compose.onNode(hasTestTag(mapNearbyRefreshTag("Q-CHUT")), useUnmergedTree = true)
+        assertEquals(
+            "Actualiser les passages d'Avenue du Chut",
+            button.fetchSemanticsNode().config.getOrNull(SemanticsProperties.ContentDescription)!!.joinToString(" "),
+        )
+        button.performSemanticsAction(SemanticsActions.OnClick)
+        compose.waitForIdle()
+        assertEquals(listOf("Q-CHUT"), refreshTaps)
+        assertTrue(tapped.isEmpty())
+    }
+
+    @Test
     fun `TalkBack - la carte expose chaque passage comme action et le toucher de la carte ouvre toujours la fiche`() {
         showCards(mapOf(chut.stopPointRef to listOf(row(c34a, 4, 11), row(c34b, 9))), chut)
         val actions = node(mapNearbyTag("Q-CHUT")).fetchSemanticsNode().config.getOrNull(SemanticsActions.CustomActions)!!
-        assertEquals(3, actions.size)
+        // Adapte en T7 : le ↻ du groupe est la dernière action de la carte, les passages restent les trois premières.
+        assertEquals("Actualiser les passages d'Avenue du Chut", actions.last().label)
+        assertEquals(3, actions.size - 1)
         assertEquals("Ouvrir le détail de la course, ligne 34 vers Mérignac Les Pins, dans 4 minutes", actions[0].label)
         actions[2].action()
         compose.waitForIdle()

@@ -14,6 +14,9 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.Icon
+import androidx.compose.ui.semantics.disabled
+import androidx.compose.material.icons.filled.Refresh
+import androidx.compose.material.icons.Icons
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -48,6 +51,8 @@ import dev.karmakat.tbmieux.ui.common.DepartureTextFormatter
 import dev.karmakat.tbmieux.ui.common.DepartureTimeView
 import dev.karmakat.tbmieux.ui.common.LineBadge
 import dev.karmakat.tbmieux.ui.common.rememberDepartureTextFormatter
+
+fun mapNearbyRefreshTag(groupRef: String) = "map_nearby_refresh_$groupRef"
 
 fun mapNearbyPassageTag(groupRef: String, key: CoupleKey, index: Int) = "map_nearby_passage_${groupRef}_${key.lineRef}_${key.directionRef}_$index"
 
@@ -89,6 +94,9 @@ fun NearbyStopCard(
     onOpen: () -> Unit,
     pending: Boolean = false,
     onOpenPassage: (StopRow, StopRowDeparture) -> Unit = { _, _ -> },
+    /** ↻ du groupe (C7 T7) ; [refreshing] : actualisation en cours, bouton inactif. */
+    onRefresh: () -> Unit = {},
+    refreshing: Boolean = false,
     modifier: Modifier = Modifier,
 ) {
     val formatter = rememberDepartureTextFormatter()
@@ -98,6 +106,7 @@ fun NearbyStopCard(
     } else {
         (listOf(res.getString(R.string.map_stop_spoken_head, group.name, group.distanceMeters)) + rows.map { spokenRow(it, pending, formatter, res) }).joinToString(" ")
     }
+    val refreshLabel = stringResource(R.string.map_stop_refresh, group.name)
     Surface(
         modifier = modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp).testTag(mapNearbyTag(group.stopPointRef))
             .clip(MaterialTheme.shapes.medium)
@@ -111,7 +120,7 @@ fun NearbyStopCard(
                     r.departures.map { d ->
                         CustomAccessibilityAction(passageLabel(r, d, formatter, res)) { onOpenPassage(r, d); true }
                     }
-                }
+                } + CustomAccessibilityAction(refreshLabel) { if (!refreshing) onRefresh(); true } // toujours la dernière
             },
         shape = MaterialTheme.shapes.medium,
         color = MaterialTheme.colorScheme.surfaceVariant,
@@ -120,6 +129,23 @@ fun NearbyStopCard(
             Row(Modifier.fillMaxWidth().defaultMinSize(minHeight = 32.dp), verticalAlignment = Alignment.CenterVertically) {
                 Text(group.name, Modifier.weight(1f), fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 Text(stringResource(R.string.map_nearby_distance, group.distanceMeters), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                // 32 dp (spec 11 §4) ; TalkBack passe par l'action personnalisée de la carte, ce bouton sert aux autres services et aux tests.
+                Box(
+                    Modifier.size(32.dp).testTag(mapNearbyRefreshTag(group.stopPointRef)).clip(CircleShape)
+                        .clickable(enabled = !refreshing, onClick = onRefresh)
+                        .clearAndSetSemantics {
+                            contentDescription = refreshLabel
+                            role = Role.Button
+                            if (refreshing) disabled() else onClick(label = refreshLabel) { onRefresh(); true }
+                        },
+                    contentAlignment = Alignment.Center,
+                ) {
+                    if (refreshing) {
+                        androidx.compose.material3.CircularProgressIndicator(Modifier.size(16.dp), strokeWidth = 2.dp)
+                    } else {
+                        Icon(Icons.Default.Refresh, contentDescription = null, Modifier.size(20.dp))
+                    }
+                }
             }
             if (rows.isEmpty() && pending) Text(stringResource(R.string.map_stop_loading), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             rows.forEachIndexed { index, row ->
