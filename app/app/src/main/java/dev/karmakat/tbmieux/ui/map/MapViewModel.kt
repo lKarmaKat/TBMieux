@@ -10,6 +10,7 @@ import dev.karmakat.tbmieux.domain.CourseView
 import dev.karmakat.tbmieux.domain.DayTimetable
 import dev.karmakat.tbmieux.domain.NoSchedule
 import dev.karmakat.tbmieux.domain.ParisZone
+import dev.karmakat.tbmieux.domain.matchRealtime
 import dev.karmakat.tbmieux.domain.RefreshAlerts
 import dev.karmakat.tbmieux.domain.ScheduleSource
 import dev.karmakat.tbmieux.domain.ScheduledPassage
@@ -141,6 +142,7 @@ class MapViewModel(
     private var importJob: Job? = null
     private var locateJob: Job? = null
     private var nearbyRowsJob: Job? = null
+    private var passageJob: Job? = null
     private var nearbyRowsKey: List<List<String>>? = null
     private var cameraId = 0L
     private var focusApplied = false
@@ -630,6 +632,7 @@ class MapViewModel(
     }
 
     fun closeSheet() {
+        passageJob?.cancel()
         sheetJob?.cancel()
         fetchJob?.cancel()
         timetableJob?.cancel()
@@ -950,6 +953,49 @@ class MapViewModel(
                     sheet = current.copy(course = CourseView(passage, loading = false, detail = detail, unavailable = detail == null)),
                 )
             }
+        }
+    }
+
+    /**
+     * Passage touché dans une carte de l'onglet « Proches » (D9) : la fiche du quai du passage s'ouvre sur son couple, puis le détail
+     * de la course si le passage temps réel ([journeyRef], retrouvé dans le cache du groupe) est apparié (`matchRealtime`) à un horaire
+     * du GTFS du jour. Sans appariement (course inconnue, horaires indisponibles), la fiche reste ouverte sur le couple, sans détail.
+     * Le quai est celui du groupe où le passage est annoncé, à défaut le plus proche ([groupRef]).
+     */
+    fun openNearbyPassage(groupRef: String, key: CoupleKey, journeyRef: String?) {
+        val state = _state.value
+        val group = state.nearby.firstOrNull { it.stopPointRef == groupRef } ?: return
+        passageJob?.cancel()
+        passageJob = viewModelScope.launch {
+            val cached = try {
+                departureCache?.observe(group.quayRefs)?.first().orEmpty()
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                emptyList()
+            }
+            val found = journeyRef?.let { ref ->
+                cached.firstNotNullOfOrNull { quay ->
+                    quay.departures.firstOrNull { it.journeyRef == ref && it.lineRef == key.lineRef && it.directionRef == key.directionRef }?.let { quay.stopPointRef to it }
+                }
+            }
+            val quayRef = found?.first ?: group.stopPointRef
+            preferredCouple = key
+            selectStop(quayRef)
+            val departure = found?.second ?: return@launch
+            sheetJob?.join()
+            val at = (departure.aimedAt ?: departure.expectedAt)?.atZone(ParisZone)?.toLocalDate() ?: return@launch
+            val passages = try {
+                if (schedule.isAvailable()) schedule.passagesOn(quayRef, key.lineRef, key.directionRef, at) else emptyList()
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                emptyList()
+            }
+            val match = matchRealtime(passages, listOf(departure), at).firstOrNull() ?: return@launch
+            // La fiche a pu changer pendant la lecture des horaires.
+            if (_state.value.sheet?.stop?.stopPointRef != quayRef) return@launch
+            openCourse(match.passage)
         }
     }
 
