@@ -43,7 +43,8 @@ internal val FailureLineHeight = 16.dp
 /**
  * Nombre de favoris affichés sur [total] pour un widget de [height] : autant de lignes entières que la hauteur le permet, sans
  * repère. La dernière ligne visible peut être coupée par le bas : elle signale que la liste défile. Toujours au moins un favori.
- * [reserved] : hauteur déjà prise par la ligne d'échec.
+ * [reserved] : hauteur déjà prise par la ligne d'échec. Ne sert qu'au harnais statique (`staticRows`) et aux tests : la liste réelle
+ * compose toutes les lignes et c'est RemoteViews qui les fait défiler.
  */
 internal fun visibleFavorites(height: Dp, total: Int, reserved: Dp = 0.dp): Int {
     val fit = floor((height.value - reserved.value) / RowHeight.value).toInt().coerceAtLeast(1)

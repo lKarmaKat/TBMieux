@@ -132,6 +132,7 @@ private fun CompactLayout(model: WidgetUiModel, bodyIntent: Intent) {
     val showUpdated = model.updatedText != null && (model.updatedRequired || model.refreshFailed)
     // Largeur laissée aux passages : le widget moins la marge, le bouton, la pastille, l'écart et la mention « màj » éventuelle.
     val reserved = 10f + RefreshWidth.value + badgeWidth(model.lineCode, m.badge) + m.gap.value +
+        (if (model.alert == AlertLevel.Information) 22f else 0f) +
         (if (showUpdated) 8f + checkNotNull(model.updatedText).length * m.updated.value * 0.55f else 0f)
     // Le bouton d'actualisation est au bout de la ligne du haut : sa zone va du haut du widget au bas de cette ligne.
     val topLine = lineHeight(m.stop)

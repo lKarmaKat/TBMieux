@@ -184,8 +184,24 @@ class CompactWidgetContentTest {
     // --- Tailles : identiques au moyen, quelle que soit la hauteur ----------------------------------------------------------
 
     @Test
-    fun `le compact utilise les tailles du moyen, sans agrandissement avec la hauteur`() {
-        // une seule source de tailles : WidgetTextSizes, partagée avec la liste ; rien n'est fonction de la hauteur
+    fun `le meme favori affiche les memes passages a 48 dp et a 200 dp de haut`() {
+        val m = model(data(ageSeconds = 30, inMinutes = 4, thenInMinutes = 12))
+        listOf(DpSize(180.dp, 48.dp), DpSize(180.dp, 200.dp)).forEach { size ->
+            render(m, size) {
+                onNode(hasText("4")).assertExists()
+                onNode(hasText("12")).assertExists()
+                onNode(hasText(" min")).assertExists()
+            }
+        }
+        // largeur limite : le nombre de passages ne dépend pas de la hauteur
+        val tight = model(data(ageSeconds = 30, inMinutes = 4, thenInMinutes = 12, alert = AlertLevel.Information))
+        listOf(48.dp, 200.dp).forEach { h ->
+            render(tight, DpSize(175.dp, h)) { onNode(hasText("12")).assertDoesNotExist() }
+        }
+    }
+
+    @Test
+    fun `valeurs des tailles communes`() {
         assertEquals(20f, WidgetTextSizes.first.value)
         assertEquals(15f, WidgetTextSizes.next.value)
         assertEquals(12f, WidgetTextSizes.unit.value)

@@ -4,6 +4,10 @@ import android.content.Context
 import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.glance.EmittableWithText
+import androidx.glance.GlanceTheme
+import androidx.glance.testing.GlanceNodeMatcher
+import androidx.glance.testing.unit.MappedNode
 import androidx.glance.appwidget.testing.unit.GlanceAppWidgetUnitTest
 import androidx.glance.appwidget.testing.unit.hasRunCallbackClickAction
 import androidx.glance.appwidget.testing.unit.hasStartActivityClickAction
@@ -26,7 +30,7 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 
 /**
- * Formats moyen et grand (sans en-tête) : textes de la liste, nombre de favoris visibles et repère « + N », indicateurs,
+ * Formats moyen et grand (sans en-tête) : textes de la liste, nombre de favoris visibles (sans repère), indicateurs,
  * descriptions TalkBack et cibles de chaque clic (ligne vers E3 du bon favori, bouton d'actualisation du premier favori).
  * Le rendu visuel réel (défilement, découpe) n'est pas vérifié ici : il faut un appareil.
  */
@@ -240,20 +244,43 @@ class WidgetListContentTest {
         assertEquals(3, visibleFavorites(160.dp, 5)) // 160 / 52 = 3,07 -> 3 lignes
         assertEquals(3, visibleFavorites(180.dp, 6)) // 3,46 -> 3
         assertEquals(1, visibleFavorites(40.dp, 4)) // jamais zéro
+        assertEquals(1, visibleFavorites(0.dp, 4))
+        assertEquals(4, visibleFavorites(208.dp, 4)) // multiple exact de 52 dp : 4 lignes, rien de coupé
+        assertEquals(4, visibleFavorites(208.dp, 6))
         assertEquals(5, visibleFavorites(278.dp, 6)) // 5,35 -> 5
+    }
+
+    private val startsWithPlus = GlanceNodeMatcher<MappedNode>("texte commençant par « + »") { node ->
+        val emittable = node.value.emittable
+        emittable is EmittableWithText && emittable.text.startsWith("+")
     }
 
     @Test
     fun `aucun repere « + N autres favoris » meme quand des favoris sont caches`() {
         val m = models(*manyFavorites(5).toTypedArray())
         render(m, DpSize(250.dp, 160.dp)) {
-            (1..5).forEach { n ->
-                onNode(hasText("+ $n autre favori")).assertDoesNotExist()
-                onNode(hasText("+ $n autres favoris")).assertDoesNotExist()
-            }
+            // aucun nœud texte ne commence par « + »
+            onNode(startsWithPlus).assertDoesNotExist()
             // la liste défile : tous les favoris sont composés
             (1..5).forEach { onNode(hasText("Arrêt $it")).assertExists() }
         }
+    }
+
+    @Test
+    fun `compact et liste - meme nombre de passages avec l'icone information, a la largeur limite`() {
+        val info = data(ageSeconds = 30, inMinutes = 4, thenInMinutes = 12, alert = AlertLevel.Information)
+        val m = models(info)
+        // 175 dp : sans l'icône (22 dp) deux passages tiendraient, avec elle un seul
+        render(m, DpSize(175.dp, 48.dp)) { onNode(hasText("12")).assertDoesNotExist() }
+        runGlanceAppWidgetUnitTest {
+            setContext(context)
+            setAppWidgetSize(DpSize(175.dp, 104.dp))
+            provideComposable { GlanceTheme { ListLayout(m.list) } }
+            onNode(hasText("4")).assertExists()
+            onNode(hasText("12")).assertDoesNotExist()
+        }
+        val plain = models(data(ageSeconds = 30, inMinutes = 4, thenInMinutes = 12))
+        render(plain, DpSize(175.dp, 48.dp)) { onNode(hasText("12")).assertExists() }
     }
 
     @Test
