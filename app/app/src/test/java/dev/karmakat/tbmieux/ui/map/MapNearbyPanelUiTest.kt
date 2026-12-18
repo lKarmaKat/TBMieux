@@ -11,6 +11,7 @@ import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.platform.LocalDensity
@@ -296,5 +297,106 @@ class MapNearbyPanelUiTest {
         }
         // La zone masquée rapportée est la hauteur réelle du volet (le recentrage de la caméra en tient compte).
         assertEquals(panelDp(), covers.last().bottomDp, 1f)
+    }
+
+    // --- Cartes d'arret du volet « Proches » (C7 T5) ---
+
+    private val chut = NearbyGroup("Avenue du Chut", "Q-CHUT", 120, listOf(MapScenario.l34), 2, listOf("Q-CHUT", "Q-CHUT2"))
+    private val c34a = dev.karmakat.tbmieux.domain.Couple(dev.karmakat.tbmieux.domain.CoupleKey(MapScenario.l34.lineRef, "0"), MapScenario.l34, "Mérignac Les Pins")
+    private val c34b = dev.karmakat.tbmieux.domain.Couple(dev.karmakat.tbmieux.domain.CoupleKey(MapScenario.l34.lineRef, "1"), MapScenario.l34, "Talence Peixotto")
+
+    private fun shown(minutes: Long, lateMinutes: Long = 0, realTime: Boolean = true) = dev.karmakat.tbmieux.domain.DeparturePresenter().present(
+        dev.karmakat.tbmieux.domain.Departure(
+            MapScenario.l34.lineRef, "0", null, "J$minutes",
+            if (realTime) MapScenario.now.plusSeconds((minutes + lateMinutes) * 60) else null,
+            MapScenario.now.plusSeconds(minutes * 60),
+        ),
+        MapScenario.now,
+    )!!
+
+    private fun row(
+        couple: dev.karmakat.tbmieux.domain.Couple,
+        vararg minutes: Long,
+        late: Long = 0,
+        empty: dev.karmakat.tbmieux.domain.EmptyReason? = null,
+        unavailable: Boolean = false,
+        perturbation: Boolean = false,
+        dimmed: Boolean = false,
+        updatedAt: java.time.LocalTime? = null,
+    ) = dev.karmakat.tbmieux.domain.StopRow(
+        couple = couple,
+        departures = minutes.map { dev.karmakat.tbmieux.domain.StopRowDeparture(shown(it, late), late > 0) },
+        emptyReason = empty,
+        unavailable = unavailable,
+        missingQuays = false,
+        perturbation = perturbation,
+        dimmed = dimmed,
+        updatedAt = updatedAt,
+    )
+
+    private fun showCards(rows: Map<String, List<dev.karmakat.tbmieux.domain.StopRow>>, vararg groups: NearbyGroup) =
+        show(state.copy(nearbyDetent = SheetDetent.Half, nearby = groups.toList(), nearbyRows = rows))
+
+    @Test
+    fun `une carte par groupe, une ligne par direction, trois passages, description TalkBack exacte`() {
+        showCards(
+            mapOf(chut.stopPointRef to listOf(row(c34a, 4, 11, 80), row(c34b, empty = dev.karmakat.tbmieux.domain.EmptyReason.NoDeparture))),
+            chut,
+        )
+        node(mapNearbyTag("Q-CHUT")).assertExists()
+        compose.onAllNodes(hasTestTag(mapNearbyTag("Q-CHUT"))).assertCountEquals(1)
+        compose.onNode(hasTestTag(mapNearbyRowTag("Q-CHUT", c34a.key)), useUnmergedTree = true).assertExists()
+        compose.onNode(hasTestTag(mapNearbyRowTag("Q-CHUT", c34b.key)), useUnmergedTree = true).assertExists()
+        compose.onNodeWithText("→ Mérignac Les Pins", useUnmergedTree = true).assertExists()
+        compose.onNodeWithText("Aucun passage prévu", useUnmergedTree = true).assertExists()
+        assertEquals(
+            "Avenue du Chut, à 120 mètres. Ligne 34 vers Mérignac Les Pins : dans 4 minutes, puis 11 minutes, puis à 14:20. " +
+                "Ligne 34 vers Talence Peixotto : aucun passage prévu.",
+            description(mapNearbyTag("Q-CHUT")),
+        )
+    }
+
+    @Test
+    fun `groupe sans ligne lue - nom, distance et lignes, aucun texte d'erreur`() {
+        showCards(emptyMap(), group("Manège", "Q-MAN", 300))
+        assertEquals("Manège, à 300 mètres, lignes 1", description(mapNearbyTag("Q-MAN")))
+        compose.onNodeWithText("Manège", useUnmergedTree = true).assertExists()
+        compose.onNodeWithText("Passages indisponibles", useUnmergedTree = true).assertDoesNotExist()
+        compose.onNodeWithText("Aucun passage prévu", useUnmergedTree = true).assertDoesNotExist()
+    }
+
+    @Test
+    fun `etats des lignes - indisponible, donnees anciennes, perturbation, retard, mise a jour`() {
+        showCards(
+            mapOf(
+                chut.stopPointRef to listOf(
+                    row(c34a, unavailable = true),
+                    row(c34b, empty = dev.karmakat.tbmieux.domain.EmptyReason.OutOfDate, dimmed = true, updatedAt = java.time.LocalTime.of(10, 53)),
+                ),
+            ),
+            chut,
+        )
+        compose.onNodeWithText("Passages indisponibles", useUnmergedTree = true).assertExists()
+        compose.onNodeWithText("Données anciennes", useUnmergedTree = true).assertExists()
+        compose.onNodeWithText("màj 10:53", useUnmergedTree = true).assertExists()
+        compose.onNodeWithText("Aucun passage prévu", useUnmergedTree = true).assertDoesNotExist()
+        val d = description(mapNearbyTag("Q-CHUT"))
+        assertTrue(d, "passages indisponibles" in d && "données anciennes" in d && "Mis à jour à 10:53." in d)
+    }
+
+    @Test
+    fun `perturbation et retard - dits dans la description`() {
+        showCards(mapOf(chut.stopPointRef to listOf(row(c34a, 6, late = 3, perturbation = true))), chut)
+        val d = description(mapNearbyTag("Q-CHUT"))
+        assertTrue(d, "Perturbation en cours." in d)
+        assertTrue(d, "retard" in d)
+    }
+
+    @Test
+    fun `toucher une carte - ouvre la fiche du quai le plus proche`() {
+        showCards(mapOf(chut.stopPointRef to listOf(row(c34a, 4))), chut)
+        node(mapNearbyTag("Q-CHUT")).performSemanticsAction(SemanticsActions.OnClick)
+        compose.waitForIdle()
+        assertEquals(listOf("Q-CHUT"), tapped)
     }
 }

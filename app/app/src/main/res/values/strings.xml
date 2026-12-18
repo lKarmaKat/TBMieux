@@ -650,6 +650,21 @@
     <string name="map_nearby_title">Arrêts proches</string>
     <string name="map_nearby_empty">Aucun arrêt à afficher.</string>
     <string name="map_nearby_distance">%1$d m</string>
+    <!-- Carte d'arrêt du volet « Proches » (C7 T5) -->
+    <string name="map_stop_direction">→ %1$s</string>
+    <string name="map_stop_updated_at">màj %1$s</string>
+    <string name="map_stop_old_data">Données anciennes</string>
+    <string name="map_stop_unavailable">Passages indisponibles</string>
+    <string name="map_stop_missing_quay">Un quai n\'a pas pu être lu</string>
+    <string name="map_stop_spoken_head">%1$s, à %2$d mètres.</string>
+    <string name="map_stop_spoken_row">Ligne %1$s vers %2$s : %3$s.</string>
+    <string name="map_stop_spoken_then">%1$s, puis %2$s</string>
+    <string name="map_stop_spoken_none">aucun passage prévu</string>
+    <string name="map_stop_spoken_old">données anciennes</string>
+    <string name="map_stop_spoken_unavailable">passages indisponibles</string>
+    <string name="map_stop_spoken_missing">un quai n\'a pas pu être lu</string>
+    <string name="map_stop_spoken_perturbation">Perturbation en cours.</string>
+    <string name="map_stop_spoken_updated">Mis à jour à %1$s.</string>
     <string name="map_nearby_description">%1$s, à %2$d mètres, lignes %3$s</string>
     <string name="sheet_close">Fermer la fiche de l\'arrêt</string>
     <string name="sheet_title_description">Arrêt %1$s</string>

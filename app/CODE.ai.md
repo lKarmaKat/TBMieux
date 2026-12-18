@@ -43,7 +43,7 @@
 | Widget des trajets | `widget/TripsWidget`, `widget/TripsWidgetModel`, `domain/TripResultsStore` | S9b |
 | Conversion des favoris en trajets | `domain/ConvertFavoritesToTrips` (applicative, sans migration) | S9b |
 | Carte et fiche d'arrêt | `ui/map` ; couples ligne/sens : `domain/StopCouples.kt`, lignes de direction d'une carte d'arrêt : `domain/StopRows.kt` | C1, C2, C6 |
-| Position et arrêts proches | `data/location/AndroidLocationProvider`, `ui/map/NearbyPanel` ; liste du centre de la carte regroupée par nom (`nearbyCenterGroups`, `domain/MapModels.kt`) ; passages des 8 premiers groupes : `MapViewModel.startNearbyRows` (`MapUiState.nearbyRows`), `RefreshDepartures.refreshQuays` | C3, C7 |
+| Position et arrêts proches | `data/location/AndroidLocationProvider`, `ui/map/NearbyPanel`, `ui/map/NearbyStopCard` (carte d'arrêt de l'onglet « Proches » : nom, distance, lignes de direction, passages) ; liste du centre de la carte regroupée par nom (`nearbyCenterGroups`, `domain/MapModels.kt`) ; passages des 8 premiers groupes : `MapViewModel.startNearbyRows` (`MapUiState.nearbyRows`), `RefreshDepartures.refreshQuays` | C3, C7 |
 | Carte des trajets | `ui/trips/TripMapScreen`, `TripMapViewModel`, `TripMapPresenter`, `domain/TripMap` | C4 |
 | Choix de la ligne en grille | `ui/trips/LineGridSheet`, `domain/LineGrid` | S10 |
 | Horaires GTFS | `data/gtfs`, `GtfsTimetableRepository`, `work/GtfsWorker` | C1, C2 |

@@ -1,0 +1,155 @@
+package dev.karmakat.tbmieux.ui.map
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.defaultMinSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.onClick
+import androidx.compose.ui.semantics.role
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import dev.karmakat.tbmieux.R
+import dev.karmakat.tbmieux.domain.CoupleKey
+import dev.karmakat.tbmieux.domain.EmptyReason
+import dev.karmakat.tbmieux.domain.NearbyGroup
+import dev.karmakat.tbmieux.domain.RouteColors
+import dev.karmakat.tbmieux.domain.StopRow
+import dev.karmakat.tbmieux.domain.formatClock
+import dev.karmakat.tbmieux.ui.common.DepartureTextFormatter
+import dev.karmakat.tbmieux.ui.common.DepartureTimeView
+import dev.karmakat.tbmieux.ui.common.LineBadge
+import dev.karmakat.tbmieux.ui.common.rememberDepartureTextFormatter
+
+fun mapNearbyRowTag(groupRef: String, key: CoupleKey) = "map_nearby_row_${groupRef}_${key.lineRef}_${key.directionRef}"
+
+/** Libellé vocal d'une ligne d'arrêt : « Ligne 34 vers Mérignac Les Pins : 4 minutes, puis 11 minutes. » */
+private fun spokenRow(row: StopRow, formatter: DepartureTextFormatter, res: android.content.res.Resources): String {
+    val label = row.couple.spokenLabel ?: row.couple.label
+    val body = when {
+        row.unavailable -> res.getString(R.string.map_stop_spoken_unavailable)
+        row.departures.isNotEmpty() ->
+            row.departures.mapIndexed { i, d -> formatter.spoken(d.display, first = i == 0) }.reduce { a, b -> res.getString(R.string.map_stop_spoken_then, a, b) }
+        row.emptyReason == EmptyReason.NoDeparture -> res.getString(R.string.map_stop_spoken_none)
+        else -> res.getString(R.string.map_stop_spoken_old)
+    }
+    val parts = mutableListOf(res.getString(R.string.map_stop_spoken_row, row.couple.line.code, label, body))
+    if (row.missingQuays) parts += res.getString(R.string.map_stop_spoken_missing).replaceFirstChar { it.uppercase() } + "."
+    if (row.perturbation) parts += res.getString(R.string.map_stop_spoken_perturbation)
+    row.updatedAt?.let { parts += res.getString(R.string.map_stop_spoken_updated, it.formatClock()) }
+    return parts.joinToString(" ")
+}
+
+/**
+ * Carte d'un arrêt (groupe de quais de même nom) du volet « Proches » (specs/11 §4) : nom et distance du quai le plus proche, puis
+ * une ligne par direction ([rows], vide tant que rien n'est lu : seul le nom et la distance sont montrés, sans texte d'erreur).
+ * Un seul élément TalkBack (spec §6) ; le toucher de la carte ouvre la fiche du quai le plus proche. Le toucher d'un passage
+ * (détail de la course) et le bouton ↻ viennent en T6 et T7 : ils n'ont aucun effet ici.
+ */
+@Composable
+fun NearbyStopCard(
+    group: NearbyGroup,
+    rows: List<StopRow>,
+    colors: Map<String, RouteColors>,
+    onOpen: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val formatter = rememberDepartureTextFormatter()
+    val res = androidx.compose.ui.platform.LocalContext.current.resources
+    val description = if (rows.isEmpty()) {
+        stringResource(R.string.map_nearby_description, group.name, group.distanceMeters, group.lines.joinToString(", ") { it.code })
+    } else {
+        (listOf(res.getString(R.string.map_stop_spoken_head, group.name, group.distanceMeters)) + rows.map { spokenRow(it, formatter, res) }).joinToString(" ")
+    }
+    Surface(
+        modifier = modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp).testTag(mapNearbyTag(group.stopPointRef))
+            .clickable(role = Role.Button, onClick = onOpen)
+            .clearAndSetSemantics {
+                contentDescription = description
+                role = Role.Button
+                onClick { onOpen(); true }
+            },
+        shape = MaterialTheme.shapes.medium,
+        color = MaterialTheme.colorScheme.surfaceVariant,
+    ) {
+        Column(Modifier.padding(horizontal = 12.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            Row(Modifier.fillMaxWidth().defaultMinSize(minHeight = 32.dp), verticalAlignment = Alignment.CenterVertically) {
+                Text(group.name, Modifier.weight(1f), fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text(stringResource(R.string.map_nearby_distance, group.distanceMeters), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+            rows.forEachIndexed { index, row ->
+                if (index > 0) androidx.compose.material3.HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                StopRowView(group, row, colors)
+            }
+        }
+    }
+}
+
+@Composable
+private fun StopRowView(group: NearbyGroup, row: StopRow, colors: Map<String, RouteColors>) {
+    val formatter = rememberDepartureTextFormatter()
+    Column(Modifier.fillMaxWidth().alpha(if (row.dimmed) 0.5f else 1f).testTag(mapNearbyRowTag(group.stopPointRef, row.couple.key))) {
+        Text(
+            stringResource(R.string.map_stop_direction, row.couple.label),
+            style = MaterialTheme.typography.bodyMedium,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+        )
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            Box {
+                LineBadge(row.couple.line.code, official = colors[row.couple.key.lineRef])
+                if (row.perturbation) {
+                    Box(Modifier.align(Alignment.TopEnd).size(10.dp).background(MaterialTheme.colorScheme.error, CircleShape))
+                }
+            }
+            Row(Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                when {
+                    row.unavailable -> Text(stringResource(R.string.map_stop_unavailable), style = MaterialTheme.typography.bodyMedium)
+                    row.departures.isNotEmpty() -> row.departures.forEachIndexed { i, d ->
+                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(2.dp)) {
+                            if (d.late) {
+                                Icon(painterResource(R.drawable.ic_widget_late), contentDescription = null, Modifier.size(if (i == 0) 18.dp else 14.dp), tint = MaterialTheme.colorScheme.error)
+                            }
+                            DepartureTimeView(
+                                d.display,
+                                formatter,
+                                style = MaterialTheme.typography.bodyLarge.copy(fontSize = if (i == 0) 20.sp else 15.sp),
+                                fontWeight = if (i == 0) FontWeight.SemiBold else FontWeight.Normal,
+                            )
+                        }
+                    }
+                    row.emptyReason == EmptyReason.NoDeparture -> Text(stringResource(R.string.departure_none), style = MaterialTheme.typography.bodyMedium)
+                    else -> Text(stringResource(R.string.map_stop_old_data), style = MaterialTheme.typography.bodyMedium)
+                }
+            }
+            row.updatedAt?.let {
+                Text(stringResource(R.string.map_stop_updated_at, it.formatClock()), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+        }
+        if (row.missingQuays && !row.unavailable) {
+            Text(stringResource(R.string.map_stop_missing_quay), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+    }
+}

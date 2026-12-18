@@ -24,6 +24,8 @@ import dev.karmakat.tbmieux.domain.LocateFailure
 import dev.karmakat.tbmieux.domain.LocateStatus
 import dev.karmakat.tbmieux.domain.NearbyDefaults
 import dev.karmakat.tbmieux.domain.NearbyGroup
+import dev.karmakat.tbmieux.domain.RouteColors
+import dev.karmakat.tbmieux.domain.StopRow
 import dev.karmakat.tbmieux.domain.TripPrefill
 import android.content.Intent
 import android.net.Uri
@@ -385,7 +387,7 @@ fun MapScreen(
                             if (state.userFix != null) {
                                 UserNearbyContent(state.userNearby, state.stopsAvailable, state.ready, onStopTapped, locateActions.onClear)
                             } else {
-                                NearbyContent(state.nearby, state.ready, onStopTapped)
+                                NearbyContent(state.nearby, state.nearbyRows, state.colors, state.ready, onStopTapped)
                             }
                         }
                     } else {
@@ -595,8 +597,14 @@ private fun BottomPanel(
 }
 
 @Composable
-private fun NearbyContent(nearby: List<NearbyGroup>, ready: Boolean, onStopTapped: (String) -> Unit) {
-    // Le titre est dans l'en-tête du volet ([NearbyPanel]).
+private fun NearbyContent(
+    nearby: List<NearbyGroup>,
+    rows: Map<String, List<StopRow>>,
+    colors: Map<String, RouteColors>,
+    ready: Boolean,
+    onStopTapped: (String) -> Unit,
+) {
+    // Le titre est dans l'en-tête du volet ([NearbyPanel]). Une carte par groupe (C7 T5) : voir [NearbyStopCard].
     Column(Modifier.testTag(MAP_NEARBY_TAG)) {
         if (nearby.isEmpty()) {
             Text(
@@ -606,27 +614,8 @@ private fun NearbyContent(nearby: List<NearbyGroup>, ready: Boolean, onStopTappe
             )
         } else {
             LazyColumn {
-                items(nearby, key = { it.stopPointRef }) { item ->
-                    val lines = item.lines.joinToString(", ") { it.code }
-                    val description = stringResource(R.string.map_nearby_description, item.name, item.distanceMeters, lines)
-                    Row(
-                        Modifier.fillMaxWidth().defaultMinSize(minHeight = 56.dp).testTag(mapNearbyTag(item.stopPointRef))
-                            .clickable(role = Role.Button) { onStopTapped(item.stopPointRef) }
-                            .clearAndSetSemantics {
-                                contentDescription = description
-                                role = Role.Button
-                                onClick { onStopTapped(item.stopPointRef); true }
-                            }
-                            .padding(horizontal = 16.dp, vertical = 6.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(12.dp),
-                    ) {
-                        Column(Modifier.weight(1f)) {
-                            Text(item.name, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                            Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) { item.lines.take(5).forEach { LineBadge(it.code) } }
-                        }
-                        Text(stringResource(R.string.map_nearby_distance, item.distanceMeters), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    }
+                items(nearby, key = { it.stopPointRef }) { group ->
+                    NearbyStopCard(group, rows[group.stopPointRef].orEmpty(), colors, onOpen = { onStopTapped(group.stopPointRef) })
                 }
             }
         }
