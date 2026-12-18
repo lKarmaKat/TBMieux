@@ -3,7 +3,6 @@ package dev.karmakat.tbmieux.widget
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import androidx.glance.GlanceModifier
 import androidx.glance.GlanceTheme
 import androidx.glance.LocalContext
@@ -85,7 +84,7 @@ internal fun ListLayout(model: WidgetListUiModel, staticRows: Boolean = false) {
         if (failed) {
             Text(
                 text = checkNotNull(model.updatedText),
-                style = TextStyle(color = colors.error, fontSize = 11.sp),
+                style = TextStyle(color = colors.error, fontSize = WidgetTextSizes.updated),
                 maxLines = 1,
                 modifier = GlanceModifier.fillMaxWidth().height(FailureLineHeight).padding(start = 10.dp),
             )
@@ -116,19 +115,19 @@ private fun FavoriteRow(row: WidgetRowModel, isFirst: Boolean, model: WidgetList
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Row(modifier = GlanceModifier.fillMaxWidth()) {
-                Text(text = row.stopName, style = TextStyle(color = textColor, fontWeight = FontWeight.Bold, fontSize = 14.sp), maxLines = 1)
+                Text(text = row.stopName, style = TextStyle(color = textColor, fontWeight = FontWeight.Bold, fontSize = WidgetTextSizes.stop), maxLines = 1)
                 Text(
                     text = " ➜ ${row.directionLabel}",
-                    style = TextStyle(color = secondaryColor, fontSize = 14.sp),
+                    style = TextStyle(color = secondaryColor, fontSize = WidgetTextSizes.stop),
                     maxLines = 1,
                     modifier = GlanceModifier.defaultWeight(),
                 )
             }
             Row(verticalAlignment = Alignment.CenterVertically) {
-                LineBadgeWidget(row.lineCode, fontSize = 15.sp, alertDot = row.alert == AlertLevel.Perturbation)
+                LineBadgeWidget(row.lineCode, fontSize = WidgetTextSizes.badge, alertDot = row.alert == AlertLevel.Perturbation)
                 Spacer(modifier = GlanceModifier.width(10.dp))
                 if (row.message != null) {
-                    Text(text = row.message, style = TextStyle(color = secondaryColor, fontSize = 15.sp), maxLines = 2)
+                    Text(text = row.message, style = TextStyle(color = secondaryColor, fontSize = WidgetTextSizes.badge), maxLines = 2)
                 } else {
                     val passages = row.passages.mapIndexed { index, text ->
                         NextPassage(
@@ -139,17 +138,17 @@ private fun FavoriteRow(row: WidgetRowModel, isFirst: Boolean, model: WidgetList
                         )
                     }
                     // Largeur laissée aux passages : le widget moins la marge, le bouton (premier favori), la pastille, l'écart et « màj ».
-                    val reserved = 10f + (if (isFirst) RefreshWidth.value else 0f) + badgeWidth(row.lineCode, 15.sp) + 10f +
-                        (row.updatedText?.let { 8f + it.length * 11f * 0.55f } ?: 0f) + (if (row.alert == AlertLevel.Information) 22f else 0f)
+                    val reserved = 10f + (if (isFirst) RefreshWidth.value else 0f) + badgeWidth(row.lineCode, WidgetTextSizes.badge) + 10f +
+                        (row.updatedText?.let { 8f + it.length * WidgetTextSizes.updated.value * 0.55f } ?: 0f) + (if (row.alert == AlertLevel.Information) 22f else 0f)
                     PassagesLine(
-                        fittingPassages(passages, (width.value - reserved).dp, 24.sp, 17.sp, 14.sp),
-                        textColor, secondaryColor, firstSize = 24.sp, nextSize = 17.sp,
+                        fittingPassages(passages, (width.value - reserved).dp, WidgetTextSizes.first, WidgetTextSizes.next, WidgetTextSizes.unit),
+                        textColor, secondaryColor, firstSize = WidgetTextSizes.first, nextSize = WidgetTextSizes.next, unitSize = WidgetTextSizes.unit,
                     )
                 }
                 AlertIcon(row.alert)
                 row.updatedText?.let {
                     Spacer(modifier = GlanceModifier.width(8.dp))
-                    Text(text = it, style = TextStyle(color = secondaryColor, fontSize = 11.sp), maxLines = 1)
+                    Text(text = it, style = TextStyle(color = secondaryColor, fontSize = WidgetTextSizes.updated), maxLines = 1)
                 }
             }
         }

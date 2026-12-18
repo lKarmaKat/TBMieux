@@ -106,36 +106,18 @@ fun bodyIntent(context: Context, model: WidgetUiModel): Intent = when (val targe
 }
 
 /**
- * Tailles du compact selon la hauteur réelle : tout grandit avec la hauteur (base à [CompactBaseHeight]), de sorte que le contenu
- * remplisse le widget sans bande vide.
+ * Tailles de texte communes au compact, au moyen et au grand : une seule source, pas d'agrandissement avec la hauteur (le compact
+ * centre son contenu verticalement). Les passages ([first], [next], [unit]) alimentent aussi le calcul de largeur ([fittingPassages]).
  */
-internal data class CompactMetrics(
-    val stop: TextUnit,
-    val badge: TextUnit,
-    val first: TextUnit,
-    val next: TextUnit,
-    val unit: TextUnit,
-    val updated: TextUnit,
-    val gap: Dp,
-) {
-    companion object {
-        /** La largeur plafonne l'agrandissement (base à [CompactBaseWidth]) : le texte ne doit pas se tronquer pour remplir la hauteur. */
-        fun forSize(size: DpSize): CompactMetrics {
-            val k = minOf(size.height.value / CompactBaseHeight.value, size.width.value / CompactBaseWidth.value).coerceIn(1f, CompactMaxScale)
-            return CompactMetrics(
-                stop = (13 * k).sp, badge = (15 * k).sp, first = (22 * k).sp, next = (16 * k).sp,
-                unit = (14 * k).sp, updated = (11 * k).sp, gap = (10 * k).dp,
-            )
-        }
-    }
+internal object WidgetTextSizes {
+    val stop: TextUnit = 14.sp
+    val badge: TextUnit = 15.sp
+    val first: TextUnit = 24.sp
+    val next: TextUnit = 17.sp
+    val unit: TextUnit = 14.sp
+    val updated: TextUnit = 11.sp
+    val gap: Dp = 10.dp
 }
-
-/** Hauteur pour laquelle les tailles de base du compact sont dessinées ; en dessous, pas de réduction. */
-internal val CompactBaseHeight = 56.dp
-
-/** Largeur pour laquelle les tailles de base tiennent (le compact étroit, 140 dp, ne grandit pas ; 180 dp : ×1,2). */
-internal val CompactBaseWidth = 150.dp
-private const val CompactMaxScale = 1.8f
 
 /** Hauteur approximative d'une ligne de texte de [size] (interligne de la police par défaut). */
 private fun lineHeight(size: TextUnit): Float = size.value * 1.3f
@@ -146,7 +128,7 @@ private fun CompactLayout(model: WidgetUiModel, bodyIntent: Intent) {
     val textColor: ColorProvider = if (model.dimmed) colors.onSurfaceVariant else colors.onSurface
     val secondaryColor: ColorProvider = colors.onSurfaceVariant
     val size = LocalSize.current
-    val m = CompactMetrics.forSize(size)
+    val m = WidgetTextSizes
     val showUpdated = model.updatedText != null && (model.updatedRequired || model.refreshFailed)
     // Largeur laissée aux passages : le widget moins la marge, le bouton, la pastille, l'écart et la mention « màj » éventuelle.
     val reserved = 10f + RefreshWidth.value + badgeWidth(model.lineCode, m.badge) + m.gap.value +
@@ -260,7 +242,7 @@ internal fun fittingPassages(passages: List<NextPassage>, available: Dp, first: 
  * fois, après le dernier passage en minutes (« 1 · 8 min · 23:30 »).
  */
 @Composable
-internal fun PassagesLine(passages: List<NextPassage>, textColor: ColorProvider, secondaryColor: ColorProvider, firstSize: TextUnit, nextSize: TextUnit, unitSize: TextUnit = 14.sp) {
+internal fun PassagesLine(passages: List<NextPassage>, textColor: ColorProvider, secondaryColor: ColorProvider, firstSize: TextUnit, nextSize: TextUnit, unitSize: TextUnit = WidgetTextSizes.unit) {
     val lastMinutes = passages.indexOfLast { MinutesText.matches(it.text) }
     passages.forEachIndexed { index, passage ->
         val first = index == 0

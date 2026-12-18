@@ -9,6 +9,7 @@ import androidx.glance.appwidget.testing.unit.isIndeterminateCircularProgressInd
 import androidx.glance.appwidget.testing.unit.runGlanceAppWidgetUnitTest
 import androidx.glance.testing.unit.hasContentDescription
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import androidx.glance.testing.unit.hasText
 import androidx.test.core.app.ApplicationProvider
@@ -180,18 +181,13 @@ class CompactWidgetContentTest {
         onNode(isIndeterminateCircularProgressIndicator()).assertExists()
     }
 
-    // --- Tailles : le contenu grandit avec la hauteur -------------------------------------------------------------------
+    // --- Tailles : identiques au moyen, quelle que soit la hauteur ----------------------------------------------------------
 
     @Test
-    fun `les tailles grandissent avec la hauteur et plafonnent`() {
-        val small = CompactMetrics.forSize(DpSize(300.dp, 40.dp))
-        val base = CompactMetrics.forSize(DpSize(300.dp, CompactBaseHeight))
-        val tall = CompactMetrics.forSize(DpSize(300.dp, 90.dp))
-        val huge = CompactMetrics.forSize(DpSize(300.dp, 400.dp))
-        // étroit : la largeur plafonne, rien ne grandit au-delà de ce qui tient
-        assertTrue(CompactMetrics.forSize(DpSize(110.dp, 120.dp)).first.value == base.first.value)
-        assertTrue(small.first.value == base.first.value)
-        assertTrue(tall.first.value > base.first.value && tall.stop.value > base.stop.value && tall.badge.value > base.badge.value)
-        assertTrue(huge.first.value <= base.first.value * 1.8f + 0.01f)
+    fun `le compact utilise les tailles du moyen, sans agrandissement avec la hauteur`() {
+        // une seule source de tailles : WidgetTextSizes, partagée avec la liste ; rien n'est fonction de la hauteur
+        assertEquals(14f, WidgetTextSizes.stop.value)
+        assertEquals(15f, WidgetTextSizes.badge.value)
+        assertEquals(11f, WidgetTextSizes.updated.value)
     }
 }
