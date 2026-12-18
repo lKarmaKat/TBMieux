@@ -108,6 +108,8 @@ class MapViewModel(
     private val searchDebounceMillis: Long = SEARCH_DEBOUNCE_MILLIS,
     private val tickMillis: Long = TICK_MILLIS,
     private val minRefreshGap: Duration = MIN_REFRESH_GAP,
+    /** Délai de la boucle du volet « Proches » (D8) ; jamais sous [MIN_REFRESH_GAP]. `null` (défaut) ou 0 : pas de boucle (une boucle infinie empêche `advanceUntilIdle()` de finir) ; l'application passe [NEARBY_REFRESH_INTERVAL]. */
+    nearbyRefreshInterval: Duration? = null,
     /** Horaires théoriques du GTFS (cran plein écran, détail d'une course, C2). */
     private val schedule: ScheduleSource = NoSchedule,
     /** Messages du réseau (cache S4) pour l'info trafic de la ligne ; `null` : pas d'info trafic. */
@@ -141,7 +143,10 @@ class MapViewModel(
     private var courseJob: Job? = null
     private var importJob: Job? = null
     private var locateJob: Job? = null
+    private val nearbyLoopInterval: Duration? = nearbyRefreshInterval?.takeIf { !it.isZero && !it.isNegative }?.let { maxOf(it, MIN_REFRESH_GAP) }
+    private var nearbyForeground = true
     private var nearbyRowsJob: Job? = null
+    private val groupRefreshJobs = HashMap<String, Job>()
     private var passageJob: Job? = null
     private var nearbyRowsKey: List<List<String>>? = null
     private var cameraId = 0L
@@ -252,7 +257,8 @@ class MapViewModel(
     private fun startNearbyRows() {
         val cache = departureCache ?: return
         if (pickMode) return
-        if (_state.value.nearbyDetent == SheetDetent.Collapsed) {
+        // Volet visible = cran mi-hauteur ou plein ET écran au premier plan (D8) ; sinon plus de chargement ni de boucle.
+        if (_state.value.nearbyDetent == SheetDetent.Collapsed || !nearbyForeground) {
             nearbyRowsJob?.cancel()
             nearbyRowsKey = null
             _state.update { it.copy(nearbyPending = emptySet()) }
@@ -269,6 +275,16 @@ class MapViewModel(
         val stops = _state.value.stops.associateBy { it.stopPointRef }
         val quayRefs = groups.flatMap { it.quayRefs }.distinct()
         nearbyRowsJob = viewModelScope.launch {
+            // Boucle (D8) : un rafraîchissement par cycle tant que ce job vit. Un échec réseau garde le cache et n'est retenté qu'au cycle
+            // suivant (pas de relance en rafale) ; le plafond de 15 s par quai de RefreshDepartures s'applique à chaque tour.
+            nearbyLoopInterval?.let { interval ->
+                launch {
+                    while (true) {
+                        delay(interval.toMillis())
+                        refreshQuaysSafely(quayRefs.toSet())
+                    }
+                }
+            }
             // Le réseau part d'abord ; les couples (affichage) sont calculés pendant ce temps.
             val couplesJob = async {
                 groups.associate { group ->
@@ -339,9 +355,34 @@ class MapViewModel(
         )
     }
 
-    private suspend fun refreshQuaysSafely(quays: Set<String>) {
+    /** L'écran passe au premier plan ou en arrière-plan : la boucle du volet s'arrête et repart avec lui (D8). */
+    fun setNearbyForeground(foreground: Boolean) {
+        if (nearbyForeground == foreground) return
+        nearbyForeground = foreground
+        startNearbyRows()
+    }
+
+    /**
+     * ↻ d'un groupe : rafraîchit ses quais hors plafond de 15 s (`force`). Un quai que viennent d'écrire les favoris est quand même
+     * sauté (RefreshDepartures) : le ↻ peut alors ne rien changer pendant 15 s. Un seul ↻ à la fois par groupe (les touchers pendant
+     * l'actualisation sont ignorés) ; `nearbyRefreshing` pilote l'état du bouton.
+     */
+    fun refreshNearbyGroup(groupRef: String) {
+        val group = _state.value.nearby.firstOrNull { it.stopPointRef == groupRef } ?: return
+        if (refreshDepartures == null || groupRef in _state.value.nearbyRefreshing) return
+        _state.update { it.copy(nearbyRefreshing = it.nearbyRefreshing + groupRef) }
+        groupRefreshJobs[groupRef] = viewModelScope.launch {
+            try {
+                refreshQuaysSafely(group.quayRefs.toSet(), force = true)
+            } finally {
+                _state.update { it.copy(nearbyRefreshing = it.nearbyRefreshing - groupRef) }
+            }
+        }
+    }
+
+    private suspend fun refreshQuaysSafely(quays: Set<String>, force: Boolean = false) {
         try {
-            refreshDepartures?.refreshQuays(quays)
+            refreshDepartures?.refreshQuays(quays, force)
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
@@ -1095,6 +1136,8 @@ class MapViewModel(
         const val SEARCH_DEBOUNCE_MILLIS = 250L
         const val MAX_RESULTS = 8
         const val TICK_MILLIS = 15_000L
+        /** Délai de la boucle du volet « Proches » : le réglage « Actualisation automatique à l'écran » n'existe pas encore, valeur des favoris. */
+        val NEARBY_REFRESH_INTERVAL: Duration = Duration.ofSeconds(30)
         const val FETCH_TIMEOUT_MILLIS = 10_000L
 
         /** Garde-fou au-dessus du délai du fournisseur (qui a le sien) : la recherche de position ne reste jamais « en cours ». */

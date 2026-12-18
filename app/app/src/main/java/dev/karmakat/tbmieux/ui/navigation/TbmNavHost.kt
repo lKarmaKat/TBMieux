@@ -574,6 +574,7 @@ private fun MapDestination(
                     focus = focus,
                     departureCache = container.departureCache,
                     refreshDepartures = container.refreshDepartures,
+                    nearbyRefreshInterval = MapViewModel.NEARBY_REFRESH_INTERVAL,
                 )
             }
         },
