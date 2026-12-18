@@ -162,7 +162,7 @@ class MapNearbyPanelUiTest {
 
     @Test
     fun `rien dans le rayon - le volet ouvert dit Aucun arret a afficher`() {
-        show(state.copy(nearbyDetent = SheetDetent.Half, nearbyTab = dev.karmakat.tbmieux.domain.NearbyTab.Zone, zone = emptyList()))
+        show(state.copy(nearbyDetent = SheetDetent.Half, nearbyTab = dev.karmakat.tbmieux.domain.NearbyTab.Zone, zone = emptyList(), visibleBounds = dev.karmakat.tbmieux.domain.GeoBounds(0.0, 0.0, 1.0, 1.0)))
         compose.onNodeWithText("Aucun arrêt dans la zone visible.", useUnmergedTree = true).assertExists()
     }
 
