@@ -55,11 +55,17 @@ data class RefreshResult(
     val succeeded: Set<String>,
     /** Arrêts en échec (leur cache précédent est conservé) et la nature de l'échec. */
     val failed: Map<String, RefreshFailure>,
-    /** Arrêts non interrogés : actualisés depuis moins de 15 s, ou par un appel concurrent pendant l'attente. */
+    /**
+     * Arrêts non interrogés : actualisés depuis moins de 15 s, par un appel concurrent pendant l'attente, ou (cas [refreshedByMap])
+     * en cours d'actualisation par la carte lors d'un [RefreshDepartures.invoke].
+     */
     val skipped: Set<String> = emptySet(),
     /**
      * Sous-ensemble de [skipped] pour [RefreshDepartures.invoke] : quais en cours d'actualisation par la carte ([RefreshDepartures.refreshQuays]),
-     * non attendus (le cache est mis à jour par la carte) ; jamais un échec, donc jamais de nouvelle tentative du widget.
+     * non attendus (le cache est mis à jour par la carte) ; jamais un échec, donc jamais de nouvelle tentative du widget. Un appel dont
+     * les quais sont tous `refreshedByMap` ou en échec mêlé n'est donc pas un échec complet (`allFailed` faux). Un échec de la carte
+     * n'est jamais repris par le widget avant sa prochaine passe périodique, et la carte ne met pas à jour la couverture des favoris
+     * (effet transitoire jusqu'au prochain `invoke`).
      */
     val refreshedByMap: Set<String> = emptySet(),
     /** La purge (arrêts qui ne sont plus favoris, passages échus) a échoué ; les écritures réussies sont conservées. */
@@ -103,8 +109,9 @@ data class RefreshProblem(
  * - chaque arrêt est écrit en une transaction ; les passages échus et les arrêts qui ne sont plus favoris sont purgés
  *   (sauf un quai écrit par la carte, [refreshQuays], épargné 15 min), une panne de purge est signalée
  *   ([RefreshResult.storageFailure]) sans perdre le résultat ;
- * - un quai en cours d'actualisation par la carte n'est pas attendu par [invoke] ([RefreshResult.refreshedByMap]).
- * Deux appels simultanés sont exécutés l'un après l'autre.
+ * - deux appels simultanés de [invoke] sont exécutés l'un après l'autre ; un quai tenu par [refreshQuays] n'est pas attendu par
+ *   [invoke] (il le saute : [RefreshResult.skipped] et [RefreshResult.refreshedByMap]), tandis que [refreshQuays] attend le
+ *   verrou d'un quai tenu par [invoke], puis saute s'il vient d'être écrit.
  */
 class RefreshDepartures(
     private val source: DepartureSource,
@@ -123,7 +130,7 @@ class RefreshDepartures(
     /**
      * Un verrou par quai : « plafond de 15 s + requête réseau + lecture du cache précédent + fusion + écriture » d'un même quai ne se
      * chevauchent jamais, quel que soit le chemin ([invoke] ou [refreshQuays]) ; le second appelant voit alors le succès du premier
-     * (`generation`) et saute. Ordre des verrous, sans cycle : [lock] ou [quayLock], puis le verrou du quai, puis [cacheLock].
+     * (`generation`) et saute, sauf [invoke], qui n'attend pas (`tryLock`, voir [RefreshResult.refreshedByMap]). Ordre des verrous, sans cycle : [lock] ou [quayLock], puis le verrou du quai, puis [cacheLock].
      */
     private val quayMutexes = ConcurrentHashMap<String, Mutex>()
 
@@ -163,7 +170,8 @@ class RefreshDepartures(
 
     /**
      * @param only restreint l'actualisation à ces arrêts (écran de détail) ; `null` : tous les arrêts favoris.
-     * @param force ignore le plafond de 15 s (tirer pour rafraîchir explicite).
+     * @param force ignore le plafond de 15 s (tirer pour rafraîchir explicite), mais reste sans effet sur un quai tenu par la
+     * carte : ce quai est sauté ([RefreshResult.refreshedByMap]), donc le tirer-pour-rafraîchir de E1/E3 est ignoré pour lui.
      */
     suspend operator fun invoke(only: Set<String>? = null, force: Boolean = false): RefreshResult {
         val generationAtCall = generation.get()
@@ -195,6 +203,9 @@ class RefreshDepartures(
                     async {
                         semaphore.withPermit {
                             // Quai tenu par la carte : on ne l'attend pas (budget du widget), pas de réseau ni d'écriture ici.
+                            // Invariant : le verrou d'un quai n'a que deux usagers, `invoke` (sous `lock`, donc jamais deux à la fois)
+                            // et `refreshQuays` ; un tryLock raté vient donc de la carte. Un troisième usager rendrait la
+                            // classification `refreshedByMap` fausse.
                             val quayMutex = mutexFor(stop)
                             if (!quayMutex.tryLock()) {
                                 skipped += stop

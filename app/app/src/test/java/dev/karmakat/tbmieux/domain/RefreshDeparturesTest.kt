@@ -645,4 +645,23 @@ class RefreshDeparturesTest {
         useCase(force = true)
         assertFalse(cache.current.containsKey("Q"))
     }
+
+    @Test
+    fun `resultat mixte - un quai en echec et un quai tenu par la carte, pas un echec complet`() = runTest {
+        fav("S1"); fav("S2")
+        val useCase = useCase()
+        val started = CompletableDeferred<Unit>()
+        val release = CompletableDeferred<Unit>()
+        source.errors["S2"] = IOException("hors ligne")
+        source.beforeAnswer = { stop -> if (stop == "S1") { started.complete(Unit); release.await() } }
+        val quays = async { useCase.refreshQuays(setOf("S1")) }
+        started.await()
+        val result = useCase()
+        assertEquals(setOf("S1"), result.refreshedByMap)
+        assertEquals(mapOf("S2" to RefreshFailure.Network), result.failed)
+        assertEquals(RefreshFailure.Network, result.dominantFailure)
+        assertFalse(result.allFailed) // S1 est sauté : le widget ne réessaie pas à cause de lui
+        release.complete(Unit)
+        quays.await()
+    }
 }
