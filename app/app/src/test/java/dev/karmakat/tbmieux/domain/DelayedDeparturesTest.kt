@@ -22,7 +22,7 @@ class DelayedDeparturesTest {
     private fun table(vararg j: EstimatedJourney) = EstimatedTimetable(line, "1", now, j.toList())
 
     @Test
-    fun `un bus en retard de 30 minutes a l'approche est retenu`() {
+    fun `un bus en retard de 30 minutes proche est retenu`() {
         val late = delayedDepartures(table(journey("A", -30, 1)), stop, emptySet(), now, mapOf("1" to "Artigues"))
         assertEquals(1, late.size)
         assertEquals(now.plusSeconds(60), late[0].expectedAt)

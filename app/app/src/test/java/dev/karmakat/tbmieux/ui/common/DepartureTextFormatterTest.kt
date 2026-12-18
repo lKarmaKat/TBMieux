@@ -46,16 +46,16 @@ class DepartureTextFormatterTest {
     }
 
     @Test
-    fun `singulier, a l'approche, heure, retard et avance`() {
+    fun `singulier, proche, heure, retard et avance`() {
         assertEquals("$prefix, prochain passage dans 1 minute", describe(present(dep(70))))
-        assertEquals("$prefix, prochain passage à l'approche, puis 1 minute", describe(present(dep(30), dep(90))))
+        assertEquals("$prefix, prochain passage proche, puis 1 minute", describe(present(dep(30), dep(90))))
         assertEquals("$prefix, prochain passage dans 5 minutes, 2 minutes de retard", describe(present(dep(5 * 60, aimedOffset = 120))))
         assertEquals("$prefix, prochain passage dans 5 minutes, 1 minute d'avance", describe(present(dep(5 * 60, aimedOffset = -60))))
         assertEquals("$prefix, prochain passage à 14:30", describe(present(dep(90 * 60 + 5))))
     }
 
     @Test
-    fun `seul a l'approche porte l'icone bus et chevrons`() {
+    fun `seul proche porte l'icone Proche`() {
         val shown = present(dep(30), dep(4 * 60 + 5), dep(92 * 60)).departures
         assertEquals(listOf(true, false, false), shown.map(formatter::isApproaching))
     }
@@ -63,7 +63,7 @@ class DepartureTextFormatterTest {
     @Test
     fun `libelles courts`() {
         fun shorts(d: FavoriteDepartures) = d.departures.map(formatter::short)
-        assertEquals(listOf("À l'approche", "4 min", "14:32"), shorts(present(dep(30), dep(4 * 60 + 5), dep(92 * 60))))
+        assertEquals(listOf("Proche", "4 min", "14:32"), shorts(present(dep(30), dep(4 * 60 + 5), dep(92 * 60))))
         // Plus de « ~ » : l'icône « pas de suivi » est portée par isTheoretical.
         assertEquals(listOf("13:04"), shorts(present(dep(4 * 60, expected = false))))
         assertEquals(listOf(true), present(dep(4 * 60, expected = false)).departures.map(formatter::isTheoretical))

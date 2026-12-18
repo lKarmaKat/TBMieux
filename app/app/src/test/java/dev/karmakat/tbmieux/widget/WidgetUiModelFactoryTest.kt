@@ -71,14 +71,14 @@ class WidgetUiModelFactoryTest {
     }
 
     @Test
-    fun `a l'approche - icone bus et chevrons, y compris pour un bus tres en retard`() {
+    fun `proche - icone Proche, y compris pour un bus tres en retard`() {
         val base = data(inMinutes = 1, late = 30)
         val approaching = base.copy(nextDepartures = base.nextDepartures.map { it.copy(label = TimeLabel.Approaching, minutesAway = 0) })
         val m = model(approaching)
-        assertEquals("À l'approche", m.primaryText)
+        assertEquals("Proche", m.primaryText)
         assertTrue(m.primaryApproaching)
         assertFalse(m.primaryTheoretical)
-        assertTrue(m.bodyDescription.contains("à l'approche"))
+        assertTrue(m.bodyDescription.contains("proche"))
         assertFalse(model(data(inMinutes = 4)).primaryApproaching)
     }
 

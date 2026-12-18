@@ -93,10 +93,10 @@ class TripDetailPresenterTest {
     }
 
     @Test
-    fun `dans N min se recalcule avec l'heure et devient a l'approche sous la minute`() {
+    fun `dans N min se recalcule avec l'heure et devient proche sous la minute`() {
         val result = compute()
         assertTrue(present(result, at = at("08:07")).footer!!.departureText.contains("dans 3 min"))
-        assertTrue(present(result, at = at("08:09", seconds = "30")).footer!!.departureText.contains("à l'approche"))
+        assertTrue(present(result, at = at("08:09", seconds = "30")).footer!!.departureText.contains("proche"))
     }
 
     @Test

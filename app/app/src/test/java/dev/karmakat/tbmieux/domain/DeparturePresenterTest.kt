@@ -37,7 +37,7 @@ class DeparturePresenterTest {
     }
 
     @Test
-    fun `moins d'une minute est a l'approche`() {
+    fun `moins d'une minute est proche`() {
         assertEquals(TimeLabel.Approaching, labelAt(1))
         assertEquals(TimeLabel.Approaching, labelAt(59))
         assertEquals(TimeLabel.Approaching, presenter.present(dep(now.plusMillis(1)), now)?.label)

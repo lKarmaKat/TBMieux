@@ -94,7 +94,7 @@ class WidgetStateBuilderTest {
     }
 
     @Test
-    fun `a l'approche sous une minute`() {
+    fun `proche sous une minute`() {
         val state = data(build(listOf(stop(departures = arrayOf(Departure("L1", "0", null, "J", t0.plusSeconds(40), t0.plusSeconds(40)))))))
         assertEquals(TimeLabel.Approaching, state.nextDepartures.first().label)
     }
