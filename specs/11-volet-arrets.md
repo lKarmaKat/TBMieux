@@ -22,7 +22,7 @@ Les choix ci-dessous sont ceux de la spec. Ceux marqués **(à valider)** peuven
 | D1 | Regroupement | Par nom normalisé, comme `nearbyGroups` (recherche S2). Le groupe garde le nom de son quai le plus proche et sa **distance = celle du quai le plus proche**. Ses directions sont l'union des couples de tous ses quais. |
 | D2 | Origine de l'onglet « Proches » | Centre de la carte, comme aujourd'hui (8 arrêts au plus, `MapDefaults.NEARBY_COUNT`). Si « Ma position » est trouvée, l'onglet liste les arrêts autour de la position (12 au plus, `NearbyDefaults.LIMIT`), même présentation. **(à valider)** |
 | D3 | Onglet « Dans la zone » | Arrêts dont la position est **dans les limites visibles** de la carte. Triés par distance au **centre** de la carte. Regroupés comme en D1. 30 groupes au plus ; au-delà, la mention « 30 premiers arrêts : zoomez pour resserrer la zone ». **(à valider)** |
-| D4 | Zoom trop faible | Sous `MapDefaults.MIN_STOP_ZOOM` (14), la carte affiche des groupes à chiffres (le nombre d'arrêts dans un rond), sans arrêts individuels, et **sans pastille** sur la carte. « Zoomez pour voir les arrêts de la zone » est le texte de l'onglet « Dans la zone » (D11) sous ce zoom. |
+| D4 | Zoom trop faible | Sous `MapDefaults.MIN_STOP_ZOOM` (14), la carte affiche des groupes à chiffres (le nombre d'arrêts dans un rond), sans arrêts individuels (y compris l'arrêt sélectionné) et **sans pastille** sur la carte. « Zoomez pour voir les arrêts de la zone » est le texte de l'onglet « Dans la zone » (D11) sous ce zoom. |
 | D5 | Libellé de direction | Le même que la fiche : `Couple.label` (terminus du GTFS, sinon le libellé générique de `DirectionResolver`, « Aller » / « Retour »). Affichage « → libellé ». |
 | D6 | Passages | Un appel stop-monitoring **par quai**, par la même voie que la fiche (`DepartureCache` / `RefreshDepartures`, 3 requêtes en parallèle au plus, 15 s minimum entre deux appels pour un même quai). |
 | D7 | Quels arrêts ont des passages | Les **8 premiers groupes** de la liste ont leurs passages chargés. Au-delà, la ligne montre le nom, la distance, les lignes et « Touchez l'arrêt pour les passages » (la fiche les charge). **(à valider)** |
@@ -31,7 +31,7 @@ Les choix ci-dessous sont ceux de la spec. Ceux marqués **(à valider)** peuven
 | D10 | Toucher le reste de la carte d'arrêt | Le nom, la distance ou l'espace vide ouvrent la **fiche d'arrêt** (comportement actuel). |
 | D11 | Bascule | Deux onglets (`Proches` / `Dans la zone`) dans l'en-tête du volet, à gauche du bouton ▲/▼ ; le titre séparé « Arrêts proches » disparaît (les onglets portent le nom). |
 | D12 | ↻ retiré du volet | Le volet n'a pas de bouton ↻ : le rafraîchissement est automatique (boucle de 30 s, D8) ; le bouton de rafraîchissement est réservé au widget. Décision de KarmaKat, après C7. |
-| D13 | Textes d'état | Alignés sur le widget : « Données indisponibles » (échec, voix « données indisponibles »), « Aucun passage prévu » (aucun passage) ; D4 : « Zoomez pour voir les arrêts de la zone » est le texte retenu. |
+| D13 | Textes d'état | Alignés sur le widget : « Données indisponibles » (échec, voix « données indisponibles »), « Aucun passage prévu » (aucun passage). |
 | D14 | Pas de ↻ ni de « màj » | Le bouton de rafraîchissement (↻) et l'heure de mise à jour (« màj HH:mm ») n'existent que dans le widget. Le volet « Proches » ne les affiche pas : il se met à jour seul toutes les 30 s. |
 
 ## 4. Présentation
