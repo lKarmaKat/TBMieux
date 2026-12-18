@@ -8,6 +8,7 @@ import androidx.activity.OnBackPressedDispatcherOwner
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
+import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.junit4.createEmptyComposeRule
 import androidx.compose.ui.test.onNodeWithText
@@ -356,5 +357,36 @@ class MapNearbyPanelWiringTest {
         waitForTag(dev.karmakat.tbmieux.ui.map.MAP_USER_NEARBY_TAG)
         assertEquals(1, location.calls)
         compose.onNode(hasTestTag(dev.karmakat.tbmieux.ui.map.MAP_NEARBY_LOCATE_TAG)).assertDoesNotExist()
+    }
+
+    /** Réponse du système à la demande de permission (la vraie boîte de dialogue n'existe pas sous Robolectric). */
+    private fun answerPermissionRequest(granted: Boolean) {
+        val request = checkNotNull(shadowOf(activity).lastRequestedPermission) { "aucune permission demandée" }
+        if (granted) shadowOf(application).grantPermissions(*request.requestedPermissions)
+        val results = IntArray(request.requestedPermissions.size) { if (granted) android.content.pm.PackageManager.PERMISSION_GRANTED else android.content.pm.PackageManager.PERMISSION_DENIED }
+        activity.onRequestPermissionsResult(request.requestCode, request.requestedPermissions, results)
+        org.robolectric.util.ReflectionHelpers.setField(activity, "mHasCurrentPermissionsRequest", false)
+        compose.waitForIdle()
+    }
+
+    @Test
+    fun `Proches - refus de la permission puis Reglages de l'application, retour avec la permission accordee - le bouton redevient Activer`() {
+        shadowOf(application).denyPermissions(Manifest.permission.ACCESS_COARSE_LOCATION, Manifest.permission.ACCESS_FINE_LOCATION)
+        openMap()
+        click(MAP_PANEL_TOGGLE_TAG)
+        waitForTag(dev.karmakat.tbmieux.ui.map.MAP_NEARBY_LOCATE_BUTTON_TAG)
+        compose.onNodeWithText("Activer la géolocalisation").assertExists()
+        click(dev.karmakat.tbmieux.ui.map.MAP_NEARBY_LOCATE_BUTTON_TAG)
+        answerPermissionRequest(granted = false)
+        // Refus définitif (aucune explication possible) : le bouton ouvre les réglages de l'application.
+        waitFor("bouton Réglages") { compose.onNode(hasTestTag(dev.karmakat.tbmieux.ui.map.MAP_NEARBY_LOCATE_BUTTON_TAG)).assert(androidx.compose.ui.test.hasText("Réglages de l'application")) }
+        click(dev.karmakat.tbmieux.ui.map.MAP_NEARBY_LOCATE_BUTTON_TAG)
+        val intent = shadowOf(application).nextStartedActivity
+        assertEquals(android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS, intent.action)
+        assertEquals("package:" + context.packageName, intent.dataString)
+        // Retour des réglages, permission accordée là : l'écran revient au premier plan, l'état d'échec est effacé.
+        shadowOf(application).grantPermissions(Manifest.permission.ACCESS_COARSE_LOCATION)
+        controllers.single().pause().stop().restart().start().resume()
+        waitFor("bouton Activer") { compose.onNode(hasTestTag(dev.karmakat.tbmieux.ui.map.MAP_NEARBY_LOCATE_BUTTON_TAG)).assert(androidx.compose.ui.test.hasText("Activer la géolocalisation")) }
     }
 }

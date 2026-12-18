@@ -351,6 +351,7 @@ internal fun NearbyPanelBody(
                         tab,
                         actions.onSelectTab,
                         Modifier.weight(1f).semantics {
+                            heading() // repère de titre du volet (les onglets remplacent l'ancien titre)
                             liveRegion = LiveRegionMode.Polite
                             stateDescription = stateText
                         },

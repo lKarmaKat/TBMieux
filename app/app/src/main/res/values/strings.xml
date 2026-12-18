@@ -647,7 +647,6 @@
     <string name="map_referentiel_empty">Les arrêts sont en cours de téléchargement…</string>
     <string name="map_load_failed">Impossible de lire les arrêts.</string>
     <string name="map_retry">Réessayer</string>
-    <string name="map_nearby_title">Arrêts proches</string>
     <string name="map_tab_nearby">Proches</string>
     <string name="map_tab_zone">Dans la zone</string>
     <string name="map_tabs_description">Arrêts : proches de vous ou dans la zone de la carte</string>
@@ -656,7 +655,6 @@
     <string name="map_zone_empty">Aucun arrêt dans la zone visible.</string>
     <string name="map_zone_truncated">%1$d premiers arrêts : zoomez pour resserrer la zone</string>
     <string name="map_zone_tap_for_passages">Touchez l\'arrêt pour les passages</string>
-    <string name="map_nearby_empty">Aucun arrêt à afficher.</string>
     <string name="map_nearby_distance">%1$d m</string>
     <!-- Carte d'arrêt du volet « Proches » (C7 T5) -->
     <string name="map_stop_direction">→ %1$s</string>
@@ -775,7 +773,6 @@
     <string name="map_locate_settings_app">Réglages de l\'application</string>
     <string name="map_locate_settings_location">Réglages de localisation</string>
     <string name="map_locate_settings_failed">Impossible d\'ouvrir les réglages.</string>
-    <string name="map_user_nearby_title">Arrêts proches de vous</string>
     <plurals name="map_user_found">
         <item quantity="one">Position trouvée : %1$d arrêt à moins de %2$d m.</item>
         <item quantity="other">Position trouvée : %1$d arrêts à moins de %2$d m.</item>

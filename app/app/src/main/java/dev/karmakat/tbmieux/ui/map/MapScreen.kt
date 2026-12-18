@@ -277,6 +277,7 @@ fun MapRoute(
         onStopTapped = viewModel::selectStop,
         onCameraIdle = viewModel::onCameraIdle,
         onMapIdle = viewModel::onCameraIdle,
+        onVisibleBounds = viewModel::onVisibleBounds,
         onCloseSheet = viewModel::closeSheet,
         onSelectCouple = viewModel::selectCouple,
         onToggleExpanded = viewModel::toggleExpanded,
@@ -310,6 +311,7 @@ fun MapScreen(
     onStopTapped: (String) -> Unit,
     onCameraIdle: (Double, Double, Double) -> Unit,
     onMapIdle: ((Double, Double, Double, dev.karmakat.tbmieux.domain.GeoBounds?) -> Unit)? = null,
+    onVisibleBounds: (dev.karmakat.tbmieux.domain.GeoBounds) -> Unit = {},
     onCloseSheet: () -> Unit,
     onSelectCouple: (CoupleKey) -> Unit,
     onToggleExpanded: () -> Unit,
@@ -335,8 +337,8 @@ fun MapScreen(
     val dark = isSystemInDarkTheme()
     val mapDescription = stringResource(R.string.map_description)
     val onUserMovedMap = nearbyActions.onUserMovedMap
-    val callbacks = remember(onStopTapped, onCameraIdle, onMapIdle, onUserMovedMap) {
-        MapSurfaceCallbacks(onStopTapped = onStopTapped, onCameraIdle = onCameraIdle, onMapIdle = onMapIdle, onBaseMapAvailable = { baseMapAvailable = it }, onUserMovedMap = onUserMovedMap)
+    val callbacks = remember(onStopTapped, onCameraIdle, onMapIdle, onVisibleBounds, onUserMovedMap) {
+        MapSurfaceCallbacks(onStopTapped = onStopTapped, onCameraIdle = onCameraIdle, onMapIdle = onMapIdle, onVisibleBounds = onVisibleBounds, onBaseMapAvailable = { baseMapAvailable = it }, onUserMovedMap = onUserMovedMap)
     }
     Box(Modifier.fillMaxSize().testTag(MAP_SCREEN_TAG).background(MaterialTheme.colorScheme.surfaceVariant)) {
         if (state.ready) {
