@@ -13,10 +13,9 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.material3.Icon
-import androidx.compose.ui.semantics.disabled
-import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Refresh
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -28,11 +27,12 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.CustomAccessibilityAction
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
-import androidx.compose.ui.semantics.CustomAccessibilityAction
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.customActions
+import androidx.compose.ui.semantics.disabled
 import androidx.compose.ui.semantics.onClick
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.text.font.FontWeight
@@ -120,7 +120,10 @@ fun NearbyStopCard(
                     r.departures.map { d ->
                         CustomAccessibilityAction(passageLabel(r, d, formatter, res)) { onOpenPassage(r, d); true }
                     }
-                } + CustomAccessibilityAction(refreshLabel) { if (!refreshing) onRefresh(); true } // toujours la dernière
+                } + listOfNotNull(
+                    // Toujours la dernière ; absente pendant l'actualisation (elle ne ferait rien).
+                    CustomAccessibilityAction(refreshLabel) { onRefresh(); true }.takeIf { !refreshing },
+                )
             },
         shape = MaterialTheme.shapes.medium,
         color = MaterialTheme.colorScheme.surfaceVariant,

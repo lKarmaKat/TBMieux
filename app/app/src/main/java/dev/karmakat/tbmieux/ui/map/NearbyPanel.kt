@@ -233,9 +233,9 @@ class NearbyActions(
     val onUserMovedMap: () -> Unit = {},
     /** « Effacer ma position » (bouton du cran réduit ; la liste a le sien). */
     val onClearLocation: () -> Unit = {},
-    /** Passage touché dans une carte d'arrêt (C7 T6, D9) : groupe, couple, course annoncée (`journeyRef`). */
     /** ↻ d'un groupe (C7 T7). */
     val onRefreshGroup: (groupRef: String) -> Unit = {},
+    /** Passage touché dans une carte d'arrêt (C7 T6, D9) : groupe, couple, course annoncée (`journeyRef`). */
     val onOpenPassage: (groupRef: String, key: dev.karmakat.tbmieux.domain.CoupleKey, journeyRef: String?) -> Unit = { _, _, _ -> },
 )
 

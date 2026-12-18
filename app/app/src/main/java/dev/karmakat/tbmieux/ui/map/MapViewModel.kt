@@ -146,7 +146,6 @@ class MapViewModel(
     private val nearbyLoopInterval: Duration? = nearbyRefreshInterval?.takeIf { !it.isZero && !it.isNegative }?.let { maxOf(it, MIN_REFRESH_GAP) }
     private var nearbyForeground = true
     private var nearbyRowsJob: Job? = null
-    private val groupRefreshJobs = HashMap<String, Job>()
     private var passageJob: Job? = null
     private var nearbyRowsKey: List<List<String>>? = null
     private var cameraId = 0L
@@ -252,13 +251,23 @@ class MapViewModel(
      * actualisation par quai via [RefreshDepartures.refreshQuays] (plafond de 15 s, 3 en parallèle) puis lecture du cache
      * (`observe`) combinée aux messages du réseau. Ne repart que si les groupes changent ou si le volet se rouvre. Un échec garde
      * le cache précédent ; un quai qui disparaît du cache pendant que le volet est ouvert est actualisé de nouveau (même plafond).
-     * Jamais d'appel direct à l'API ; pas de boucle (T7).
+     * Jamais d'appel direct à l'API.
+     *
+     * Boucle (T7, D8) : tant que le volet est VISIBLE, un rafraîchissement par cycle de `nearbyRefreshInterval`. Visible = cran
+     * mi-hauteur ou plein, écran au premier plan, aucune fiche d'arrêt ouverte (elle recouvre le volet) et « Ma position » non
+     * affiché (sa liste remplace celle du centre). Sinon le job, boucle comprise, est annulé ; chaque retour à la visibilité (cran,
+     * premier plan, fermeture de la fiche, position effacée) rappelle cette fonction et relance un chargement puis la boucle.
      */
+    private fun nearbyVisible(): Boolean {
+        val st = _state.value
+        return st.nearbyDetent != SheetDetent.Collapsed && nearbyForeground && st.sheet == null && st.userFix == null
+    }
+
     private fun startNearbyRows() {
         val cache = departureCache ?: return
         if (pickMode) return
         // Volet visible = cran mi-hauteur ou plein ET écran au premier plan (D8) ; sinon plus de chargement ni de boucle.
-        if (_state.value.nearbyDetent == SheetDetent.Collapsed || !nearbyForeground) {
+        if (!nearbyVisible()) {
             nearbyRowsJob?.cancel()
             nearbyRowsKey = null
             _state.update { it.copy(nearbyPending = emptySet()) }
@@ -371,7 +380,7 @@ class MapViewModel(
         val group = _state.value.nearby.firstOrNull { it.stopPointRef == groupRef } ?: return
         if (refreshDepartures == null || groupRef in _state.value.nearbyRefreshing) return
         _state.update { it.copy(nearbyRefreshing = it.nearbyRefreshing + groupRef) }
-        groupRefreshJobs[groupRef] = viewModelScope.launch {
+        viewModelScope.launch {
             try {
                 refreshQuaysSafely(group.quayRefs.toSet(), force = true)
             } finally {
@@ -540,6 +549,7 @@ class MapViewModel(
                 is LocationResult.Found -> {
                     _state.update { it.copy(locate = LocateStatus.Idle, userFix = result.fix, userNearby = nearbyGroups(it.stops, result.fix.point)) }
                     moveCamera(result.fix.point, USER_ZOOM, _state.value.cover, follow = true)
+                    startNearbyRows()
                 }
                 LocationResult.Disabled -> fail(LocateFailure.Disabled)
                 LocationResult.Unavailable -> fail(LocateFailure.Unavailable)
@@ -558,6 +568,7 @@ class MapViewModel(
     fun clearLocation() {
         locateJob?.cancel()
         _state.update { it.copy(userFix = null, userNearby = emptyList(), locate = LocateStatus.Idle, following = false) }
+        startNearbyRows()
     }
 
     /** Message de position fermé. */
@@ -651,6 +662,7 @@ class MapViewModel(
         timetableJob?.cancel()
         courseJob?.cancel()
         _state.update { it.copy(sheet = StopSheet(stop), route = null, severalQuays = false, now = clock.instant(), following = false) }
+        startNearbyRows()
         startTicker()
         sheetJob = viewModelScope.launch {
             try {
@@ -686,6 +698,7 @@ class MapViewModel(
         courseJob?.cancel()
         tickJob?.cancel()
         _state.update { it.copy(sheet = null, route = null) }
+        startNearbyRows()
     }
 
     private suspend fun buildCouples(stop: MapStop): List<Couple> =

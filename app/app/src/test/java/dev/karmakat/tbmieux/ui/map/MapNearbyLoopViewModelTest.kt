@@ -45,6 +45,7 @@ class MapNearbyLoopViewModelTest {
         }
     }
     private val interval = Duration.ofSeconds(30)
+    private val location = dev.karmakat.tbmieux.testutil.FakeLocationProvider()
 
     private fun viewModel() = MapViewModel(
         pickMode = false,
@@ -59,6 +60,7 @@ class MapNearbyLoopViewModelTest {
         departureCache = cache,
         refreshDepartures = RefreshDepartures(source, cache, FakeFavoriteRepository(), clock),
         nearbyRefreshInterval = interval,
+        locationProvider = location,
     )
 
     private var opened: MapViewModel? = null
@@ -102,10 +104,9 @@ class MapNearbyLoopViewModelTest {
         assertEquals(before, source.calls.size)
         vm.setNearbyDetent(SheetDetent.Half)
         runCurrent()
-        assertTrue("la reouverture rafraichit", source.calls.size > before)
-        val reopened = source.calls.size
+        assertEquals("la reouverture rafraichit les 4 quais", before + 4, source.calls.size)
         cycle()
-        assertTrue("la boucle est repartie", source.calls.size > reopened)
+        assertEquals("la boucle est repartie : un cycle, 4 quais", before + 8, source.calls.size)
         vm.setNearbyDetent(SheetDetent.Collapsed)
     }
 
@@ -137,10 +138,11 @@ class MapNearbyLoopViewModelTest {
         opened = vm
         runCurrent(); vm.toggleNearby(); runCurrent()
         assertEquals(4, source.calls.size)
-        advanceTimeBy(10_000); runCurrent()
+        // Releve a 15 s : a 14 s l'horloge ne permet pas encore un second appel, a 16 s oui, un seul par quai.
+        clock.advance(Duration.ofSeconds(14)); advanceTimeBy(14_000); runCurrent()
         assertEquals("pas avant 15 s", 4, source.calls.size)
-        cycle(Duration.ofSeconds(16))
-        assertEquals(8, source.calls.size)
+        clock.advance(Duration.ofSeconds(2)); advanceTimeBy(2_000); runCurrent()
+        assertEquals("un cycle a 15 s, un appel par quai", 8, source.calls.size)
         vm.setNearbyDetent(SheetDetent.Collapsed)
     }
 
@@ -159,6 +161,53 @@ class MapNearbyLoopViewModelTest {
         assertEquals(16, source.calls.size)
         assertTrue(vm.uiState.value.nearbyRows.isNotEmpty())
         vm.setNearbyDetent(SheetDetent.Collapsed)
+    }
+
+    @Test
+    fun `cache deja rempli puis echec - le cache est garde, nouvel essai au cycle suivant seulement`() = loopTest {
+        val vm = started()
+        val rows = vm.uiState.value.nearbyRows
+        assertTrue(rows.isNotEmpty())
+        for (ref in source.batches.keys) source.errors[ref] = DepartureFetchException(RefreshFailure.Network, "hors ligne")
+        cycle()
+        assertEquals("un essai par quai", 8, source.calls.size)
+        assertTrue("les lignes restent affichees", vm.uiState.value.nearbyRows.values.flatten().any { it.departures.isNotEmpty() })
+        cycle()
+        assertEquals("un seul essai de plus au cycle suivant", 12, source.calls.size)
+        source.errors.clear()
+        cycle()
+        assertEquals(16, source.calls.size)
+    }
+
+    @Test
+    fun `fiche ouverte pendant la boucle - plus d'appel derriere la fiche, reprise a la fermeture`() = loopTest {
+        val vm = started()
+        assertEquals(4, source.calls.size)
+        vm.selectStop(manege.stopPointRef)
+        runCurrent()
+        val withSheet = source.calls.size
+        cycle(Duration.ofSeconds(120))
+        assertEquals("aucun releve des groupes pendant que la fiche couvre le volet", withSheet, source.calls.size)
+        vm.closeSheet()
+        runCurrent()
+        assertEquals("la fermeture relance un chargement des 4 quais", withSheet + 4, source.calls.size)
+        cycle()
+        assertEquals("puis la boucle", withSheet + 8, source.calls.size)
+    }
+
+    @Test
+    fun `Ma position affichee - la boucle s'arrete, elle repart quand la position est effacee`() = loopTest {
+        location.result = dev.karmakat.tbmieux.domain.LocationResult.Found(dev.karmakat.tbmieux.domain.UserFix(MapScenario.manege.position, 25f))
+        val vm = started()
+        vm.locate()
+        runCurrent()
+        assertTrue(vm.uiState.value.userFix != null)
+        val before = source.calls.size
+        cycle(Duration.ofSeconds(120))
+        assertEquals(before, source.calls.size)
+        vm.clearLocation()
+        runCurrent()
+        assertTrue("la liste du centre revient et se recharge", source.calls.size > before)
     }
 
     @Test
@@ -198,12 +247,14 @@ class MapNearbyLoopViewModelTest {
     fun `donnees identiques - un nouveau releve ne change ni les lignes ni l'etat`() = loopTest {
         val vm = started()
         val before = vm.uiState.value
+        val calls = source.calls.size
         val seen = mutableListOf<dev.karmakat.tbmieux.domain.MapUiState>()
         val watcher = backgroundScope.launch(kotlinx.coroutines.test.UnconfinedTestDispatcher(testScheduler)) { vm.uiState.collect { seen += it } }
         // Meme horloge, memes passages : le releve force reecrit le cache sans rien changer a l'affichage.
         vm.refreshNearbyGroup(vm.uiState.value.nearby.first().stopPointRef)
         runCurrent()
         watcher.cancel()
+        assertTrue("le releve a bien interroge le reseau", source.calls.size > calls)
         assertEquals(before.nearbyRows, vm.uiState.value.nearbyRows)
         assertEquals("aucun changement visible : un seul etat observe", 1, seen.map { it.copy(nearbyRefreshing = emptySet()) }.distinct().size)
     }
