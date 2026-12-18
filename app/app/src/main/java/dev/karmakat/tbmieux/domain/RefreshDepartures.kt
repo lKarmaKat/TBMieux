@@ -82,10 +82,11 @@ data class RefreshProblem(
 
 /**
  * Actualise les passages de tous les favoris (specs/04 « Mutualisation des requêtes ») :
- * - une seule requête `stop-monitoring` par arrêt physique distinct ; `LineRef` envoyé seulement si l'arrêt n'a
- *   qu'une ligne favorite (sinon la réponse complète est filtrée côté client) ;
- * - seuls les passages des lignes favorites de l'arrêt sont conservés, **toutes directions confondues** : l'autre
- *   direction sert à détecter un favori « sens à vérifier » ; le filtrage par direction se fait à l'affichage ;
+ * - une seule requête `stop-monitoring` par arrêt physique distinct, toujours SANS `LineRef` (le cache est partagé avec le
+ *   volet des arrêts proches, C7 : un quai n'est jamais écrit partiellement) ; le coût `estimated-timetable` des favoris en
+ *   dépend (décision en attente, voir la fiche C7 T4) ;
+ * - toutes les lignes et directions du quai sont conservées (passages échus depuis plus de 2 min exclus) : l'autre
+ *   direction sert à détecter un favori « sens à vérifier » ; le filtrage par ligne et direction se fait à l'affichage ;
  * - un échec n'affecte que son arrêt (cache précédent conservé) ; les arrêts s'exécutent en parallèle, au plus
  *   [maxParallel] à la fois ; l'annulation de l'appelant annule les requêtes en cours et se propage ;
  * - plafond de charge : un arrêt actualisé depuis moins de [MIN_INTERVAL] est ignoré sauf `force` (geste explicite),
@@ -105,6 +106,9 @@ class RefreshDepartures(
     private class Success(val generation: Long, val at: Instant)
 
     private val lock = Mutex()
+
+    /** Verrou de [refreshQuays], distinct de [lock] : écritures transactionnelles par quai, `lastSuccess` concurrent, aucun quai partiel. */
+    private val quayLock = Mutex()
     private val generation = AtomicLong()
     private val lastSuccess = ConcurrentHashMap<String, Success>()
     private val _coverage = MutableStateFlow<Map<String, Set<String>>>(emptyMap())
@@ -134,8 +138,6 @@ class RefreshDepartures(
             try {
                 cache.retainStops(byStop.keys)
                 _coverage.update { it.filterKeys { stop -> stop in byStop } }
-                // Les quais purgés du cache ne sont plus « actualisés depuis moins de 15 s ».
-                lastSuccess.keys.retainAll(byStop.keys)
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
@@ -181,11 +183,11 @@ class RefreshDepartures(
     /**
      * Actualise des quais quelconques (volet des arrêts proches, C7), sans lien avec les favoris : toutes les lignes sont
      * conservées, rien n'est purgé hors passages échus, la couverture des favoris n'est pas touchée. Mêmes plafonds que
-     * [invoke] (15 s par quai sauf [force], [maxParallel] requêtes à la fois, verrou commun) ; un échec garde le cache du quai.
+     * [invoke] (15 s par quai sauf [force], [maxParallel] requêtes à la fois, verrou propre à ce chemin, qui ne bloque pas [invoke]) ; un échec garde le cache du quai.
      */
     suspend fun refreshQuays(stopPointRefs: Set<String>, force: Boolean = false): RefreshResult {
         val generationAtCall = generation.get()
-        return lock.withLock {
+        return quayLock.withLock {
             val now = clock.instant()
             val semaphore = Semaphore(maxParallel)
             val skipped = ConcurrentHashMap.newKeySet<String>()
@@ -195,7 +197,8 @@ class RefreshDepartures(
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
-                emptySet()
+                // Lecture impossible : pas de relance hors plafond, on s'en tient à la règle des 15 s.
+                stopPointRefs
             }
             val outcomes = coroutineScope {
                 stopPointRefs.map { stop ->
@@ -236,8 +239,10 @@ class RefreshDepartures(
         return !force && Duration.between(last.at, now) < MIN_INTERVAL
     }
 
-    /** `null` si l'arrêt a été actualisé, sinon la nature de l'échec. Ne capture jamais l'annulation. */
-    /** [lineRefs] : lignes favorites couvertes (suivi de couverture) ; `null` pour un quai hors favoris. Un quai est toujours écrit avec TOUTES ses lignes. */
+    /**
+     * `null` si l'arrêt a été actualisé, sinon la nature de l'échec. Ne capture jamais l'annulation. [lineRefs] : lignes favorites
+     * couvertes (suivi de couverture), `null` pour un quai hors favoris ; un quai est toujours écrit avec TOUTES ses lignes.
+     */
     private suspend fun refreshStop(stopPointRef: String, lineRefs: Set<String>?): RefreshFailure? {
         val batch = try {
             source.fetch(stopPointRef, null)

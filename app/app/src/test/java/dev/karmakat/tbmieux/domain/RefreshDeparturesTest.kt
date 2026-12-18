@@ -70,6 +70,9 @@ class RefreshDeparturesTest {
         fav("S2", "L1", "0"); fav("S2", "L2", "0") // deux lignes
         useCase()()
         val byStop = source.calls.associate { it.stopPointRef to it.lineRef }
+        assertEquals(1, source.calls.count { it.stopPointRef == "S1" })
+        assertEquals(1, source.calls.count { it.stopPointRef == "S2" })
+        assertTrue(byStop.containsKey("S1"))
         assertNull(byStop["S1"])
         assertNull(byStop["S2"])
     }
@@ -398,7 +401,7 @@ class RefreshDeparturesTest {
     }
 
     @Test
-    fun `refreshQuays concurrent avec invoke - verrou respecte, le quai deja actualise pendant l'attente est ignore`() = runTest {
+    fun `refreshQuays et invoke ne se bloquent pas l'un l'autre`() = runTest {
         fav("S1")
         val useCase = useCase()
         val started = CompletableDeferred<Unit>()
@@ -406,15 +409,14 @@ class RefreshDeparturesTest {
         source.beforeAnswer = { stop -> if (stop == "S1") { started.complete(Unit); release.await() } }
         val invoking = async { useCase() }
         started.await()
-        val quays = async { useCase.refreshQuays(setOf("S1", "Q")) }
+        // invoke attend toujours la réponse de S1 : le chemin des quais passe quand même.
+        val quays = async { useCase.refreshQuays(setOf("Q")) }
         runCurrent()
-        assertFalse(quays.isCompleted) // attend le verrou
+        assertTrue(quays.isCompleted)
+        assertEquals(setOf("Q"), quays.await().succeeded)
+        assertFalse(invoking.isCompleted)
         release.complete(Unit)
-        val first = invoking.await()
-        val second = quays.await()
-        assertEquals(setOf("S1"), first.succeeded)
-        assertEquals(setOf("S1"), second.skipped)
-        assertEquals(setOf("Q"), second.succeeded)
-        assertEquals(listOf("S1", "Q"), source.calls.map { it.stopPointRef })
+        assertEquals(setOf("S1"), invoking.await().succeeded)
+        assertEquals(setOf("S1", "Q"), cache.current.keys)
     }
 }
