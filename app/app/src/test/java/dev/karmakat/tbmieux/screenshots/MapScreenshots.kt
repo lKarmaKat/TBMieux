@@ -88,6 +88,48 @@ abstract class MapScreenshotBase(private val theme: String) {
 
     @Test
     fun fichePleinEcran() = capture("3-fiche-plein-ecran", base.copy(sheet = sheet(SheetDetent.Full)))
+
+    // --- Onglet « Proches » en cartes (C7 T8) ---------------------------------------------------------------------
+
+    private fun shown(minutes: Long, lateMinutes: Long = 0) = dev.karmakat.tbmieux.domain.DeparturePresenter().present(
+        dev.karmakat.tbmieux.domain.Departure(
+            MapScenario.l34.lineRef, "0", null, "J$minutes",
+            MapScenario.now.plusSeconds((minutes + lateMinutes) * 60), MapScenario.now.plusSeconds(minutes * 60),
+        ),
+        MapScenario.now,
+    )!!
+
+    private fun row(
+        couple: Couple,
+        vararg minutes: Long,
+        late: Long = 0,
+        perturbation: Boolean = false,
+        updatedAt: java.time.LocalTime? = null,
+    ) = dev.karmakat.tbmieux.domain.StopRow(
+        couple = couple,
+        departures = minutes.map { dev.karmakat.tbmieux.domain.StopRowDeparture(shown(it, late), late > 0) },
+        emptyReason = null, unavailable = false, missingQuays = false, perturbation = perturbation, dimmed = false, updatedAt = updatedAt,
+    )
+
+    private val chut = NearbyGroup("Avenue du Chut", "Q-CHUT", 120, listOf(MapScenario.l34), 2, listOf("Q-CHUT", "Q-CHUT2"))
+    private val casals = NearbyGroup("Pablo Casals", "Q-CASALS", 210, listOf(MapScenario.l34), 1, listOf("Q-CASALS"))
+    private val toMerignac = Couple(CoupleKey(MapScenario.l34.lineRef, "0"), MapScenario.l34, "Mérignac Les Pins")
+    private val toTalence = Couple(CoupleKey(MapScenario.l34.lineRef, "1"), MapScenario.l34, "Talence Peixotto")
+
+    private fun proches(detent: SheetDetent) = base.copy(
+        nearbyDetent = detent,
+        nearby = listOf(chut, casals),
+        nearbyRows = mapOf(
+            chut.stopPointRef to listOf(row(toMerignac, 4, 11, 80, perturbation = true), row(toTalence, 8, 15, 30, late = 2)),
+            casals.stopPointRef to listOf(row(toMerignac, 9, 17, 31, updatedAt = java.time.LocalTime.of(23, 1))),
+        ),
+    )
+
+    @Test
+    fun prochesMiHauteur() = capture("5-proches-mi-hauteur", proches(SheetDetent.Half))
+
+    @Test
+    fun prochesPleinEcran() = capture("6-proches-plein-ecran", proches(SheetDetent.Full))
 }
 
 @RunWith(RobolectricTestRunner::class)

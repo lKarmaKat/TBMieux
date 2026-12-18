@@ -30,6 +30,8 @@ object ScreenshotSupport {
 
     /** Maquette de chaque écran capturé (préfixe de nom), pour la relecture : voir specs/06 §Captures. */
     val MOCKUPS = mapOf(
+        "carte-5-proches-mi-hauteur" to "specs/carte/maquette-volet-arrets.html (Proches, rendu à part)",
+        "carte-6-proches-plein-ecran" to "specs/carte/maquette-volet-arrets.html (Proches, rendu à part)",
         "carte-1-arrets-proches" to "specs/carte/maquette-*-1-arret.png",
         "carte-2-fiche-mi-hauteur" to "specs/carte/fiche-*-1-fiche-mi-hauteur.png",
         "carte-4-fiche-un-sens" to "specs/carte/fiche-*-1-fiche-mi-hauteur.png",

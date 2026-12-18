@@ -18,6 +18,8 @@ MAPPING = {
     "carte-2-fiche-mi-hauteur": "specs/carte/fiche-{t}-1-fiche-mi-hauteur.png",
     "carte-3-fiche-plein-ecran": "specs/carte/fiche-{t}-2-fiche-plein-ecran.png",
     "carte-4-fiche-un-sens": "specs/carte/fiche-{t}-1-fiche-mi-hauteur.png",
+    "carte-5-proches-mi-hauteur": "specs/captures/maquettes/maquette-volet-arrets-proches-{t}.png",
+    "carte-6-proches-plein-ecran": "specs/captures/maquettes/maquette-volet-arrets-proches-{t}.png",
     "widget-1-compact": None,
     "widget-2-compact-large": None,
     "widget-3-compact-alerte": None,
