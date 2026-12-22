@@ -39,7 +39,7 @@
 | Favoris obsolètes | `ReferentielDao.replaceAll`, `ui/favorites` | S7 |
 | Couleurs des lignes | `domain/LineColors` (table de repli), `ui/common/LineBadge` ; couleurs officielles du GTFS telles quelles, texte blanc, mêmes en sombre | S8, S10, C10 |
 | Forme des pastilles (mode de ligne) | `domain/LineMode` (`route_type`), `ui/common/LineBadge` (`LocalLineModes`, fourni par `TbmNavHost`) | C10 |
-| Marqueurs d'arrêt, tracés des trams, ligne sélectionnée | `domain/MapMarkers` (`stopMarkers`, `lineStopsOf`, `lineRingsOf`), champs `markers` / `tramTraces` / `line` de `MapSurfaceModel`, images `ui/map/MapMarkerImages` ; palette fixe `TbmMapTheme` (`ui/theme`) | C10 |
+| Marqueurs d'arrêt, tracés des trams, ligne sélectionnée | `domain/MapMarkers` (`stopMarkers`, `lineStopsOf`, `lineRingsOf`), champs `markers` / `tramTraces` / `line` de `MapSurfaceModel`, images `ui/map/MapMarkerImages` ; palette fixe `TbmMapTheme` (`ui/theme`) ; aucun regroupement de marqueurs, rien sous `MIN_STOP_ZOOM` hors tracés et anneaux (spec 13 E8) | C10 |
 | Trajets : édition | `ui/trips/TripsScreen`, `TripEditScreen`, `TripEditViewModel`, `domain/Trip` | S9a |
 | Calcul des itinéraires | `domain/TripCalculator`, `domain/ComputeTripResults`, `EstimatedTimetableRepository` | S9b |
 | Détail d'un trajet | `ui/trips/TripDetailScreen`, `TripDetailViewModel`, `TripDetailPresenter` | S9b |

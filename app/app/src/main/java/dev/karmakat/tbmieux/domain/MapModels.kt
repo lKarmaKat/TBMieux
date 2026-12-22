@@ -22,11 +22,8 @@ object MapDefaults {
     /** Zoom initial : un quartier. */
     const val DEFAULT_ZOOM = 14.5
 
-    /** Sous ce zoom, aucun arrêt individuel n'est dessiné : la carte n'affiche que des groupes à chiffres (D4), sans pastille. */
+    /** Sous ce zoom, aucun arrêt n'est dessiné (spec 13, E8 : aucune bulle de regroupement) ; les tracés des trams restent. */
     const val MIN_STOP_ZOOM = 14.0
-
-    /** Dernier zoom regroupé en amas : à partir de [MIN_STOP_ZOOM] chaque marqueur est visible (spec 13, E1 et E2). */
-    const val CLUSTER_MAX_ZOOM = 13
 
     /** Zoom d'un arrêt choisi (recherche, dernier arrêt vu) : le quai réel est identifiable. */
     const val STOP_ZOOM = 17.0

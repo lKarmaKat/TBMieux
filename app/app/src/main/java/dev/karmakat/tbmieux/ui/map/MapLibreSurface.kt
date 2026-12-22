@@ -44,7 +44,6 @@ import org.maplibre.android.style.layers.FillLayer
 import org.maplibre.android.style.layers.LineLayer
 import org.maplibre.android.style.layers.PropertyFactory
 import org.maplibre.android.style.layers.SymbolLayer
-import org.maplibre.android.style.sources.GeoJsonOptions
 import org.maplibre.android.style.sources.GeoJsonSource
 import org.maplibre.geojson.Feature
 import org.maplibre.geojson.FeatureCollection
@@ -77,10 +76,10 @@ object MapStyles {
 }
 
 /** Jetons de couleur de la spec 8 pour les pastilles d'arrêt. */
-private class StopPalette(val fill: String, val stroke: String, val clusterText: String, val bubbleText: String, val bubbleHalo: String, val busStroke: String) {
+private class StopPalette(val stroke: String, val bubbleText: String, val bubbleHalo: String, val busStroke: String) {
     companion object {
         fun of(dark: Boolean) =
-            if (dark) StopPalette("#18212C", "#7DB4EE", "#0C1118", "#FFFFFF", "#12161C", "#FFFFFF") else StopPalette("#FFFFFF", "#0B5CAD", "#FFFFFF", "#0B1220", "#FFFFFF", "#0B1220")
+            if (dark) StopPalette("#7DB4EE", "#FFFFFF", "#12161C", "#FFFFFF") else StopPalette("#0B5CAD", "#0B1220", "#FFFFFF", "#0B1220")
     }
 }
 
@@ -127,7 +126,7 @@ private object TripGeoJson {
 }
 
 /**
- * Carte MapLibre (OpenFreeMap). Arrêts en source GeoJSON avec amas natifs, tracé du couple sélectionné en couche de ligne.
+ * Carte MapLibre (OpenFreeMap). Arrêts en source GeoJSON sans regroupement, tracé du couple sélectionné en couche de ligne.
  * Non testable sous Robolectric (bibliothèque native) : toute la logique est dans [MapViewModel] ; ce composable ne fait que
  * dessiner l'état et rapporter les touchers.
  */
@@ -300,7 +299,7 @@ class MapLibreSurface : MapSurface {
             }
         }
 
-        // Marqueurs d'arrêt (amas natifs) : images et JSON construits hors du thread principal.
+        // Marqueurs d'arrêt (sans regroupement) : images et JSON construits hors du thread principal.
         LaunchedEffect(map, styleVersion, model.markers) {
             val m = map ?: return@LaunchedEffect
             val markers = model.markers
@@ -472,7 +471,7 @@ class MapLibreSurface : MapSurface {
         AndroidView(factory = { mapView }, modifier = modifier)
     }
 
-    /** [withText] faux (style de repli sans police) : aucune couche de texte, les amas s'affichent sans leur nombre. */
+    /** [withText] faux (style de repli sans police) : aucune couche de texte. */
     private fun installLayers(context: Context, style: Style, palette: StopPalette, withText: Boolean) {
         // Tracés des trams, fins, sous tout le reste.
         style.addSource(GeoJsonSource(TRACES_SOURCE, FeatureCollection.fromFeatures(emptyList<Feature>())))
@@ -511,43 +510,18 @@ class MapLibreSurface : MapSurface {
                 PropertyFactory.circleStrokeWidth(3f),
             ),
         )
-        style.addSource(
-            GeoJsonSource(
-                STOPS_SOURCE,
-                FeatureCollection.fromFeatures(emptyList<Feature>()),
-                GeoJsonOptions().withCluster(true).withClusterMaxZoom(MapDefaults.CLUSTER_MAX_ZOOM).withClusterRadius(44),
-            ),
-        )
-        val hasCount = Expression.has("point_count")
-        style.addLayer(
-            CircleLayer(CLUSTER_LAYER, STOPS_SOURCE).withFilter(hasCount).withProperties(
-                PropertyFactory.circleColor(palette.stroke),
-                PropertyFactory.circleRadius(
-                    Expression.step(Expression.get("point_count"), Expression.literal(15f), Expression.stop(10, 18f), Expression.stop(50, 22f)),
-                ),
-            ), // groupes à chiffres : à tout zoom (sous 14, seuls les groupes sont dessinés)
-        )
-        if (withText) {
-            style.addLayer(
-                SymbolLayer(CLUSTER_COUNT_LAYER, STOPS_SOURCE).withFilter(hasCount).withProperties(
-                    PropertyFactory.textField(Expression.get("point_count_abbreviated")),
-                    PropertyFactory.textFont(arrayOf("Noto Sans Bold")),
-                    PropertyFactory.textSize(13f),
-                    PropertyFactory.textColor(palette.clusterText),
-                    PropertyFactory.textAllowOverlap(true),
-                ),
-            )
-        }
+        // Aucun regroupement (E8) : sous [MapDefaults.MIN_STOP_ZOOM] aucun arrêt, au-delà chaque marqueur.
+        style.addSource(GeoJsonSource(STOPS_SOURCE, FeatureCollection.fromFeatures(emptyList<Feature>())))
         // Arrêt sélectionné sans ligne (sens encore inconnu) : halo sous son marqueur.
         style.addLayer(
             CircleLayer(SELECTED_LAYER, STOPS_SOURCE).withFilter(Expression.eq(Expression.get("ref"), Expression.literal(""))).withProperties(
                 PropertyFactory.circleColor(palette.stroke),
                 PropertyFactory.circleOpacity(0.35f),
                 PropertyFactory.circleRadius(18f),
-            ).also { it.minZoom = MapDefaults.MIN_STOP_ZOOM.toFloat() }, // rien d'individuel sous le zoom 14 (D4)
+            ).also { it.minZoom = MapDefaults.MIN_STOP_ZOOM.toFloat() }, // aucun arrêt sous le zoom 14 (E8)
         )
         style.addLayer(
-            SymbolLayer(STOP_LAYER, STOPS_SOURCE).withFilter(Expression.not(hasCount)).withProperties(
+            SymbolLayer(STOP_LAYER, STOPS_SOURCE).withProperties(
                 PropertyFactory.iconImage(Expression.get("icon")),
                 PropertyFactory.iconAllowOverlap(true),
                 PropertyFactory.iconIgnorePlacement(true),
@@ -705,7 +679,7 @@ class MapLibreSurface : MapSurface {
             return kotlin.math.hypot(screen.x - point.x, screen.y - point.y)
         }
         val bus = map.queryRenderedFeatures(area, BUS_LAYER).minByOrNull { distance(it) ?: Float.MAX_VALUE }
-        val other = map.queryRenderedFeatures(area, TRIP_MARKER_LAYER, SELECTED_LAYER, STOP_LAYER, RING_LAYER, CLUSTER_LAYER).mapNotNull(::distance).minOrNull()
+        val other = map.queryRenderedFeatures(area, TRIP_MARKER_LAYER, SELECTED_LAYER, STOP_LAYER, RING_LAYER).mapNotNull(::distance).minOrNull()
         val busId = bus?.takeIf { busIsCloser(distance(it), other) }?.getStringProperty("id")
         callbacks.onBusTapped(busId)
         if (busId != null) return
@@ -715,16 +689,9 @@ class MapLibreSurface : MapSurface {
             callbacks.onTripStepTapped(tripFeature.getNumberProperty("step").toInt())
             return
         }
-        val features = map.queryRenderedFeatures(area, SELECTED_LAYER, STOP_LAYER, RING_LAYER, CLUSTER_LAYER)
+        val features = map.queryRenderedFeatures(area, SELECTED_LAYER, STOP_LAYER, RING_LAYER)
         val feature = nearestIndex(features.map(::distance))?.let(features::get) ?: return
-        val ref = feature.getStringProperty("ref")
-        if (ref != null) {
-            callbacks.onStopTapped(ref)
-        } else if (feature.hasProperty("point_count")) {
-            // Amas : on se rapproche pour séparer les arrêts.
-            val target = (feature.geometry() as? Point)?.let { LatLng(it.latitude(), it.longitude()) } ?: latLng
-            map.animateCamera(CameraUpdateFactory.newLatLngZoom(target, map.cameraPosition.zoom + 2), CAMERA_ANIMATION_MS)
-        }
+        feature.getStringProperty("ref")?.let(callbacks.onStopTapped)
     }
 
     private companion object {
@@ -738,8 +705,6 @@ class MapLibreSurface : MapSurface {
         const val ROUTE_SOURCE = "route"
         const val ROUTE_LAYER = "route-line"
         const val STOPS_SOURCE = "stops"
-        const val CLUSTER_LAYER = "stops-cluster"
-        const val CLUSTER_COUNT_LAYER = "stops-cluster-count"
         const val STOP_LAYER = "stops-circle"
         const val SELECTED_LAYER = "stops-selected"
         const val TRIP_LINES_SOURCE = "trip-lines"
