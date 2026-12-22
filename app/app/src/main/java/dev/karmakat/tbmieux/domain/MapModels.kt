@@ -178,12 +178,26 @@ data class StopSheet(
     val course: CourseView? = null,
     /** Faux tant que les couples ne sont pas construits : « aucun couple » n'est pas encore une réponse. */
     val couplesReady: Boolean = false,
+    /** Quai sur lequel la fiche a été ouverte : identifie la fiche ; [stop] en change quand le couple choisi est d'un autre quai (C9). */
+    val openedRef: String = stop.stopPointRef,
+    /** Quai de chaque couple de la zone ; un couple absent est porté par le quai de [stop]. */
+    val quays: Map<CoupleKey, String> = emptyMap(),
+    /** Couples dont le GTFS confirme le quai : les passages observés ne les retirent pas. */
+    val confirmed: Set<CoupleKey> = emptySet(),
+    /** Passages des autres quais de la zone ; ceux du quai de [stop] sont dans [passages]. */
+    val otherPassages: Map<String, SheetPassages> = emptyMap(),
 ) {
     val selectedCouple: Couple? get() = couples.firstOrNull { it.key == selected }
 
+    /** Quai qui porte le couple [key]. */
+    fun quayOf(key: CoupleKey): String = quays[key] ?: stop.stopPointRef
+
+    /** Passages lus au quai du couple [key]. */
+    fun passagesFor(key: CoupleKey): SheetPassages = quayOf(key).let { if (it == stop.stopPointRef) passages else otherPassages[it] ?: SheetPassages.Loading }
+
     /** Passages d'un couple à l'instant [now] (règles de S3 : minutes, « Proche », heures au-delà, théorique signalé). */
     fun passagesOf(key: CoupleKey, now: Instant, presenter: DeparturePresenter, limit: Int): List<DepartureDisplay> =
-        passages.passagesOf(key, now, presenter, limit)
+        passagesFor(key).passagesOf(key, now, presenter, limit)
 
     fun ageAt(now: Instant): DataAge? =
         (passages as? SheetPassages.Loaded)?.let { DataAge.of(it.batch.responseAt, it.fetchedAt, now) }
@@ -285,8 +299,8 @@ data class MapUiState(
 
     /** Favori correspondant au couple [key] à l'arrêt de la fiche, `null` s'il n'existe pas. */
     fun favoriteOf(key: CoupleKey): Favorite? {
-        val stop = sheet?.stop ?: return null
-        return favorites.firstOrNull { it.stopPointRef == stop.stopPointRef && it.lineRef == key.lineRef && it.directionRef == key.directionRef }
+        val quay = sheet?.quayOf(key) ?: return null
+        return favorites.firstOrNull { it.stopPointRef == quay && it.lineRef == key.lineRef && it.directionRef == key.directionRef }
     }
 }
 

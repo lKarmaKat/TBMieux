@@ -50,7 +50,9 @@ import dev.karmakat.tbmieux.domain.StopRow
 import dev.karmakat.tbmieux.domain.StopSheet
 import dev.karmakat.tbmieux.domain.TimetableDates
 import dev.karmakat.tbmieux.domain.TripPrefill
+import dev.karmakat.tbmieux.domain.ZoneCouples
 import dev.karmakat.tbmieux.domain.ZoneGroups
+import dev.karmakat.tbmieux.domain.assignQuays
 import dev.karmakat.tbmieux.domain.buildStopCouples
 import dev.karmakat.tbmieux.domain.buildStopRows
 import dev.karmakat.tbmieux.domain.defaultHour
@@ -72,6 +74,7 @@ import kotlinx.coroutines.FlowPreview
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.TimeoutCancellationException
 import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
@@ -165,6 +168,8 @@ class MapViewModel(
     private var focusApplied = false
     /** Couple à sélectionner à l'ouverture de la prochaine fiche (celui du favori de [focus]). */
     private var preferredCouple: CoupleKey? = null
+    /** Le couple préféré est attesté au quai ouvert (favori, passage observé) : il y reste s'il y est desservi. */
+    private var preferredPinned = false
     private val alertRefresh = refreshAlerts?.let(::AlertRefreshLauncher)
 
     private val _events = Channel<MapEvent>(Channel.BUFFERED)
@@ -422,6 +427,7 @@ class MapViewModel(
         val stop = _state.value.stops.firstOrNull { it.stopPointRef == target.stopPointRef } ?: return
         focusApplied = true
         preferredCouple = CoupleKey(target.lineRef, target.directionRef)
+        preferredPinned = true
         moveCamera(stop.position, MapDefaults.STOP_ZOOM)
         selectStop(stop.stopPointRef)
     }
@@ -728,13 +734,71 @@ class MapViewModel(
             } catch (e: Exception) {
                 dev.karmakat.tbmieux.domain.Wheelchair.Unknown
             }
-            val wanted = preferredCouple?.takeIf { key -> couples.any { it.key == key } }
+            val preferred = preferredCouple
+            val zone = zoneCouples(stop, couples, preferred?.takeIf { preferredPinned })
             preferredCouple = null
-            updateSheet(stopPointRef) { it.copy(couples = couples, selected = wanted ?: couples.firstOrNull()?.key, wheelchair = wheelchair, couplesReady = true) }
+            preferredPinned = false
+            val wanted = preferred?.takeIf { key -> zone.couples.any { it.key == key } }
+            // À l'ouverture : un couple qui part du quai touché, à défaut un couple de ce quai.
+            val selected = wanted
+                ?: zone.couples.firstOrNull { it.key in zone.departing }?.key
+                ?: zone.couples.firstOrNull { zone.quays[it.key].let { q -> q == null || q == stopPointRef } }?.key
+                ?: zone.couples.firstOrNull()?.key
+            updateSheet(stopPointRef) { it.copy(couples = zone.couples, quays = zone.quays, confirmed = zone.confirmed, selected = selected, wheelchair = wheelchair, couplesReady = true) }
+            // Le couple demandé est porté par un autre quai : la fiche y passe.
+            selected?.let { key -> _state.value.sheet?.let { moveToQuay(it, key) } }
             // Plein écran demandé avant l'arrivée des couples : les horaires attendaient le couple sélectionné.
             _state.value.sheet?.timetable?.let { loadTimetable(it.date) }
             updateRoute()
-            fetchPassages(stop)
+            _state.value.sheet?.let(::fetchPassages)
+        }
+    }
+
+    /**
+     * Quai de chaque couple parmi les quais de la zone de [stop] (C9). Sans zone, sans horaires complets, en mode choisir une étape
+     * (l'arrêt renvoyé doit rester celui touché) ou si la lecture échoue : rien n'est résolu.
+     */
+    private suspend fun zoneCouples(stop: MapStop, couples: List<Couple>, pinned: CoupleKey?): ZoneCouples {
+        val unresolved = ZoneCouples(couples, emptyMap(), couples.map { it.key }.toSet())
+        val area = stop.areaRef
+        if (area == null || pickConstraint != null) return unresolved
+        return try {
+            if (!schedule.isAvailable() || schedule.isPartial()) return unresolved
+            val others = _state.value.stops
+                .filter { it.areaRef == area && it.stopPointRef != stop.stopPointRef }
+                .sortedBy { distanceMeters(stop.position, it.position) }
+                .map { it.stopPointRef }
+            val sequences = couples.associate { it.key to schedule.stopSequences(it.key.lineRef, it.key.directionRef) }
+            assignQuays(couples, stop.stopPointRef, others, sequences, pinned)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            unresolved
+        }
+    }
+
+    /** Si le couple [key] est d'un autre quai, la fiche passe sur ce quai (arrêt, passages, accessibilité). */
+    private fun moveToQuay(sheet: StopSheet, key: CoupleKey) {
+        val quayRef = sheet.quayOf(key)
+        if (quayRef == sheet.stop.stopPointRef) return
+        val quay = _state.value.stops.firstOrNull { it.stopPointRef == quayRef } ?: return
+        updateSheet(sheet.stop.stopPointRef) {
+            it.copy(
+                stop = quay,
+                wheelchair = dev.karmakat.tbmieux.domain.Wheelchair.Unknown,
+                passages = it.otherPassages[quayRef] ?: SheetPassages.Loading,
+                otherPassages = it.otherPassages - quayRef + (it.stop.stopPointRef to it.passages),
+            )
+        }
+        viewModelScope.launch {
+            val wheelchair = try {
+                gtfs.wheelchair(quayRef)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                return@launch
+            }
+            updateSheet(quayRef) { it.copy(wheelchair = wheelchair) }
         }
     }
 
@@ -765,57 +829,73 @@ class MapViewModel(
             },
         )
 
-    private fun fetchPassages(stop: MapStop) {
+    /** Une requête `stop-monitoring` par quai porteur d'un couple (le filtre par couple se fait à l'affichage). */
+    private fun fetchPassages(sheet: StopSheet) {
+        val opened = sheet.openedRef
+        val quays = (listOf(sheet.stop.stopPointRef) + sheet.couples.map { sheet.quayOf(it.key) }).distinct()
         fetchJob?.cancel()
         fetchJob = viewModelScope.launch {
-            _state.update { s -> s.copy(sheet = s.sheet?.takeIf { it.stop.stopPointRef == stop.stopPointRef }?.copy(refreshing = true) ?: s.sheet) }
-            val result = try {
-                // Une requête pour tout l'arrêt (toutes lignes) ; le filtre par couple se fait à l'affichage.
-                val batch = withTimeout(FETCH_TIMEOUT_MILLIS) { departures.fetch(stop.stopPointRef, null) }
-                SheetPassages.Loaded(batch, clock.instant())
-            } catch (e: TimeoutCancellationException) {
-                SheetPassages.Failed
-            } catch (e: CancellationException) {
-                throw e
-            } catch (e: Exception) {
-                SheetPassages.Failed
-            }
+            updateSession(opened) { it.copy(refreshing = true) }
+            val results = quays.map { quay -> async { quay to fetchQuay(quay) } }.awaitAll().toMap()
             val selectedBefore = _state.value.sheet?.selected
-            updateSheet(stop.stopPointRef) { sheet ->
-                val refined = (result as? SheetPassages.Loaded)?.let { refine(sheet, it.batch.departures) } ?: sheet
+            updateSession(opened) { current ->
                 // Un échec d'actualisation garde les passages déjà affichés ; sans passages, il est signalé.
-                val passages = if (result is SheetPassages.Failed && sheet.passages is SheetPassages.Loaded) sheet.passages else result
-                refined.copy(passages = passages, refreshing = false)
+                fun merge(before: SheetPassages?, result: SheetPassages) =
+                    if (result is SheetPassages.Failed && before is SheetPassages.Loaded) before else result
+                val here = current.stop.stopPointRef
+                val others = current.otherPassages.toMutableMap()
+                var passages = current.passages
+                results.forEach { (quay, result) ->
+                    if (quay == here) passages = merge(passages, result) else others[quay] = merge(others[quay], result)
+                }
+                refine(current.copy(passages = passages, otherPassages = others), results).copy(refreshing = false)
             }
-            // Le couple sélectionné peut changer avec les passages observés : les horaires affichés suivent.
+            // Le couple sélectionné peut changer avec les passages observés : le quai et les horaires affichés suivent.
             val selectedAfter = _state.value.sheet?.selected
             if (selectedBefore != selectedAfter) {
                 // Le couple a changé sous la fiche : le détail de course ouvert n'est plus celui du couple affiché.
                 courseJob?.cancel()
+                selectedAfter?.let { key -> _state.value.sheet?.let { moveToQuay(it, key) } }
                 _state.value.sheet?.timetable?.let { loadTimetable(it.date) }
             }
-            if (result is SheetPassages.Loaded) updateRoute()
+            if (results.values.any { it is SheetPassages.Loaded }) updateRoute()
             _state.update { it.copy(now = clock.instant()) }
         }
     }
 
+    private suspend fun fetchQuay(quayRef: String): SheetPassages = try {
+        val batch = withTimeout(FETCH_TIMEOUT_MILLIS) { departures.fetch(quayRef, null) }
+        SheetPassages.Loaded(batch, clock.instant())
+    } catch (e: TimeoutCancellationException) {
+        SheetPassages.Failed
+    } catch (e: CancellationException) {
+        throw e
+    } catch (e: Exception) {
+        SheetPassages.Failed
+    }
+
     /**
      * Précise les couples avec les passages observés : le terminus (`DirectionName`) prime sur le libellé connu, et un sens qu'aucun
-     * passage n'a été observé pour une ligne qui en a dans l'autre sens n'est pas proposé (l'arrêt ne le dessert pas).
+     * passage n'a été observé pour une ligne qui en a dans l'autre sens n'est pas proposé (l'arrêt ne le dessert pas). Chaque couple
+     * est jugé sur les passages de son quai ; un couple dont le GTFS confirme le quai n'est jamais retiré.
      */
-    private fun refine(sheet: StopSheet, observed: List<Departure>): StopSheet {
-        val dirsByLine = observed.groupBy({ it.lineRef }, { it.directionRef }).mapValues { it.value.toSet() }
+    private fun refine(sheet: StopSheet, results: Map<String, SheetPassages>): StopSheet {
+        fun observedAt(key: CoupleKey) = (results[sheet.quayOf(key)] as? SheetPassages.Loaded)?.batch?.departures.orEmpty()
         val couples = sheet.couples
-            .filter { c -> dirsByLine[c.key.lineRef].let { dirs -> dirs == null || c.key.directionRef in dirs } }
+            .filter { c ->
+                if (c.key in sheet.confirmed) return@filter true
+                val dirs = observedAt(c.key).filter { it.lineRef == c.key.lineRef }.map { it.directionRef }.toSet()
+                dirs.isEmpty() || c.key.directionRef in dirs
+            }
             .map { c ->
-                val name = observed.firstNotNullOfOrNull {
+                val name = observedAt(c.key).firstNotNullOfOrNull {
                     if (it.lineRef == c.key.lineRef && it.directionRef == c.key.directionRef) it.directionName?.takeIf(String::isNotBlank) else null
                 }
                 if (name != null) c.copy(label = name, spokenLabel = null) else c
             }
         val selected = sheet.selected?.takeIf { key -> couples.any { it.key == key } }
             // Le premier couple qui a un passage, sinon le premier.
-            ?: couples.firstOrNull { c -> observed.any { it.lineRef == c.key.lineRef && it.directionRef == c.key.directionRef } }?.key
+            ?: couples.firstOrNull { c -> observedAt(c.key).any { it.lineRef == c.key.lineRef && it.directionRef == c.key.directionRef } }?.key
             ?: couples.firstOrNull()?.key
         // Un autre couple sélectionné ferme le détail de course ouvert (même règle que `selectCouple`).
         return sheet.copy(couples = couples, selected = selected, course = if (selected == sheet.selected) sheet.course else null)
@@ -827,6 +907,7 @@ class MapViewModel(
         passageJob?.cancel()
         courseJob?.cancel()
         updateSheet(sheet.stop.stopPointRef) { it.copy(selected = key, course = null) }
+        _state.value.sheet?.let { moveToQuay(it, key) }
         viewModelScope.launch { updateRoute() }
         // Les horaires affichés sont ceux du couple : on les recharge pour le nouveau sens, au même jour.
         sheet.timetable?.let { loadTimetable(it.date) }
@@ -843,13 +924,21 @@ class MapViewModel(
         if (sheet.refreshing) return
         val loaded = sheet.passages as? SheetPassages.Loaded
         if (loaded != null && Duration.between(loaded.fetchedAt, clock.instant()) < minRefreshGap) return
-        fetchPassages(sheet.stop)
+        fetchPassages(sheet)
     }
 
     private fun updateSheet(stopPointRef: String, transform: (StopSheet) -> StopSheet) {
         _state.update { state ->
             val sheet = state.sheet ?: return@update state
             if (sheet.stop.stopPointRef != stopPointRef) state else state.copy(sheet = transform(sheet))
+        }
+    }
+
+    /** Comme [updateSheet], pour la fiche ouverte sur [openedRef], quel que soit le quai affiché depuis. */
+    private fun updateSession(openedRef: String, transform: (StopSheet) -> StopSheet) {
+        _state.update { state ->
+            val sheet = state.sheet ?: return@update state
+            if (sheet.openedRef != openedRef) state else state.copy(sheet = transform(sheet))
         }
     }
 
@@ -1011,8 +1100,8 @@ class MapViewModel(
         val sheet = _state.value.sheet ?: return
         val table = sheet.timetable ?: return
         if (importJob?.isActive == true || !table.canRetryImport) return
-        val stopRef = sheet.stop.stopPointRef
-        updateSheet(stopRef) { it.copy(timetable = table.copy(importing = true)) }
+        val opened = sheet.openedRef
+        updateSession(opened) { it.copy(timetable = table.copy(importing = true)) }
         importJob = viewModelScope.launch {
             try {
                 retryImport?.invoke()
@@ -1022,7 +1111,7 @@ class MapViewModel(
                 // Échec réseau ou archive invalide : le cache est intact, la relecture dit où l'on en est.
             }
             val date = _state.value.sheet?.timetable?.date
-            updateSheet(stopRef) { s -> s.copy(timetable = s.timetable?.copy(importing = false)) }
+            updateSession(opened) { s -> s.copy(timetable = s.timetable?.copy(importing = false)) }
             if (date != null) loadTimetable(date)
         }
     }
@@ -1092,6 +1181,7 @@ class MapViewModel(
             // Quai inconnu : rien n'est posé (un couple préféré resterait pour une ouverture ultérieure).
             if (_state.value.stops.none { it.stopPointRef == quayRef }) return@launch
             preferredCouple = key
+            preferredPinned = found != null
             openStopSheet(quayRef)
             val departure = found?.second ?: return@launch
             sheetJob?.join()
@@ -1135,10 +1225,10 @@ class MapViewModel(
             try {
                 favorites.add(
                     NewFavorite(
-                        stopPointRef = sheet.stop.stopPointRef,
+                        stopPointRef = sheet.quayOf(key),
                         lineRef = key.lineRef,
                         directionRef = key.directionRef,
-                        stopName = sheet.stop.name,
+                        stopName = state.stops.firstOrNull { it.stopPointRef == sheet.quayOf(key) }?.name ?: sheet.stop.name,
                         lineCode = couple.line.code,
                         directionLabel = couple.label,
                     ),

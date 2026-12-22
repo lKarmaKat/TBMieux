@@ -30,3 +30,50 @@ suspend fun buildStopCouples(
     val wanted = constraint?.let { c -> result.filter { it.key.directionRef == c.directionRef } }
     return if (wanted.isNullOrEmpty()) result else wanted
 }
+
+/**
+ * Quai de chaque couple d'une zone (C9) : [couples] = couples gardés, [quays] = quai qui porte chacun, [departing] = couples qui
+ * partent du quai touché. [quays] vide : rien n'est résolu, tous les couples restent sur le quai touché.
+ * [confirmed] = couples dont le GTFS confirme le quai.
+ */
+data class ZoneCouples(
+    val couples: List<Couple>,
+    val quays: Map<CoupleKey, String>,
+    val departing: Set<CoupleKey>,
+    val confirmed: Set<CoupleKey> = emptySet(),
+)
+
+/**
+ * Attribue à chaque couple le quai de la zone qui le dessert, d'après les [sequences] d'arrêts du GTFS. Priorité : le quai
+ * [touched] s'il en part, sinon un autre quai ([others], du plus proche au plus lointain) d'où il part, sinon un quai où il ne
+ * fait que se terminer (le quai touché d'abord). Un couple sans séquence reste sur le quai touché ; un couple qu'aucun quai de la
+ * zone ne dessert est écarté. [pinned] (favori ou passage observé) reste sur le quai touché s'il y est desservi. Si plus aucun
+ * couple ne reste (quais inconnus du GTFS), rien n'est résolu.
+ */
+fun assignQuays(
+    couples: List<Couple>,
+    touched: String,
+    others: List<String>,
+    sequences: Map<CoupleKey, List<List<String>>>,
+    pinned: CoupleKey? = null,
+): ZoneCouples {
+    val quays = LinkedHashMap<CoupleKey, String>()
+    val departing = HashSet<CoupleKey>()
+    val zone = listOf(touched) + others
+    for (couple in couples) {
+        val key = couple.key
+        val known = sequences[key].orEmpty()
+        fun departs(quay: String) = known.any { it.indexOf(quay).let { i -> i >= 0 && i < it.lastIndex } }
+        fun serves(quay: String) = known.any { quay in it }
+        val quay = when {
+            known.isEmpty() -> touched
+            key == pinned && serves(touched) -> touched
+            else -> zone.firstOrNull(::departs) ?: zone.firstOrNull(::serves)
+        } ?: continue
+        quays[key] = quay
+        if (quay == touched && (known.isEmpty() || departs(touched))) departing += key
+    }
+    if (quays.isEmpty()) return ZoneCouples(couples, emptyMap(), couples.map { it.key }.toSet())
+    val confirmed = quays.keys.filter { sequences[it].orEmpty().isNotEmpty() }.toSet()
+    return ZoneCouples(couples.filter { it.key in quays }, quays, departing, confirmed)
+}

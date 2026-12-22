@@ -768,7 +768,8 @@ private fun StopSheetContent(
                     stopName = sheet.stop.name,
                     selected = couple.key == sheet.selected,
                     passages = sheet.passagesOf(couple.key, state.now, presenter, if (couple.key == sheet.selected) SELECTED_PASSAGES else SHEET_PASSAGES),
-                    status = sheet.passages,
+                    status = sheet.passagesFor(couple.key),
+                    otherQuay = sheet.quayOf(couple.key) != sheet.stop.stopPointRef,
                     starred = state.favoriteOf(couple.key) != null,
                     official = state.colors[couple.key.lineRef],
                     formatter = formatter,
@@ -831,6 +832,8 @@ private fun CoupleRow(
     selected: Boolean,
     passages: List<DepartureDisplay>,
     status: SheetPassages,
+    /** Couple d'un autre quai : son chargement et son échec ne sont pas dits par le bandeau de la fiche. */
+    otherQuay: Boolean,
     starred: Boolean,
     official: dev.karmakat.tbmieux.domain.RouteColors?,
     formatter: DepartureTextFormatter,
@@ -880,6 +883,11 @@ private fun CoupleRow(
                         }
                     }
                     status is SheetPassages.Loaded -> Text(stringResource(R.string.sheet_passages_none), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    otherQuay -> Text(
+                        stringResource(if (status is SheetPassages.Failed) R.string.sheet_passages_failed else R.string.sheet_passages_loading),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
                     else -> Unit
                 }
             }

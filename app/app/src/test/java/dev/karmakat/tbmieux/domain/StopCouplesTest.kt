@@ -74,4 +74,34 @@ class StopCouplesTest {
         assertEquals(listOf("MERIGNAC LES PINS", "TALENCE PEIXOTTO"), couples.map { it.label })
         assertEquals(listOf(null, null), couples.map { it.spokenLabel })
     }
+
+    private val k0 = CoupleKey("L1", "0")
+    private val k1 = CoupleKey("L1", "1")
+    private val both by lazy { build(listOf(l1)) }
+    private val sequences = mapOf(k0 to listOf(listOf("a", "q0", "z")), k1 to listOf(listOf("z", "q1", "a")))
+
+    @Test
+    fun `quais de la zone - chaque couple sur le quai qui le dessert, seul celui du quai touche en part`() {
+        val zone = assignQuays(both, "q1", listOf("q0"), sequences)
+        assertEquals(mapOf(k0 to "q0", k1 to "q1"), zone.quays)
+        assertEquals(setOf(k1), zone.departing)
+    }
+
+    @Test
+    fun `terminus au quai touche - un quai d ou il part passe devant, sinon il reste`() {
+        val ends = mapOf(k0 to listOf(listOf("a", "q1")), k1 to listOf(listOf("q0", "z")))
+        assertEquals("q1", assignQuays(both, "q1", listOf("q0"), ends).quays[k0])
+        val elsewhere = ends + (k0 to listOf(listOf("a", "q1"), listOf("q0", "z")))
+        assertEquals("q0", assignQuays(both, "q1", listOf("q0"), elsewhere).quays[k0])
+        assertEquals("q1", assignQuays(both, "q1", listOf("q0"), elsewhere, pinned = k0).quays[k0])
+    }
+
+    @Test
+    fun `couple desservi par aucun quai ecarte, sans sequence garde, quais inconnus rien n est resolu`() {
+        assertEquals(listOf(k1), assignQuays(both, "q1", emptyList(), sequences).couples.map { it.key })
+        assertEquals(mapOf(k0 to "q1", k1 to "q1"), assignQuays(both, "q1", emptyList(), sequences - k0).quays)
+        val unknown = assignQuays(both, "x", listOf("y"), sequences)
+        assertEquals(both, unknown.couples)
+        assertEquals(emptyMap<CoupleKey, String>(), unknown.quays)
+    }
 }
