@@ -40,6 +40,8 @@ data class Departure(
     val expectedAt: Instant?,
     /** Heure théorique. */
     val aimedAt: Instant?,
+    /** Terminus de cette course (SIRI `DestinationName`) ; non gardé en cache : `null` pour un passage relu de la base. */
+    val destinationName: String? = null,
 )
 
 /** Résultat d'un appel stop-monitoring : passages triés + horodatage de la réponse (âge de la donnée). */

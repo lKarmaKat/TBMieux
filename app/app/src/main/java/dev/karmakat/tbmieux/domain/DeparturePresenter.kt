@@ -96,6 +96,7 @@ data class DepartureDisplay(
     val realTime: Boolean,
     /** Écart prévu − théorique en minutes entières (+ : retard, − : avance) ; `null` si |écart| < 1 min ou inconnu. */
     val deviationMinutes: Int?,
+    val destinationName: String? = null,
 )
 
 /** « HH:mm » indépendant de la langue du système. */
@@ -181,6 +182,7 @@ class DeparturePresenter(private val zone: ZoneId = ParisZone) {
         return DepartureDisplay(
             journeyRef = departure.journeyRef,
             directionName = departure.directionName,
+            destinationName = departure.destinationName,
             label = label,
             clockTime = clock,
             at = target,

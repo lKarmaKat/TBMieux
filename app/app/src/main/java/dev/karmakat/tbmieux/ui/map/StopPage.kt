@@ -469,7 +469,7 @@ private fun NextPassagesCard(state: MapUiState, sheet: StopSheet) {
         }
         passages.forEachIndexed { index, passage ->
             if (index > 0) HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-            val destination = passage.directionName?.takeIf { it.isNotBlank() } ?: couple!!.label
+            val destination = passage.destinationName ?: couple!!.label
             val description = passageSpoken(destination, passage, formatter)
             Row(
                 Modifier.fillMaxWidth().defaultMinSize(minHeight = 48.dp).clearAndSetSemantics { contentDescription = description },
@@ -501,7 +501,7 @@ private fun StopPassagesCard(state: MapUiState, sheet: StopSheet, actions: StopP
             }
             for (i in 0 until maxOf(passages.size, 1)) {
                 val passage = passages.getOrNull(i)
-                val destination = passage?.directionName?.takeIf { it.isNotBlank() } ?: couple.label
+                val destination = passage?.destinationName ?: couple.label
                 val detail = if (passage != null) passageSpoken(destination, passage, formatter) else destination + ", " + stringResource(empty)
                 val description = stringResource(R.string.page_line_row_description, couple.line.code, detail)
                 Row(

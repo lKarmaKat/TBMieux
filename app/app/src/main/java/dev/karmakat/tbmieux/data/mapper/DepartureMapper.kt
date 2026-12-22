@@ -50,6 +50,7 @@ internal fun MonitoredStopVisitDto.toDeparture(): Departure? {
         journeyRef = journey.framedVehicleJourneyRef?.datedVehicleJourneyRef?.takeIf { it.isNotBlank() },
         expectedAt = expectedAt,
         aimedAt = aimedAt,
+        destinationName = journey.destinationName.firstNotNullOfOrNull { it.value?.takeIf(String::isNotBlank) },
     )
 }
 

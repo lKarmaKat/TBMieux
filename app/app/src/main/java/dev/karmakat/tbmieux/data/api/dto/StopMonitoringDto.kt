@@ -38,6 +38,7 @@ data class MonitoredVehicleJourneyDto(
     @SerialName("DirectionRef") val directionRef: ValueDto? = null,
     @SerialName("FramedVehicleJourneyRef") val framedVehicleJourneyRef: FramedVehicleJourneyRefDto? = null,
     @SerialName("DirectionName") val directionName: List<LocalizedValueDto> = emptyList(),
+    @SerialName("DestinationName") val destinationName: List<LocalizedValueDto> = emptyList(),
     @SerialName("MonitoredCall") val call: MonitoredCallDto? = null,
 )
 

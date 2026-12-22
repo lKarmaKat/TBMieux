@@ -109,6 +109,7 @@ class ApiParsingTest {
         assertEquals("bordeaux:Line:01:LOC", first.lineRef)
         assertEquals("1", first.directionRef)
         assertEquals("ARTIGUES BLANCHERIE", first.directionName)
+        assertEquals("ARTIGUES BLANCHERIE", first.destinationName)
         assertEquals("bordeaux:ServiceJourney:b_268435588_15", first.journeyRef)
         assertEquals(Instant.parse("2026-12-15T12:05:46Z"), first.expectedAt)
         assertEquals(Instant.parse("2026-12-15T12:06:36Z"), first.aimedAt)
