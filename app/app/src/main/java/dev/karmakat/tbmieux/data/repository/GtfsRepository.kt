@@ -35,6 +35,7 @@ import java.io.InterruptedIOException
 import java.time.Clock
 import java.time.Duration
 import java.time.Instant
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
@@ -286,6 +287,8 @@ class GtfsRepository(
     override suspend fun routeColors(): Map<String, RouteColors> = withContext(ioDispatcher) {
         dao.allRoutes().associate { it.lineRef to RouteColors(it.color, it.textColor, it.routeType) }
     }
+
+    override fun changes(): kotlinx.coroutines.flow.Flow<Unit> = dao.observeGtfsRows().map { }
 
     override suspend fun lineModes(): Map<String, LineMode> = withContext(ioDispatcher) {
         dao.allRoutes().mapNotNull { route -> lineModeOfRouteType(route.routeType)?.let { route.shortName to it } }.toMap()

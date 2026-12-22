@@ -217,17 +217,49 @@ class MapViewModel(
                 .collect { busLoop.watch(it) }
         }
         viewModelScope.launch {
-            combine(_state.map { it.sheet?.openedRef }.distinctUntilChanged(), foreground) { ref, visible -> ref.takeIf { visible } }
-                .distinctUntilChanged()
-                .collectLatest { if (it != null) livePage() }
+            var seen: String? = null
+            combine(_state.map { it.sheet?.openedRef }.distinctUntilChanged(), foreground) { ref, visible -> ref to visible }
+                .collectLatest { (ref, visible) ->
+                    if (ref == null) {
+                        seen = null
+                    } else if (visible) {
+                        val resumed = seen == ref
+                        seen = ref
+                        livePage(resumed)
+                    }
+                }
         }
+        // Tracés permanents des trams (E5), à part du chargement des arrêts ; relus quand le GTFS change (premier import compris).
+        if (!pickMode) {
+            viewModelScope.launch {
+                combine(_state.map { it.stops }.distinctUntilChanged(), gtfs.changes()) { stops, _ -> stops }.collectLatest { loadTraces(it) }
+            }
+        }
+    }
+
+    private suspend fun loadTraces(stops: List<MapStop>) {
+        if (stops.isEmpty()) return
+        val colors = try {
+            gtfs.routeColors()
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            emptyMap()
+        }
+        if (colors.isEmpty() && _state.value.colors.isNotEmpty()) return
+        val traces = tramTraces(stops, colors)
+        _state.update { it.copy(colors = colors, tramTraces = traces) }
     }
 
     /**
      * La page d'arrêt s'actualise seule tant qu'elle est visible et l'application au premier plan (plafond de 15 s par quai dans
-     * [refresh]). Le premier chargement est fait par l'ouverture ; au retour au premier plan, un tour part tout de suite.
+     * [refresh]). Le premier chargement est fait par l'ouverture ; le délai court à partir de la FIN de chaque lecture. Au retour au
+     * premier plan ([resumed]), une lecture part tout de suite, même actualisation « Désactivée ».
      */
-    private suspend fun livePage() {
+    private suspend fun livePage(resumed: Boolean) {
+        _state.first { it.sheet?.couplesReady == true }
+        sheetJob?.join()
+        if (resumed) reread()
         val seconds = try {
             liveRefresh.seconds.first()
         } catch (e: CancellationException) {
@@ -237,12 +269,15 @@ class MapViewModel(
         }
         if (seconds <= 0) return
         while (true) {
-            if (_state.value.sheet?.couplesReady == true) {
-                refresh()
-                alertRefresh?.launch(viewModelScope, force = false)
-            }
+            fetchJob?.join()
             delay(seconds * 1000L)
+            reread()
         }
+    }
+
+    private fun reread() {
+        refresh()
+        alertRefresh?.launch(viewModelScope, force = false)
     }
 
     /** Couple dont les bus sont visibles : page d'une ligne ouverte (la carte y est visible), hors détail d'une course et mode choisir. */
@@ -278,8 +313,6 @@ class MapViewModel(
             }
             // Choix d'un arrêt d'étape : arrêts proposés et tracé du couple (le référentiel complet n'est plus montré).
             val pick = pickConstraint?.let { resolvePick(it, stops, colors) }
-            // Tracés permanents des trams (E5) : carte d'exploration seulement.
-            val traces = if (pickMode) emptyList() else tramTraces(stops, colors)
             // Centre : dernier arrêt vu (s'il existe encore), sinon Mérignac. Une seule fois : jamais après un geste de l'utilisateur.
             val last = if (pick != null) null else try {
                 lastStop.get()?.let { ref -> stops.firstOrNull { it.stopPointRef == ref } }
@@ -306,7 +339,6 @@ class MapViewModel(
                     loadFailed = failed,
                     stops = shown,
                     colors = colors,
-                    tramTraces = traces,
                     camera = camera,
                     center = center,
                     zoom = zoom,
@@ -768,8 +800,11 @@ class MapViewModel(
         passageJob?.cancel()
         // Anneau de la ligne sélectionnée touché : l'arrêt s'ouvre sur la même ligne (E3).
         val state = _state.value
+        // Arrêt de la page déjà ouverte (son anneau) : rien à rouvrir.
+        if (state.sheet?.stop?.stopPointRef == stopPointRef) return
+        // Anneaux dessinés seulement sur la page d'une ligne : sur la liste, le marqueur touché ouvre sa propre liste.
         val line = state.lineStops?.takeIf { l ->
-            !pickMode && l.key == state.sheet?.selected && stopPointRef != state.sheet?.stop?.stopPointRef && l.stops.any { it.stopPointRef == stopPointRef }
+            !pickMode && state.sheet?.showsLine == true && l.key == state.sheet.selected && l.stops.any { it.stopPointRef == stopPointRef }
         }
         if (line != null) {
             preferredCouple = line.key
@@ -1028,6 +1063,7 @@ class MapViewModel(
     /** Retour : de la page d'une ligne à la liste de l'arrêt s'il a plusieurs lignes, sinon la page se ferme. */
     fun leavePage() {
         val sheet = _state.value.sheet ?: return
+        passageJob?.cancel()
         if (sheet.linePage && sheet.severalLines) updateSheet(sheet.stop.stopPointRef) { it.copy(linePage = false) } else closeSheet()
     }
 

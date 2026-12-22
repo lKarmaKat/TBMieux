@@ -120,6 +120,10 @@ abstract class GtfsDao {
     @Query("SELECT COUNT(*) FROM gtfs_line_shape WHERE pointCount >= 2")
     abstract suspend fun countTracedShapes(): Int
 
+    /** Réémet à chaque écriture des lignes ou des tracés (la valeur importe peu). */
+    @Query("SELECT (SELECT COUNT(*) FROM gtfs_route) + (SELECT COUNT(*) FROM gtfs_line_shape)")
+    abstract fun observeGtfsRows(): kotlinx.coroutines.flow.Flow<Int>
+
     @Query("SELECT * FROM gtfs_route")
     abstract suspend fun allRoutes(): List<GtfsRouteEntity>
 
