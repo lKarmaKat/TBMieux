@@ -26,6 +26,8 @@ import dev.karmakat.tbmieux.domain.GeoPoint
 import dev.karmakat.tbmieux.domain.GtfsData
 import dev.karmakat.tbmieux.domain.GtfsLookup
 import dev.karmakat.tbmieux.domain.RouteColors
+import dev.karmakat.tbmieux.domain.LineMode
+import dev.karmakat.tbmieux.domain.lineModeOfRouteType
 import dev.karmakat.tbmieux.domain.Wheelchair
 import java.io.File
 import java.io.IOException
@@ -282,7 +284,11 @@ class GtfsRepository(
     // --- Lecture ------------------------------------------------------------------------------------------------
 
     override suspend fun routeColors(): Map<String, RouteColors> = withContext(ioDispatcher) {
-        dao.allRoutes().associate { it.lineRef to RouteColors(it.color, it.textColor) }
+        dao.allRoutes().associate { it.lineRef to RouteColors(it.color, it.textColor, it.routeType) }
+    }
+
+    override suspend fun lineModes(): Map<String, LineMode> = withContext(ioDispatcher) {
+        dao.allRoutes().mapNotNull { route -> lineModeOfRouteType(route.routeType)?.let { route.shortName to it } }.toMap()
     }
 
     override suspend fun shape(lineRef: String, directionRef: String): List<GeoPoint> = withContext(ioDispatcher) {

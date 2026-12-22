@@ -1,12 +1,15 @@
 package dev.karmakat.tbmieux.domain
 
 /** Couleurs officielles d'une ligne (`routes.txt`), RRGGBB sans dièse. */
-data class RouteColors(val backgroundHex: String?, val textHex: String?)
+data class RouteColors(val backgroundHex: String?, val textHex: String?, val routeType: Int? = null)
 
 /** Lecture du GTFS stocké (couleurs, tracés, terminus, accessibilité). Toutes les méthodes tolèrent des données absentes. */
 interface GtfsLookup {
     /** Couleurs par `lineRef` ; vide tant qu'aucun GTFS n'est stocké. */
     suspend fun routeColors(): Map<String, RouteColors>
+
+    /** Mode de chaque ligne par code (forme des pastilles) ; vide sans GTFS. */
+    suspend fun lineModes(): Map<String, LineMode> = emptyMap()
 
     /** Tracé simplifié du couple ligne + sens ; liste vide si inconnu. */
     suspend fun shape(lineRef: String, directionRef: String): List<GeoPoint>

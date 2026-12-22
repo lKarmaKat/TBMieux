@@ -1,5 +1,10 @@
 package dev.karmakat.tbmieux.ui.navigation
 
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.navigation.compose.currentBackStackEntryAsState
+import dev.karmakat.tbmieux.domain.LineMode
+import dev.karmakat.tbmieux.ui.common.LocalLineModes
+import kotlinx.coroutines.CancellationException
 import android.content.Intent
 import android.net.Uri
 import androidx.compose.runtime.Composable
@@ -240,6 +245,19 @@ fun TbmNavHost(
         }
         onTargetHandled()
     }
+    // Mode de chaque ligne (forme des pastilles), relu à chaque changement d'écran (le GTFS peut arriver après le lancement).
+    val entry by navController.currentBackStackEntryAsState()
+    var lineModes by remember { mutableStateOf(emptyMap<String, LineMode>()) }
+    LaunchedEffect(entry?.destination?.route) {
+        try {
+            lineModes = container.gtfsRepository.lineModes()
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            // Formes de pastille : confort, la dernière lecture reste.
+        }
+    }
+    CompositionLocalProvider(LocalLineModes provides lineModes) {
     NavHost(navController = navController, startDestination = Routes.FAVORITES) {
         composable(Routes.FAVORITES) {
             val viewModel: FavoritesViewModel = viewModel(
@@ -543,6 +561,7 @@ fun TbmNavHost(
                 },
             )
         }
+    }
     }
 }
 

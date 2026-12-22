@@ -230,7 +230,7 @@ private fun sectionTitle(section: LineSection): Int = when (section) {
 private fun LineCell(item: LineGridItem, selected: Boolean, onClick: () -> Unit) {
     val code = item.line.code
     val colors = remember(item) { lineBadgeColors(item.official, code, item.line.name) }.forTheme(isSystemInDarkTheme())
-    val shape = if (item.section == LineSection.Tram) CircleShape else RoundedCornerShape(10.dp)
+    val shape = if (item.section == LineSection.Tram) CircleShape else RoundedCornerShape(2.dp)
     val kind = lineKindLabel(item.section).lowercase(Locale.ROOT)
     val description = stringResource(if (item.dimmed) R.string.line_grid_cell_not_served else R.string.line_grid_cell, code, kind)
     val selectedState = stringResource(R.string.line_grid_cell_selected)
