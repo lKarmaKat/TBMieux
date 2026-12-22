@@ -82,7 +82,7 @@
 - Sous Robolectric, le geste tactile réel n'atteint pas le panneau du bas : utiliser les actions sémantiques.
 - Permissions : `ShadowApplication.grantPermissions` / `denyPermissions`, puis `onRequestPermissionsResult`.
 - Mode graphique Compose sous Robolectric : LEGACY (le mode NATIVE ne marche pas ici). SDK 34 fixé dans `robolectric.properties`.
-- Tests intermittents sous charge, connus : `TripsFlowUiTest`, `TripsNavigationWiringTest`, `TripDetailWiringTest`, un test de `WidgetWiringTest`, `MapNearbyPanelWiringTest`, `FavoriteMapWiringTest`. Ils passent seuls. `StartupGtfsTest` fait exception : lancé seul, il dépasse son délai de 20 s sur la machine de KarmaKat (aussi sur `dev` avant C10) ; dans la suite complète il passe le plus souvent. `MainActivityWiringTest` (E5 « cocher 1 minute... ») : observée une fois, non reproduite ; cause supposée : datastore partagé entre conteneurs, non prouvée.
+- Tests intermittents sous charge, connus : `TripsFlowUiTest`, `TripsNavigationWiringTest`, `TripDetailWiringTest`, un test de `WidgetWiringTest`, `MapNearbyPanelWiringTest`, `FavoriteMapWiringTest`. Ils passent seuls. `MainActivityWiringTest` (E5 « cocher 1 minute... ») : observée une fois, non reproduite ; cause supposée : datastore partagé entre conteneurs, non prouvée.
 
 ## Pièges de build
 
