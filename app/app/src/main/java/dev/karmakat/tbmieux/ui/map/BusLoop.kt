@@ -62,7 +62,7 @@ class BusLoop(
                 val vehicles = wanted.flatMap { feed.positions.visibleFor(it.lineRef, it.directionRef, now) }
                 // Un bus qui disparaît referme sa bulle : elle ne se rouvre pas s'il revient.
                 if (vehicles.none { it.id == selectedId }) selectedId = null
-                show(BusLayer(vehicles, feed.isUnavailable, selectedId, now))
+                show(BusLayer(vehicles, feed.isUnavailable(now), selectedId, now))
                 delay(every.toMillis())
             }
         }

@@ -3,6 +3,7 @@ package dev.karmakat.tbmieux.data.repository
 import dev.karmakat.tbmieux.data.api.DemoApiInterceptor
 import dev.karmakat.tbmieux.data.api.TbmApiFactory
 import dev.karmakat.tbmieux.testutil.TestClock
+import java.time.Instant
 import java.io.File
 import java.time.Duration
 import java.util.concurrent.TimeUnit
@@ -92,7 +93,7 @@ class VehiclePositionRepositoryTest {
         assertEquals(first.positions, second.positions)
         assertEquals(first.fetchedAt, second.fetchedAt)
         assertTrue(second.lastFailed)
-        assertFalse(second.isUnavailable)
+        assertFalse(second.isUnavailable(Instant.EPOCH))
     }
 
     @Test
@@ -103,7 +104,7 @@ class VehiclePositionRepositoryTest {
         val failed = repository.current()
         repository.current()
 
-        assertTrue(failed.isUnavailable)
+        assertTrue(failed.isUnavailable(Instant.EPOCH))
         assertNull(failed.fetchedAt)
         assertEquals(1, server.requestCount)
         expireCache()
@@ -142,7 +143,7 @@ class VehiclePositionRepositoryTest {
             clock,
         )
 
-        assertTrue(demoRepository.current().isUnavailable)
+        assertTrue(demoRepository.current().isUnavailable(Instant.EPOCH))
         assertEquals(0, server.requestCount)
     }
 }

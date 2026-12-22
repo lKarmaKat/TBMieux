@@ -137,4 +137,4 @@ cd app
 - Un seul test : `./gradlew testDebugUnitTest --tests '*NomDuTest*'`.
 - Branche de travail : `git switch -c slice/sN-nom dev`. Commits atomiques en français. Pousser seulement `dev` (après fusion fast-forward), jamais `main`, jamais de force push.
 - **Refaire le workflow avec Claude Code dans VS Code** : ouvrir le dossier, lancer Claude Code, lui donner ce document et la spec de la tranche ; lui demander d'utiliser des sous-agents Sonnet 5.5 (effort low pour l'implémentation, medium pour la relecture, high si la relecture porte sur un changement risqué) selon le §2, et de suivre le §3 à §7. Faire les vérifications du §7 soi-même ou les faire lancer et relire au coordinateur.
-- Reste à faire (voir `06-plan-versions.md`) : C5 (localisation des bus, après feu vert de KarmaKat) et les points restants listés par tranche.
+- Reste à faire (voir `06-plan-versions.md`) : la vérification sur appareil et les points restants listés par tranche (dont C5, localisation des bus, spec 12).

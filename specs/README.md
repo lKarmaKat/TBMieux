@@ -24,6 +24,6 @@ Version du document : 0.1 (brouillon) — 2026-12-15
 - Cible : **Android 15**, widgets modernes (Jetpack Glance).
 - v1 **sans carte** (sélection ligne → direction → arrêt, ou recherche par nom) ; carte en v2.
 - Usage personnel d'abord ; publication éventuelle plus tard (voir fichier 07).
-- Hors périmètre : itinéraires, titres de transport, positions des bus en temps réel.
+- Hors périmètre : itinéraires, titres de transport. Les positions des bus en temps réel, d'abord exclues, sont traitées par `12-position-des-bus.md` (C5).
 - Organisation du dépôt : `specs/` (spécifications) et `app/` (code de l'application).
 - Méthode : un agent implémente (Sonnet 5.5, effort low), un autre relit (Sonnet 5.5, effort medium, high si risqué) ; Opus uniquement en cas de problème (voir 06).

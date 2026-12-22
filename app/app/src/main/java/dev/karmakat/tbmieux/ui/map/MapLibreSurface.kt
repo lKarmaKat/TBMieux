@@ -522,7 +522,9 @@ class MapLibreSurface : MapSurface {
                     PropertyFactory.textColor(palette.bubbleText),
                     PropertyFactory.textHaloColor(palette.bubbleHalo),
                     PropertyFactory.textHaloWidth(2.5f),
-                    PropertyFactory.textOffset(arrayOf(0f, -2.4f)),
+                    // Ancré par le bas : un libellé sur plusieurs lignes grandit vers le haut, sans couvrir le marqueur.
+                    PropertyFactory.textAnchor("bottom"),
+                    PropertyFactory.textOffset(arrayOf(0f, -1.8f)),
                     PropertyFactory.textAllowOverlap(true),
                     PropertyFactory.textIgnorePlacement(true),
                 ),
@@ -601,10 +603,17 @@ class MapLibreSurface : MapSurface {
         // Zone de toucher de 48 dp autour du doigt.
         val half = 24f * density
         val area = RectF(point.x - half, point.y - half, point.x + half, point.y + half)
-        // Bus : au-dessus de tout, donc testé en premier ; un toucher ailleurs ferme sa bulle.
-        val bus = map.queryRenderedFeatures(area, BUS_LAYER).firstOrNull()?.getStringProperty("id")
-        callbacks.onBusTapped(bus)
-        if (bus != null) return
+        // Bus ou arrêt / pastille d'étape : le plus proche du doigt ; un toucher ailleurs que sur un bus ferme sa bulle.
+        fun distance(feature: Feature): Float? {
+            val geometry = feature.geometry() as? Point ?: return null
+            val screen = map.projection.toScreenLocation(LatLng(geometry.latitude(), geometry.longitude()))
+            return kotlin.math.hypot(screen.x - point.x, screen.y - point.y)
+        }
+        val bus = map.queryRenderedFeatures(area, BUS_LAYER).minByOrNull { distance(it) ?: Float.MAX_VALUE }
+        val other = map.queryRenderedFeatures(area, TRIP_MARKER_LAYER, SELECTED_LAYER, STOP_LAYER, CLUSTER_LAYER).mapNotNull(::distance).minOrNull()
+        val busId = bus?.takeIf { busIsCloser(distance(it), other) }?.getStringProperty("id")
+        callbacks.onBusTapped(busId)
+        if (busId != null) return
         // Itinéraire d'un trajet : une pastille (ou un tracé) touchée met son étape en avant.
         val tripFeature = map.queryRenderedFeatures(area, TRIP_MARKER_LAYER, TRIP_LINE_LAYER).firstOrNull()
         if (tripFeature != null && tripFeature.hasProperty("step")) {

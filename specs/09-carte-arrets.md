@@ -12,11 +12,11 @@ Décisions de KarmaKat (2026-12-15) :
 - « **Je veux tout** » : choix d'un arrêt sur la carte, tracé des lignes, position de l'utilisateur, carte d'un trajet avec les bus de chaque étape.
 - Carte **MapLibre, sans compte Google**.
 - Thèmes **clair et sombre** : les maquettes `parcours-*`, `fiche-*` et `maquette-*-2-trajet` sont validées (« j'aime beaucoup »).
-- **Localisation des bus : plus tard** (section 11), pas dans cette spec.
+- **Localisation des bus** : pas dans cette spec, voir `12-position-des-bus.md`.
 
 | Dans cette spec | Plus tard | Hors périmètre |
 |---|---|---|
-| Carte, fiche déroulante, horaires du jour, détail d'une course, carte d'un trajet, position de l'utilisateur, info trafic | Position des bus en temps réel | Billets, calcul d'itinéraire par l'appli (08 : l'utilisateur compose ses trajets) |
+| Carte, fiche déroulante, horaires du jour, détail d'une course, carte d'un trajet, position de l'utilisateur, info trafic | Position des bus en temps réel (spec 12) | Billets, calcul d'itinéraire par l'appli (08 : l'utilisateur compose ses trajets) |
 
 ## 2. Vocabulaire
 
@@ -164,9 +164,9 @@ Jetons de 08 §5 pour fiche, bulle et boutons (fond #EEF1F6/#0C1118, surface #FF
 
 « Choisir sur la carte » → carte ; toucher un arrêt → fiche du bon arrêt ; sélecteur de sens → tracé et passages du bon couple ; étoile → favori créé et visible dans la liste (et retiré à confirmation) ; tirer ou toucher → cran changé ; pastille d'heure → liste de l'heure ; ‹ › date → jour suivant/précédent ; heure → détail de course ; « Voir sur la carte » (trajet) → carte de l'itinéraire ; onglet → itinéraire affiché ; étape → bus de la ligne ; « Sur la carte » dans une étape → arrêt renvoyé au formulaire, seulement des arrêts postérieurs ; retour → carte conservée à la même position ; refus de permission → appli utilisable.
 
-## 11. Plus tard : localisation des bus
+## 11. Localisation des bus
 
-Demandée par KarmaKat « pour plus tard » : afficher sur la carte la position vivante des bus d'une ligne ou d'un trajet. **Hors de cette spec, mais à ne pas empêcher.** Pistes à vérifier (rien n'a été testé) : la méthode SIRI `vehicle-monitoring` du même fournisseur (non listée dans les méthodes utilisées), ou un flux GTFS-Realtime (`VehiclePositions`). Questions : disponibilité et licence, fréquence de mise à jour, coût en données et en batterie, lien entre un véhicule et une course (`DatedVehicleJourneyRef`), animation des marqueurs. Cela modifie le principe « pas de position des bus » du périmètre initial : à reformaliser dans une spec dédiée.
+Traitée par la spec `12-position-des-bus.md` (C5), qui remplace cette section. Le « Voir sur la carte » depuis une alerte de perturbation (§3.7) reste non fait et ne fait pas partie de C5.
 
 ## 12. Découpage proposé (à valider, après S9)
 
@@ -175,7 +175,7 @@ Ce découpage est une **proposition** ; les tranches suivent le workflow habitue
 - **C2 Fiche complète** : cran haut, tous les horaires, info trafic, détail de course.
 - **C3 Position** : permission à la demande, point bleu, arrêts proches.
 - **C4 Carte des trajets** : « Voir sur la carte », « Sur la carte » dans une étape.
-- **C5 (plus tard)** : localisation des bus.
+- **C5** : localisation des bus (spec 12).
 
 ## 13. Coûts
 
@@ -265,9 +265,9 @@ Réponses prises sans question, selon l'option recommandée.
 
 - **Carte d'un trajet (§3.5)** : fait. Elle partage l'état du détail (onglet, départ choisi, résultats : un seul calcul). Tracé = sous-tracé GTFS du couple entre montée et descente, couleur de la ligne ; marche en pointillé ; pastilles de montée (pleines) et de descente (évidées) ; bulle « Monter ici · <ligne> » ; feuille du bas = détail de 08 + prochains bus de chaque étape (le bus utilisé est repéré par une étoile) ; toucher une étape (liste ou pastille) = mise en avant + prochains passages de sa ligne à la montée ; onglet = autre itinéraire, les autres masqués. Pas de position vivante des bus.
 - **« Sur la carte » dans l'étape (§3.6)** : fait, pour « Monter à » et « Descendre à », avec « Rechercher » à côté ; le sens et la ligne doivent être choisis. Descente : arrêts situés après la montée dans le sens (ordre des courses du GTFS). Sans ordre connu (pas d'horaires, montée absente des courses) : tous les arrêts de la ligne et un message.
-- **§3.7** : « Voir sur la carte » dans la fiche d'un favori : fait. Dans une alerte de perturbation : non fait (C5). 
+- **§3.7** : « Voir sur la carte » dans la fiche d'un favori : fait. Dans une alerte de perturbation : non fait (hors C5). 
 - **Écarts** : ordre montée/descente non revérifié à l'enregistrement ; pas de crans pour la feuille de la carte du trajet ; heures dans la feuille, pas dans la bulle.
-- **Reste** : C5 ; vérification sur appareil (rendu natif, TalkBack).
+- **Reste** : vérification sur appareil (rendu natif, TalkBack) ; « Voir sur la carte » depuis une perturbation (hors C5). La localisation des bus (C5) est décrite dans la spec 12.
 
 ## 20. Volet « arrêts proches » à trois crans (C6, 16/12/2026, v0.17.0)
 

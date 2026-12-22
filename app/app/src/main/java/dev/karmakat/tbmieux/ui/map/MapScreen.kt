@@ -1266,7 +1266,7 @@ private fun SelectedSheetContent(
                 }
             }
         }
-        BusStatus(state.buses, Modifier.align(Alignment.CenterHorizontally).padding(horizontal = 16.dp))
+        BusStatus(state.buses, Modifier.align(Alignment.CenterHorizontally).padding(start = 16.dp, end = 16.dp, bottom = 4.dp))
         if (sheet.wheelchair == Wheelchair.Accessible) AccessibleChip(Modifier.align(Alignment.CenterHorizontally))
         if (!state.pickMode) {
             val allDescription = stringResource(R.string.sheet_all_timetables_description)

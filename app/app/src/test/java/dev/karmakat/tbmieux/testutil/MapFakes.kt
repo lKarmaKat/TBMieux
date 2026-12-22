@@ -147,6 +147,7 @@ class FakeMapSurface : MapSurface {
             )
             Text("buses=${model.buses.size}", Modifier.testTag("fake_map_buses"))
             Text("bus_bubble=${model.busBubble?.text}", Modifier.testTag("fake_map_bus_bubble"))
+            Text("hors bus", Modifier.testTag("fake_map_empty").clickable { callbacks.onBusTapped(null) })
             model.buses.forEach { bus ->
                 Text(
                     "bus ${bus.id} ${bus.point.latitude},${bus.point.longitude}",

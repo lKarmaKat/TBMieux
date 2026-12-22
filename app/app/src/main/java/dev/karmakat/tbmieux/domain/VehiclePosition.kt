@@ -28,8 +28,9 @@ data class VehicleFeed(
     /** Le dernier appel a échoué (réseau, HTTP ou réponse invalide) ; les positions précédentes sont conservées. */
     val lastFailed: Boolean = false,
 ) {
-    /** « Positions des bus indisponibles » : aucune donnée et dernier appel en échec. */
-    val isUnavailable: Boolean get() = lastFailed && fetchedAt == null
+    /** « Positions des bus indisponibles » : dernier appel en échec, et aucune donnée ou donnée de plus de [VEHICLE_MAX_AGE]. */
+    fun isUnavailable(now: Instant): Boolean =
+        lastFailed && (fetchedAt == null || Duration.between(fetchedAt, now) > VEHICLE_MAX_AGE)
 }
 
 /** Accès aux positions ; un échec est signalé par [VehicleFeed.lastFailed], jamais par une exception (sauf annulation). */
@@ -44,7 +45,7 @@ val VEHICLE_MAX_AGE: Duration = Duration.ofMinutes(3)
 fun List<VehiclePosition>.visibleFor(lineRef: String, directionRef: String, now: Instant): List<VehiclePosition> =
     filter { it.lineRef == lineRef && it.directionRef == directionRef && Duration.between(it.timestamp, now) <= VEHICLE_MAX_AGE }
 
-/** Bus à montrer sur une carte, et « positions indisponibles » (aucune donnée et dernier appel en échec). */
+/** Bus à montrer sur une carte, et « positions indisponibles » (voir [VehicleFeed.isUnavailable]). */
 data class BusLayer(
     val vehicles: List<VehiclePosition>,
     val unavailable: Boolean,

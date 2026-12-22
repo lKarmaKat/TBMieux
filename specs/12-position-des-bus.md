@@ -38,7 +38,7 @@ Statut : rédigée le 22/12/2026. KarmaKat a demandé d'implémenter sans autre 
 
 - Marqueur à la couleur de la ligne, bord contrasté, flèche orientée selon le cap ; distinct des pastilles d'arrêt ; dessiné au-dessus du tracé.
 - Toucher un marqueur : bulle « <ligne> → <destination> · il y a N s ». La destination vient du libellé du sens déjà connu de l'application, pas du libellé en majuscules du flux.
-- Texte dans la fiche et la feuille du trajet (alternative TalkBack à la carte) : « N bus en circulation » (singulier/pluriel), « Aucun bus localisé », « Positions des bus indisponibles » (aucune donnée et dernier appel en échec).
+- Texte dans la fiche et la feuille du trajet (alternative TalkBack à la carte) : « N bus en circulation » (singulier/pluriel), « Aucun bus localisé », « Positions des bus indisponibles » (dernier appel en échec, et aucune donnée ou dernière lecture réussie de plus de 3 minutes).
 
 ## 5. Hors périmètre
 
