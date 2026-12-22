@@ -17,6 +17,7 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 
 open class TbmieuxApplication : Application(), ReferentielWorkerDependenciesProvider, GtfsWorkerDependenciesProvider, WidgetDependenciesProvider {
@@ -32,6 +33,10 @@ open class TbmieuxApplication : Application(), ReferentielWorkerDependenciesProv
 
     /** Récepteur de déverrouillage (conservé pour les tests). */
     var unlockReceiver: UnlockReceiver? = null
+        private set
+
+    /** Tâches de démarrage en arrière-plan (les tests attendent leur fin : le recoupement des favoris y est). */
+    var startupJob: Job? = null
         private set
 
     private val applicationScope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
@@ -52,7 +57,7 @@ open class TbmieuxApplication : Application(), ReferentielWorkerDependenciesProv
             Log.e(TAG, "Enregistrement du récepteur de déverrouillage impossible", e)
         }
         // Accès base et WorkManager hors du thread principal ; une erreur de planification ne doit pas faire planter l'application.
-        applicationScope.launch(Dispatchers.IO) {
+        startupJob = applicationScope.launch(Dispatchers.IO) {
             try {
                 ReferentielScheduler(this@TbmieuxApplication).schedule(container.referentielRepository.needsRefresh())
             } catch (e: Exception) {

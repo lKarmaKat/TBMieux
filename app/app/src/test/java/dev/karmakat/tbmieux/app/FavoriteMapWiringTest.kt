@@ -60,6 +60,9 @@ class FavoriteMapWiringTest {
     @Before
     fun setUp() {
         WorkManagerTestInitHelper.initializeTestWorkManager(context)
+        // Le démarrage recoupe les favoris avec le référentiel : attendu ici, sinon il peut passer après l'ajout du favori
+        // « fantôme », le marquer obsolète et masquer « Voir sur la carte ».
+        runBlocking { (context as TbmieuxApplication).startupJob?.join() }
         (container.clock as SwitchableClock).use(TestClock(TripScenario.now))
         container.mapSurfaceOverride = surface
         container.nearbyRadiusOverride = Int.MAX_VALUE // scénario étalé sur des kilomètres
