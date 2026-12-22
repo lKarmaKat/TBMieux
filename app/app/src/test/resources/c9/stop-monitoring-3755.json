@@ -1,0 +1,134 @@
+{
+ "Siri": {
+  "ServiceDelivery": {
+   "ResponseTimestamp": "2026-12-22T18:08:05Z",
+   "Version": "2.0",
+   "ProducerRef": "bordeaux",
+   "ResponseMessageIdentifier": "bordeaux:StopMonitoring:5796007",
+   "StopMonitoringDelivery": [
+    {
+     "ResponseTimestamp": "2026-12-22T18:08:05Z",
+     "Version": "2.0",
+     "Status": true,
+     "MonitoredStopVisit": [
+      {
+       "RecordedAtTime": "2026-12-22T18:08:01Z",
+       "MonitoringRef": {
+        "value": "bordeaux:StopPoint:BP:3755:LOC"
+       },
+       "MonitoredVehicleJourney": {
+        "LineRef": {
+         "value": "bordeaux:Line:60:LOC"
+        },
+        "DirectionRef": {
+         "value": "0"
+        },
+        "FramedVehicleJourneyRef": {
+         "DatedVehicleJourneyRef": "bordeaux:ServiceJourney:56654366-2027_HIVER-TR_A100-Lun-Mer-48"
+        },
+        "DirectionName": [
+         {
+          "value": "Berges de la Garonne / Claveau / La Cité du Vin / Quinconces"
+         }
+        ],
+        "DestinationRef": {
+         "value": "bordeaux:StopPoint:BP:7172:LOC"
+        },
+        "DestinationName": [
+         {
+          "value": "Berges de la Garonne"
+         }
+        ],
+        "MonitoredCall": {
+         "StopPointName": [
+          {
+           "value": "Musée d'Aquitaine"
+          }
+         ],
+         "Order": 17,
+         "ExpectedArrivalTime": "2026-12-22T18:11:54Z",
+         "ExpectedDepartureTime": "2026-12-22T18:11:54Z",
+         "AimedArrivalTime": "2026-12-22T18:12:11Z",
+         "AimedDepartureTime": "2026-12-22T18:12:11Z"
+        }
+       }
+      },
+      {
+       "RecordedAtTime": "2026-12-22T18:08:01Z",
+       "MonitoringRef": {
+        "value": "bordeaux:StopPoint:BP:3755:LOC"
+       },
+       "MonitoredVehicleJourney": {
+        "LineRef": {
+         "value": "bordeaux:Line:60:LOC"
+        },
+        "DirectionRef": {
+         "value": "0"
+        },
+        "FramedVehicleJourneyRef": {
+         "DatedVehicleJourneyRef": "bordeaux:ServiceJourney:56654473-2027_HIVER-TR_A100-Lun-Mer-48"
+        },
+        "DirectionName": [
+         {
+          "value": "Berges de la Garonne / Claveau / La Cité du Vin / Quinconces"
+         }
+        ],
+        "DestinationRef": {
+         "value": "bordeaux:StopPoint:BP:5535:LOC"
+        },
+        "DestinationName": [
+         {
+          "value": "Claveau"
+         }
+        ],
+        "MonitoredCall": {
+         "StopPointName": [
+          {
+           "value": "Musée d'Aquitaine"
+          }
+         ],
+         "Order": 20,
+         "ExpectedArrivalTime": "2026-12-22T18:13:28Z",
+         "ExpectedDepartureTime": "2026-12-22T18:13:28Z",
+         "AimedArrivalTime": "2026-12-22T18:07:09Z",
+         "AimedDepartureTime": "2026-12-22T18:07:09Z"
+        }
+       }
+      },
+      {
+       "RecordedAtTime": "2026-12-22T18:08:01Z",
+       "MonitoringRef": {
+        "value": "bordeaux:StopPoint:BP:3755:LOC"
+       },
+       "MonitoredVehicleJourney": {
+        "LineRef": {
+         "value": "bordeaux:Line:60:LOC"
+        },
+        "DirectionRef": {
+         "value": "0"
+        },
+        "DirectionName": [
+         {
+          "value": "Berges de la Garonne / Claveau / La Cité du Vin / Quinconces"
+         }
+        ],
+        "MonitoredCall": {
+         "StopPointName": [
+          {
+           "value": "Musée d'Aquitaine"
+          }
+         ],
+         "Order": 11,
+         "ExpectedArrivalTime": "2026-12-22T18:24:36Z",
+         "ExpectedDepartureTime": "2026-12-22T18:24:36Z",
+         "AimedArrivalTime": "2026-12-22T18:16:43Z",
+         "AimedDepartureTime": "2026-12-22T18:16:43Z"
+        }
+       }
+      }
+     ]
+    }
+   ]
+  }
+ }
+}

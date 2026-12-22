@@ -1,0 +1,232 @@
+{
+ "Siri": {
+  "ServiceDelivery": {
+   "ResponseTimestamp": "2026-12-22T18:08:05Z",
+   "Version": "2.0",
+   "ProducerRef": "bordeaux",
+   "ResponseMessageIdentifier": "bordeaux:StopMonitoring:5796009",
+   "StopMonitoringDelivery": [
+    {
+     "ResponseTimestamp": "2026-12-22T18:08:05Z",
+     "Version": "2.0",
+     "Status": true,
+     "MonitoredStopVisit": [
+      {
+       "RecordedAtTime": "2026-12-22T18:08:01Z",
+       "MonitoringRef": {
+        "value": "bordeaux:StopPoint:BP:3756:LOC"
+       },
+       "MonitoredVehicleJourney": {
+        "LineRef": {
+         "value": "bordeaux:Line:60:LOC"
+        },
+        "DirectionRef": {
+         "value": "1"
+        },
+        "DirectionName": [
+         {
+          "value": "France Alouette / Montaigne Montesquieu / Pessac Centre"
+         }
+        ],
+        "MonitoredCall": {
+         "StopPointName": [
+          {
+           "value": "Musée d'Aquitaine"
+          }
+         ],
+         "Order": 4,
+         "ExpectedArrivalTime": "2026-12-22T18:08:36Z",
+         "ExpectedDepartureTime": "2026-12-22T18:08:36Z",
+         "AimedArrivalTime": "2026-12-22T17:48:50Z",
+         "AimedDepartureTime": "2026-12-22T17:48:50Z"
+        }
+       }
+      },
+      {
+       "RecordedAtTime": "2026-12-22T18:08:01Z",
+       "MonitoringRef": {
+        "value": "bordeaux:StopPoint:BP:3756:LOC"
+       },
+       "MonitoredVehicleJourney": {
+        "LineRef": {
+         "value": "bordeaux:Line:60:LOC"
+        },
+        "DirectionRef": {
+         "value": "1"
+        },
+        "DirectionName": [
+         {
+          "value": "France Alouette / Montaigne Montesquieu / Pessac Centre"
+         }
+        ],
+        "MonitoredCall": {
+         "StopPointName": [
+          {
+           "value": "Musée d'Aquitaine"
+          }
+         ],
+         "Order": 13,
+         "ExpectedArrivalTime": "2026-12-22T18:10:38Z",
+         "ExpectedDepartureTime": "2026-12-22T18:10:38Z",
+         "AimedArrivalTime": "2026-12-22T18:30:07Z",
+         "AimedDepartureTime": "2026-12-22T18:30:07Z"
+        }
+       }
+      },
+      {
+       "RecordedAtTime": "2026-12-22T18:08:01Z",
+       "MonitoringRef": {
+        "value": "bordeaux:StopPoint:BP:3756:LOC"
+       },
+       "MonitoredVehicleJourney": {
+        "LineRef": {
+         "value": "bordeaux:Line:60:LOC"
+        },
+        "DirectionRef": {
+         "value": "1"
+        },
+        "FramedVehicleJourneyRef": {
+         "DatedVehicleJourneyRef": "bordeaux:ServiceJourney:56654133-2027_HIVER-TR_A100-Lun-Mer-48"
+        },
+        "DirectionName": [
+         {
+          "value": "France Alouette / Montaigne Montesquieu / Pessac Centre"
+         }
+        ],
+        "DestinationRef": {
+         "value": "bordeaux:StopPoint:BP:7440:LOC"
+        },
+        "DestinationName": [
+         {
+          "value": "France Alouette"
+         }
+        ],
+        "MonitoredCall": {
+         "StopPointName": [
+          {
+           "value": "Musée d'Aquitaine"
+          }
+         ],
+         "Order": 13,
+         "ExpectedArrivalTime": "2026-12-22T18:13:35Z",
+         "ExpectedDepartureTime": "2026-12-22T18:13:35Z",
+         "AimedArrivalTime": "2026-12-22T18:13:02Z",
+         "AimedDepartureTime": "2026-12-22T18:13:02Z"
+        }
+       }
+      },
+      {
+       "RecordedAtTime": "2026-12-22T18:01:21Z",
+       "MonitoringRef": {
+        "value": "bordeaux:StopPoint:BP:3756:LOC"
+       },
+       "MonitoredVehicleJourney": {
+        "LineRef": {
+         "value": "bordeaux:Line:60:LOC"
+        },
+        "DirectionRef": {
+         "value": "1"
+        },
+        "FramedVehicleJourneyRef": {
+         "DatedVehicleJourneyRef": "bordeaux:ServiceJourney:56654247-2027_HIVER-TR_A100-Lun-Mer-48"
+        },
+        "DirectionName": [
+         {
+          "value": "France Alouette / Montaigne Montesquieu / Pessac Centre"
+         }
+        ],
+        "DestinationRef": {
+         "value": "bordeaux:StopPoint:BP:5247:LOC"
+        },
+        "DestinationName": [
+         {
+          "value": "Pessac Centre"
+         }
+        ],
+        "MonitoredCall": {
+         "StopPointName": [
+          {
+           "value": "Musée d'Aquitaine"
+          }
+         ],
+         "Order": 14,
+         "AimedDepartureTime": "2026-12-22T18:18:10Z"
+        }
+       }
+      },
+      {
+       "RecordedAtTime": "2026-12-22T18:01:42Z",
+       "MonitoringRef": {
+        "value": "bordeaux:StopPoint:BP:3756:LOC"
+       },
+       "MonitoredVehicleJourney": {
+        "LineRef": {
+         "value": "bordeaux:Line:60:LOC"
+        },
+        "DirectionRef": {
+         "value": "1"
+        },
+        "DirectionName": [
+         {
+          "value": "France Alouette / Montaigne Montesquieu / Pessac Centre"
+         }
+        ],
+        "MonitoredCall": {
+         "StopPointName": [
+          {
+           "value": "Musée d'Aquitaine"
+          }
+         ],
+         "Order": 4,
+         "ExpectedArrivalTime": "2026-12-22T18:18:10Z",
+         "ExpectedDepartureTime": "2026-12-22T18:18:10Z",
+         "AimedArrivalTime": "2026-12-22T17:59:36Z",
+         "AimedDepartureTime": "2026-12-22T17:59:36Z"
+        }
+       }
+      },
+      {
+       "RecordedAtTime": "2026-12-22T18:07:21Z",
+       "MonitoringRef": {
+        "value": "bordeaux:StopPoint:BP:3756:LOC"
+       },
+       "MonitoredVehicleJourney": {
+        "LineRef": {
+         "value": "bordeaux:Line:60:LOC"
+        },
+        "DirectionRef": {
+         "value": "1"
+        },
+        "FramedVehicleJourneyRef": {
+         "DatedVehicleJourneyRef": "bordeaux:ServiceJourney:56654134-2027_HIVER-TR_A100-Lun-Mer-48"
+        },
+        "DirectionName": [
+         {
+          "value": "France Alouette / Montaigne Montesquieu / Pessac Centre"
+         }
+        ],
+        "DestinationRef": {
+         "value": "bordeaux:StopPoint:BP:7440:LOC"
+        },
+        "DestinationName": [
+         {
+          "value": "France Alouette"
+         }
+        ],
+        "MonitoredCall": {
+         "StopPointName": [
+          {
+           "value": "Musée d'Aquitaine"
+          }
+         ],
+         "Order": 13,
+         "AimedDepartureTime": "2026-12-22T18:23:17Z"
+        }
+       }
+      }
+     ]
+    }
+   ]
+  }
+ }
+}
