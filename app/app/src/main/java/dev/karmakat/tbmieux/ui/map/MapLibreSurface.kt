@@ -257,12 +257,12 @@ class MapLibreSurface : MapSurface {
             var waiting = false
             val loadedReal = Style.OnStyleLoaded { style ->
                 MapDiagnostics.clear()
-                installLayers(style, palette, withText = true)
+                installLayers(context, style, palette, withText = true)
                 styleVersion++
                 outcomes.trySend(true)
             }
             val loadedFallback = Style.OnStyleLoaded { style ->
-                installLayers(style, palette, withText = false)
+                installLayers(context, style, palette, withText = false)
                 styleVersion++
             }
             val failListener = MapView.OnDidFailLoadingMapListener { _ -> if (waiting) outcomes.trySend(false) }
@@ -300,20 +300,75 @@ class MapLibreSurface : MapSurface {
             }
         }
 
-        // Arrêts (amas natifs) : JSON construit hors du thread principal.
-        LaunchedEffect(map, styleVersion, model.stops) {
+        // Marqueurs d'arrêt (amas natifs) : images et JSON construits hors du thread principal.
+        LaunchedEffect(map, styleVersion, model.markers) {
             val m = map ?: return@LaunchedEffect
+            val markers = model.markers
+            val (json, images) = withContext(Dispatchers.Default) {
+                val images = markers.map { it.trams }.distinct().associate { trams ->
+                    if (trams.isEmpty()) {
+                        MapMarkerImages.BUS_STOP to MapMarkerImages.busStop(context)
+                    } else {
+                        MapMarkerImages.tramName(trams) to MapMarkerImages.tram(context, trams)
+                    }
+                }
+                FeatureCollection.fromFeatures(
+                    markers.map { marker ->
+                        Feature.fromGeometry(Point.fromLngLat(marker.point.longitude, marker.point.latitude)).also {
+                            it.addStringProperty("ref", marker.ref)
+                            it.addStringProperty("icon", if (marker.trams.isEmpty()) MapMarkerImages.BUS_STOP else MapMarkerImages.tramName(marker.trams))
+                        }
+                    },
+                ).toJson() to images
+            }
+            val style = m.style ?: return@LaunchedEffect
+            images.forEach { (name, bitmap) -> style.addImage(name, bitmap) }
+            style.getSourceAs<GeoJsonSource>(STOPS_SOURCE)?.setGeoJson(json)
+        }
+
+        // Tracés permanents des trams (E5).
+        LaunchedEffect(map, styleVersion, model.tramTraces, model.dark) {
+            val m = map ?: return@LaunchedEffect
+            val traces = model.tramTraces
+            val dark = model.dark
             val json = withContext(Dispatchers.Default) {
                 FeatureCollection.fromFeatures(
-                    model.stops.map { stop ->
-                        Feature.fromGeometry(Point.fromLngLat(stop.longitude, stop.latitude)).also {
-                            it.addStringProperty("ref", stop.stopPointRef)
-                            it.addStringProperty("name", stop.name)
+                    traces.map { trace ->
+                        Feature.fromGeometry(LineString.fromLngLats(trace.points.map { Point.fromLngLat(it.longitude, it.latitude) })).also {
+                            it.addStringProperty("color", "#%06X".format((if (dark) trace.colorDark else trace.colorLight) and 0xFFFFFF))
                         }
                     },
                 ).toJson()
             }
-            m.style?.getSourceAs<GeoJsonSource>(STOPS_SOURCE)?.setGeoJson(json)
+            m.style?.getSourceAs<GeoJsonSource>(TRACES_SOURCE)?.setGeoJson(json)
+        }
+
+        // Ligne sélectionnée (E3, E4) : anneaux et bulle du nom de l'arrêt courant.
+        LaunchedEffect(map, styleVersion, model.line) {
+            val style = map?.style ?: return@LaunchedEffect
+            val line = model.line
+            if (line != null) {
+                style.getLayerAs<CircleLayer>(RING_LAYER)?.setProperties(PropertyFactory.circleStrokeColor("#%06X".format(line.color and 0xFFFFFF)))
+            }
+            style.getSourceAs<GeoJsonSource>(RING_SOURCE)?.setGeoJson(
+                FeatureCollection.fromFeatures(
+                    line?.rings.orEmpty().map { ring ->
+                        Feature.fromGeometry(Point.fromLngLat(ring.point.longitude, ring.point.latitude)).also {
+                            it.addStringProperty("ref", ring.ref)
+                            it.addBooleanProperty("current", ring.current)
+                        }
+                    },
+                ),
+            )
+            val current = line?.current
+            val bubbles = if (line == null || current == null) {
+                emptyList()
+            } else {
+                val image = "bubble-${line.color}-${current.name}"
+                style.addImage(image, MapMarkerImages.bubble(context, current.name, line.color))
+                listOf(Feature.fromGeometry(Point.fromLngLat(current.point.longitude, current.point.latitude)).also { it.addStringProperty("icon", image) })
+            }
+            style.getSourceAs<GeoJsonSource>(LINE_BUBBLE_SOURCE)?.setGeoJson(FeatureCollection.fromFeatures(bubbles))
         }
 
         // Point bleu et cercle de précision (position ponctuelle de l'utilisateur, C3) : rien d'autre n'est dessiné sans position.
@@ -381,6 +436,7 @@ class MapLibreSurface : MapSurface {
                     model.buses.map { bus ->
                         Feature.fromGeometry(Point.fromLngLat(bus.point.longitude, bus.point.latitude)).also {
                             it.addStringProperty("id", bus.id)
+                            it.addStringProperty("icon", if (bus.tram) MapMarkerImages.VEHICLE_TRAM else MapMarkerImages.VEHICLE_BUS)
                             it.addStringProperty("color", "#%06X".format((if (dark) bus.colorDark else bus.colorLight) and 0xFFFFFF))
                             bus.bearingDegrees?.let { bearing -> it.addNumberProperty("bearing", bearing) }
                         }
@@ -415,7 +471,17 @@ class MapLibreSurface : MapSurface {
     }
 
     /** [withText] faux (style de repli sans police) : aucune couche de texte, les amas s'affichent sans leur nombre. */
-    private fun installLayers(style: Style, palette: StopPalette, withText: Boolean) {
+    private fun installLayers(context: Context, style: Style, palette: StopPalette, withText: Boolean) {
+        // Tracés des trams, fins, sous tout le reste.
+        style.addSource(GeoJsonSource(TRACES_SOURCE, FeatureCollection.fromFeatures(emptyList<Feature>())))
+        style.addLayer(
+            LineLayer(TRACES_LAYER, TRACES_SOURCE).withProperties(
+                PropertyFactory.lineColor(Expression.toColor(Expression.get("color"))),
+                PropertyFactory.lineWidth(2.5f),
+                PropertyFactory.lineCap("round"),
+                PropertyFactory.lineJoin("round"),
+            ),
+        )
         style.addSource(GeoJsonSource(ROUTE_SOURCE, FeatureCollection.fromFeatures(emptyList<Feature>())))
         style.addLayer(
             LineLayer(ROUTE_LAYER, ROUTE_SOURCE).withProperties(
@@ -470,29 +536,49 @@ class MapLibreSurface : MapSurface {
                 ),
             )
         }
-        style.addLayer(
-            CircleLayer(STOP_LAYER, STOPS_SOURCE).withFilter(Expression.not(hasCount)).withProperties(
-                PropertyFactory.circleColor(palette.fill),
-                PropertyFactory.circleRadius(7f),
-                PropertyFactory.circleStrokeColor(palette.stroke),
-                PropertyFactory.circleStrokeWidth(2.5f),
-            ).also { it.minZoom = MapDefaults.MIN_STOP_ZOOM.toFloat() },
-        )
-        // Arrêt sélectionné : plein (les autres sont cerclés).
+        // Arrêt sélectionné sans ligne (sens encore inconnu) : halo sous son marqueur.
         style.addLayer(
             CircleLayer(SELECTED_LAYER, STOPS_SOURCE).withFilter(Expression.eq(Expression.get("ref"), Expression.literal(""))).withProperties(
                 PropertyFactory.circleColor(palette.stroke),
-                PropertyFactory.circleRadius(10f),
-                PropertyFactory.circleStrokeColor(palette.fill),
-                PropertyFactory.circleStrokeWidth(3f),
-            ).also { it.minZoom = MapDefaults.MIN_STOP_ZOOM.toFloat() }, // comme les arrêts : rien d'individuel sous le zoom 14 (D4)
+                PropertyFactory.circleOpacity(0.35f),
+                PropertyFactory.circleRadius(18f),
+            ).also { it.minZoom = MapDefaults.MIN_STOP_ZOOM.toFloat() }, // rien d'individuel sous le zoom 14 (D4)
         )
-        installBusLayers(style, palette, withText) // en dernier : au-dessus des tracés et des arrêts
+        style.addLayer(
+            SymbolLayer(STOP_LAYER, STOPS_SOURCE).withFilter(Expression.not(hasCount)).withProperties(
+                PropertyFactory.iconImage(Expression.get("icon")),
+                PropertyFactory.iconAllowOverlap(true),
+                PropertyFactory.iconIgnorePlacement(true),
+            ).also { it.minZoom = MapDefaults.MIN_STOP_ZOOM.toFloat() },
+        )
+        // Ligne sélectionnée : anneaux à sa couleur, centre blanc, l'arrêt courant plus gros.
+        val current = Expression.eq(Expression.get("current"), Expression.literal(true))
+        style.addSource(GeoJsonSource(RING_SOURCE, FeatureCollection.fromFeatures(emptyList<Feature>())))
+        style.addLayer(
+            CircleLayer(RING_LAYER, RING_SOURCE).withProperties(
+                PropertyFactory.circleColor("#FFFFFF"),
+                PropertyFactory.circleRadius(Expression.switchCase(current, Expression.literal(9f), Expression.literal(4.5f))),
+                PropertyFactory.circleStrokeWidth(Expression.switchCase(current, Expression.literal(5f), Expression.literal(3f))),
+            ),
+        )
+        style.addSource(GeoJsonSource(LINE_BUBBLE_SOURCE, FeatureCollection.fromFeatures(emptyList<Feature>())))
+        style.addLayer(
+            SymbolLayer(LINE_BUBBLE_LAYER, LINE_BUBBLE_SOURCE).withProperties(
+                PropertyFactory.iconImage(Expression.get("icon")),
+                PropertyFactory.iconAnchor("top"),
+                PropertyFactory.iconOffset(arrayOf(0f, 18f)),
+                PropertyFactory.iconAllowOverlap(true),
+                PropertyFactory.iconIgnorePlacement(true),
+            ),
+        )
+        installBusLayers(context, style, palette, withText) // en dernier : au-dessus des tracés et des arrêts
     }
 
     /** Bus (C5) : disque plus grand que les arrêts à la couleur de la ligne, bord contrasté, pointe orientée selon le cap. */
-    private fun installBusLayers(style: Style, palette: StopPalette, withText: Boolean) {
+    private fun installBusLayers(context: Context, style: Style, palette: StopPalette, withText: Boolean) {
         val empty = FeatureCollection.fromFeatures(emptyList<Feature>())
+        style.addImage(MapMarkerImages.VEHICLE_BUS, MapMarkerImages.vehicle(context, tram = false))
+        style.addImage(MapMarkerImages.VEHICLE_TRAM, MapMarkerImages.vehicle(context, tram = true))
         style.addImage(BUS_ARROW_IMAGE, busArrow(palette.busStroke))
         style.addSource(GeoJsonSource(BUS_SOURCE, empty))
         style.addLayer(
@@ -507,9 +593,16 @@ class MapLibreSurface : MapSurface {
         style.addLayer(
             CircleLayer(BUS_LAYER, BUS_SOURCE).withProperties(
                 PropertyFactory.circleColor(Expression.toColor(Expression.get("color"))),
-                PropertyFactory.circleRadius(11f),
+                PropertyFactory.circleRadius(13f),
                 PropertyFactory.circleStrokeColor(palette.busStroke),
                 PropertyFactory.circleStrokeWidth(3f),
+            ),
+        )
+        style.addLayer(
+            SymbolLayer(BUS_ICON_LAYER, BUS_SOURCE).withProperties(
+                PropertyFactory.iconImage(Expression.get("icon")),
+                PropertyFactory.iconAllowOverlap(true),
+                PropertyFactory.iconIgnorePlacement(true),
             ),
         )
         style.addSource(GeoJsonSource(BUS_BUBBLE_SOURCE, empty))
@@ -610,7 +703,7 @@ class MapLibreSurface : MapSurface {
             return kotlin.math.hypot(screen.x - point.x, screen.y - point.y)
         }
         val bus = map.queryRenderedFeatures(area, BUS_LAYER).minByOrNull { distance(it) ?: Float.MAX_VALUE }
-        val other = map.queryRenderedFeatures(area, TRIP_MARKER_LAYER, SELECTED_LAYER, STOP_LAYER, CLUSTER_LAYER).mapNotNull(::distance).minOrNull()
+        val other = map.queryRenderedFeatures(area, TRIP_MARKER_LAYER, SELECTED_LAYER, STOP_LAYER, RING_LAYER, CLUSTER_LAYER).mapNotNull(::distance).minOrNull()
         val busId = bus?.takeIf { busIsCloser(distance(it), other) }?.getStringProperty("id")
         callbacks.onBusTapped(busId)
         if (busId != null) return
@@ -620,7 +713,7 @@ class MapLibreSurface : MapSurface {
             callbacks.onTripStepTapped(tripFeature.getNumberProperty("step").toInt())
             return
         }
-        val features = map.queryRenderedFeatures(area, SELECTED_LAYER, STOP_LAYER, CLUSTER_LAYER)
+        val features = map.queryRenderedFeatures(area, SELECTED_LAYER, STOP_LAYER, RING_LAYER, CLUSTER_LAYER)
         val feature = nearestIndex(features.map(::distance))?.let(features::get) ?: return
         val ref = feature.getStringProperty("ref")
         if (ref != null) {
@@ -633,6 +726,13 @@ class MapLibreSurface : MapSurface {
     }
 
     private companion object {
+        const val TRACES_SOURCE = "tram-traces"
+        const val TRACES_LAYER = "tram-traces-line"
+        const val RING_SOURCE = "line-stops"
+        const val RING_LAYER = "line-stops-ring"
+        const val LINE_BUBBLE_SOURCE = "line-bubble"
+        const val LINE_BUBBLE_LAYER = "line-bubble-icon"
+        const val BUS_ICON_LAYER = "bus-icon"
         const val ROUTE_SOURCE = "route"
         const val ROUTE_LAYER = "route-line"
         const val STOPS_SOURCE = "stops"

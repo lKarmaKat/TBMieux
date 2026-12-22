@@ -38,7 +38,13 @@ abstract class MapScreenshotBase(private val theme: String) {
     val compose = createComposeRule()
 
     private val dark get() = theme == "dark"
-    private val base = MapUiState(ready = true, stops = MapScenario.stops, now = MapScenario.now)
+    private val base = MapUiState(
+        ready = true,
+        stops = MapScenario.stops,
+        now = MapScenario.now,
+        // Couleur et mode (route_type) comme le GTFS les donne : la pastille de bus est carrée.
+        colors = mapOf(l1.lineRef to dev.karmakat.tbmieux.domain.RouteColors("00B1EB", "FFFFFF", 3)),
+    )
     private val here = UserFix(GeoPoint(44.8401, -0.6402), 25f)
 
     private val couple = Couple(CoupleKey(l1.lineRef, "0"), l1, "Beaudésert")

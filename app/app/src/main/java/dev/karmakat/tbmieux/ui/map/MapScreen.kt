@@ -21,6 +21,11 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.stateDescription
 import dev.karmakat.tbmieux.domain.markers
 import dev.karmakat.tbmieux.domain.lineBadgeColors
+import dev.karmakat.tbmieux.domain.LineMode
+import dev.karmakat.tbmieux.domain.lineModeOf
+import dev.karmakat.tbmieux.domain.lineRingsOf
+import dev.karmakat.tbmieux.domain.stopMarkers
+import dev.karmakat.tbmieux.ui.theme.TbmMapTheme
 import dev.karmakat.tbmieux.domain.BusLine
 import dev.karmakat.tbmieux.domain.CameraPadding
 import dev.karmakat.tbmieux.domain.LocateFailure
@@ -336,6 +341,75 @@ fun MapScreen(
     onAddToTrip: () -> Unit = {},
     onBusTapped: (String?) -> Unit = {},
 ) {
+    TbmMapTheme {
+        MapContent(
+            state = state,
+            surface = surface,
+            snackbarHostState = snackbarHostState,
+            onBack = onBack,
+            onQueryChange = onQueryChange,
+            onClearSearch = onClearSearch,
+            onSelectGroup = onSelectGroup,
+            onStopTapped = onStopTapped,
+            onCameraIdle = onCameraIdle,
+            onMapIdle = onMapIdle,
+            onVisibleBounds = onVisibleBounds,
+            onCloseSheet = onCloseSheet,
+            onSelectCouple = onSelectCouple,
+            onToggleExpanded = onToggleExpanded,
+            onStar = onStar,
+            onConfirmRemove = onConfirmRemove,
+            onDismissRemove = onDismissRemove,
+            onRefresh = onRefresh,
+            onChoose = onChoose,
+            onRetryLoad = onRetryLoad,
+            onSetDetent = onSetDetent,
+            onDetentUp = onDetentUp,
+            onDetentDown = onDetentDown,
+            onToggleDetent = onToggleDetent,
+            onCloseCourse = onCloseCourse,
+            fullActions = fullActions,
+            locateActions = locateActions,
+            nearbyActions = nearbyActions,
+            onAddToTrip = onAddToTrip,
+            onBusTapped = onBusTapped,
+        )
+    }
+}
+
+@Composable
+private fun MapContent(
+    state: MapUiState,
+    surface: MapSurface,
+    snackbarHostState: SnackbarHostState,
+    onBack: () -> Unit,
+    onQueryChange: (String) -> Unit,
+    onClearSearch: () -> Unit,
+    onSelectGroup: (StopGroup) -> Unit,
+    onStopTapped: (String) -> Unit,
+    onCameraIdle: (Double, Double, Double) -> Unit,
+    onMapIdle: ((Double, Double, Double, dev.karmakat.tbmieux.domain.GeoBounds?) -> Unit)? = null,
+    onVisibleBounds: (dev.karmakat.tbmieux.domain.GeoBounds) -> Unit = {},
+    onCloseSheet: () -> Unit,
+    onSelectCouple: (CoupleKey) -> Unit,
+    onToggleExpanded: () -> Unit,
+    onStar: (CoupleKey) -> Unit,
+    onConfirmRemove: () -> Unit,
+    onDismissRemove: () -> Unit,
+    onRefresh: () -> Unit,
+    onChoose: () -> Unit,
+    onRetryLoad: () -> Unit,
+    onSetDetent: (SheetDetent) -> Unit,
+    onDetentUp: () -> Unit,
+    onDetentDown: () -> Unit,
+    onToggleDetent: () -> Unit,
+    onCloseCourse: () -> Unit,
+    fullActions: FullSheetActions,
+    locateActions: LocateActions = LocateActions(),
+    nearbyActions: NearbyActions = NearbyActions(),
+    onAddToTrip: () -> Unit = {},
+    onBusTapped: (String?) -> Unit = {},
+) {
     // Plein écran : la fiche recouvre la carte et ses commandes ; le détail d'une course redonne la carte (tracé) au-dessus d'un panneau.
     val fullOpen = state.sheet?.let { it.detent == SheetDetent.Full && it.course == null } == true
     var baseMapAvailable by remember { mutableStateOf(true) }
@@ -345,8 +419,14 @@ fun MapScreen(
     // Bus du couple sélectionné : pastille et libellé du sens déjà connus de la fiche.
     val busLines = state.sheet?.selectedCouple?.let { couple ->
         val colors = lineBadgeColors(state.colors[couple.key.lineRef], couple.line.code)
-        mapOf(couple.key to BusLine(couple.line.code, couple.label, colors.light.background, colors.dark.background))
+        val tram = lineModeOf(state.colors[couple.key.lineRef]?.routeType, couple.line.code) == LineMode.Tram
+        mapOf(couple.key to BusLine(couple.line.code, couple.label, colors.light.background, colors.dark.background, tram))
     }.orEmpty()
+    // Ligne sélectionnée (E3) : seuls ses arrêts et son tracé. Les listes ne sont recalculées que si leurs entrées changent.
+    val selectedLine = state.lineStops?.takeIf { !state.pickMode && it.key == state.sheet?.selected }
+    val currentStop = state.sheet?.stop
+    val rings = remember(selectedLine, currentStop) { if (selectedLine != null && currentStop != null) lineRingsOf(selectedLine, currentStop) else null }
+    val allMarkers = remember(state.stops, state.colors) { stopMarkers(state.stops, state.colors) }
     val busMarkers = state.buses?.markers(busLines).orEmpty()
     val busBubble = busBubbleOf(state.buses, busLines)
     val callbacks = remember(onStopTapped, onCameraIdle, onMapIdle, onVisibleBounds, onUserMovedMap, onBusTapped) {
@@ -357,7 +437,7 @@ fun MapScreen(
             // Une carte est peu utilisable avec TalkBack : sa description renvoie vers la recherche et la liste (alternative complète).
             Box(Modifier.fillMaxSize().semantics { contentDescription = mapDescription }) {
                 surface.Content(
-                    model = MapSurfaceModel(state.stops, state.selectedStopRef, state.route ?: state.pickRoute, state.camera, state.center, state.zoom, dark, state.userFix, initialPadding = if (state.following) state.cover else CameraPadding.None, buses = busMarkers, busBubble = busBubble),
+                    model = MapSurfaceModel(state.stops, state.selectedStopRef, state.route ?: state.pickRoute, state.camera, state.center, state.zoom, dark, state.userFix, initialPadding = if (state.following) state.cover else CameraPadding.None, buses = busMarkers, busBubble = busBubble, markers = if (rings == null) allMarkers else emptyList(), tramTraces = if (rings == null) state.tramTraces else emptyList(), line = rings),
                     callbacks = callbacks,
                     modifier = Modifier.fillMaxSize(),
                 )

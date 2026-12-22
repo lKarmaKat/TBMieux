@@ -6,6 +6,8 @@ import dev.karmakat.tbmieux.domain.BusMarker
 import dev.karmakat.tbmieux.domain.CameraPadding
 import dev.karmakat.tbmieux.domain.CameraRequest
 import dev.karmakat.tbmieux.domain.GeoPoint
+import dev.karmakat.tbmieux.domain.LineRings
+import dev.karmakat.tbmieux.domain.StopMarker
 import dev.karmakat.tbmieux.domain.MapStop
 import dev.karmakat.tbmieux.domain.RouteOverlay
 import dev.karmakat.tbmieux.domain.TripOverlay
@@ -33,6 +35,12 @@ data class MapSurfaceModel(
     val buses: List<BusMarker> = emptyList(),
     /** Bulle du bus touché : position et texte. */
     val busBubble: MapBusBubble? = null,
+    /** Marqueurs d'arrêt à dessiner (vides quand une ligne est sélectionnée) ; [stops] reste la liste des arrêts connus. */
+    val markers: List<StopMarker> = emptyList(),
+    /** Tracés permanents des trams (vides quand une ligne est sélectionnée). */
+    val tramTraces: List<RouteOverlay> = emptyList(),
+    /** Arrêts de la ligne sélectionnée, en anneaux. */
+    val line: LineRings? = null,
 )
 
 /** Bulle d'un bus, texte déjà formaté. */

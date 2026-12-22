@@ -25,8 +25,8 @@ object MapDefaults {
     /** Sous ce zoom, aucun arrêt individuel n'est dessiné : la carte n'affiche que des groupes à chiffres (D4), sans pastille. */
     const val MIN_STOP_ZOOM = 14.0
 
-    /** En dessous, les arrêts proches sont regroupés en amas. */
-    const val CLUSTER_MAX_ZOOM = 16
+    /** Dernier zoom regroupé en amas : à partir de [MIN_STOP_ZOOM] chaque marqueur est visible (spec 13, E1 et E2). */
+    const val CLUSTER_MAX_ZOOM = 13
 
     /** Zoom d'un arrêt choisi (recherche, dernier arrêt vu) : le quai réel est identifiable. */
     const val STOP_ZOOM = 17.0
@@ -68,7 +68,7 @@ fun zoneGroups(stops: List<MapStop>, bounds: GeoBounds, center: GeoPoint, limit:
  * Quais de même nom : un quai rejoint un groupe s'il est à [maxMeters] ou moins du quai le plus proche de ce groupe (chaînage) ; un
  * homonyme lointain forme son propre groupe (même règle spatiale que « Proches », sans rayon autour du centre).
  */
-private fun clusterByProximity(quays: List<MapStop>, maxMeters: Int): List<List<MapStop>> {
+internal fun clusterByProximity(quays: List<MapStop>, maxMeters: Int): List<List<MapStop>> {
     val parent = IntArray(quays.size) { it }
     fun find(i: Int): Int { var r = i; while (parent[r] != r) r = parent[r]; return r }
     for (i in quays.indices) for (j in i + 1 until quays.size) {
@@ -238,6 +238,10 @@ data class MapUiState(
     val sheet: StopSheet? = null,
     val route: RouteOverlay? = null,
     val colors: Map<String, RouteColors> = emptyMap(),
+    /** Tracés permanents des trams (spec 13, E5). */
+    val tramTraces: List<RouteOverlay> = emptyList(),
+    /** Arrêts du couple sélectionné de la fiche (E3). */
+    val lineStops: LineStops? = null,
     val favorites: List<Favorite> = emptyList(),
     /** Messages du réseau (cache S4) et date de leur dernière récupération ; filtrés à l'affichage sur la ligne du couple. */
     val alerts: List<Alert> = emptyList(),

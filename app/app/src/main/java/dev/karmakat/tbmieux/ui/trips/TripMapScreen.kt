@@ -50,9 +50,12 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.LifecycleStartEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import dev.karmakat.tbmieux.ui.theme.TbmMapTheme
 import dev.karmakat.tbmieux.R
 import dev.karmakat.tbmieux.domain.BusLine
 import dev.karmakat.tbmieux.domain.lineBadgeColors
+import dev.karmakat.tbmieux.domain.LineMode
+import dev.karmakat.tbmieux.domain.lineModeOf
 import dev.karmakat.tbmieux.domain.markers
 import dev.karmakat.tbmieux.ui.map.BusStatus
 import dev.karmakat.tbmieux.ui.map.busBubbleOf
@@ -118,6 +121,37 @@ fun TripMapScreen(
     onCameraIdle: (Double, Double, Double) -> Unit,
     onBusTapped: (String?) -> Unit = {},
 ) {
+    TbmMapTheme {
+        TripMapContent(
+            state = state,
+            surface = surface,
+            onBack = onBack,
+            onSelectItinerary = onSelectItinerary,
+            onSelectStep = onSelectStep,
+            onPrevious = onPrevious,
+            onNext = onNext,
+            onRefresh = onRefresh,
+            onRetryMap = onRetryMap,
+            onCameraIdle = onCameraIdle,
+            onBusTapped = onBusTapped,
+        )
+    }
+}
+
+@Composable
+private fun TripMapContent(
+    state: TripMapUiState,
+    surface: MapSurface,
+    onBack: () -> Unit,
+    onSelectItinerary: (Int) -> Unit,
+    onSelectStep: (Int) -> Unit,
+    onPrevious: () -> Unit,
+    onNext: () -> Unit,
+    onRefresh: () -> Unit,
+    onRetryMap: () -> Unit,
+    onCameraIdle: (Double, Double, Double) -> Unit,
+    onBusTapped: (String?) -> Unit = {},
+) {
     val context = LocalContext.current
     val presenter = remember(context) { TripMapPresenter(context.resources) }
     val detail = state.detail
@@ -131,7 +165,7 @@ fun TripMapScreen(
     // Bus des étapes de l'itinéraire affiché : ligne et libellé du sens de l'étape.
     val busLines = trip?.itineraries?.getOrNull(detail.selectedItinerary)?.steps.orEmpty().associate { step ->
         val colors = lineBadgeColors(state.lineColors[step.lineRef], step.lineCode)
-        CoupleKey(step.lineRef, step.directionRef) to BusLine(step.lineCode, step.directionLabel, colors.light.background, colors.dark.background)
+        CoupleKey(step.lineRef, step.directionRef) to BusLine(step.lineCode, step.directionLabel, colors.light.background, colors.dark.background, lineModeOf(state.lineColors[step.lineRef]?.routeType, step.lineCode) == LineMode.Tram)
     }
     val busMarkers = state.buses?.markers(busLines).orEmpty()
     val busBubble = busBubbleOf(state.buses, busLines)

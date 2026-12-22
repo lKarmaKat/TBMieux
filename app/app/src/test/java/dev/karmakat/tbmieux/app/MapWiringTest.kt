@@ -251,6 +251,29 @@ class MapWiringTest {
     }
 
     @Test
+    fun `toucher un anneau de la ligne selectionnee ouvre cet arret sur la meme ligne et le meme sens`() {
+        seed()
+        openMapFromHome()
+        waitFor("traces des trams") { assertTrue(surface.lastModel!!.tramTraces.isNotEmpty() && surface.lastModel!!.markers.isNotEmpty()) }
+        tapStop(manege.stopPointRef)
+        val couple = CoupleKey(l1.lineRef, "1")
+        waitForTag(coupleTag(couple))
+        click(coupleTag(couple))
+        // Ligne sélectionnée : ni autres marqueurs ni tracés des trams, seulement les arrêts de la ligne.
+        waitFor("anneaux de la 1") {
+            val model = surface.lastModel!!
+            assertEquals(setOf(manege.stopPointRef, manege2.stopPointRef), model.line!!.rings.map { it.ref }.toSet())
+            assertEquals(manege.stopPointRef, model.line!!.current!!.ref)
+            assertTrue(model.markers.isEmpty() && model.tramTraces.isEmpty())
+        }
+        click("fake_map_ring_${manege2.stopPointRef}")
+        waitFor("fiche du second quai sur la 1 sens 1") {
+            assertEquals(manege2.stopPointRef, surface.lastModel!!.line!!.current!!.ref)
+            assertSelected(coupleTag(couple), true)
+        }
+    }
+
+    @Test
     fun `arret de la liste des arrets proches - meme fiche que depuis la carte`() {
         seed()
         openMapFromHome()

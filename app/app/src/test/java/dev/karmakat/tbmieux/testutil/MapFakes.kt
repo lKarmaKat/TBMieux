@@ -154,6 +154,12 @@ class FakeMapSurface : MapSurface {
                     Modifier.testTag("fake_map_bus_${bus.id}").defaultMinSize(minHeight = 48.dp).clickable { callbacks.onBusTapped(bus.id) },
                 )
             }
+            model.line?.rings?.forEach { ring ->
+                Text(
+                    "anneau ${ring.ref}",
+                    Modifier.testTag("fake_map_ring_${ring.ref}").defaultMinSize(minHeight = 48.dp).clickable { callbacks.onStopTapped(ring.ref) },
+                )
+            }
             model.stops.forEach { stop ->
                 Text(
                     "pastille ${stop.stopPointRef}",

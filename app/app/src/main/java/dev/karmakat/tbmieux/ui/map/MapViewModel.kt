@@ -59,6 +59,8 @@ import dev.karmakat.tbmieux.domain.defaultHour
 import dev.karmakat.tbmieux.domain.distanceMeters
 import dev.karmakat.tbmieux.domain.frameOf
 import dev.karmakat.tbmieux.domain.lineBadgeColors
+import dev.karmakat.tbmieux.domain.lineStopsOf
+import dev.karmakat.tbmieux.domain.tramLinesOf
 import dev.karmakat.tbmieux.domain.matchRealtime
 import dev.karmakat.tbmieux.domain.nearbyCenterGroups
 import dev.karmakat.tbmieux.domain.nearbyGroups
@@ -245,6 +247,8 @@ class MapViewModel(
             }
             // Choix d'un arrêt d'étape : arrêts proposés et tracé du couple (le référentiel complet n'est plus montré).
             val pick = pickConstraint?.let { resolvePick(it, stops, colors) }
+            // Tracés permanents des trams (E5) : carte d'exploration seulement.
+            val traces = if (pickMode) emptyList() else tramTraces(stops, colors)
             // Centre : dernier arrêt vu (s'il existe encore), sinon Mérignac. Une seule fois : jamais après un geste de l'utilisateur.
             val last = if (pick != null) null else try {
                 lastStop.get()?.let { ref -> stops.firstOrNull { it.stopPointRef == ref } }
@@ -271,6 +275,7 @@ class MapViewModel(
                     loadFailed = failed,
                     stops = shown,
                     colors = colors,
+                    tramTraces = traces,
                     camera = camera,
                     center = center,
                     zoom = zoom,
@@ -495,6 +500,22 @@ class MapViewModel(
         return PickView(shown, route, orderUnknown, noStopAfter, frameOf(framed.ifEmpty { points })?.let { (center, zoom) -> center to maxOf(zoom, MapDefaults.MIN_STOP_ZOOM) })
     }
 
+    /** Un tracé par ligne de tram et par sens ; un tracé illisible est simplement absent. */
+    private suspend fun tramTraces(stops: List<MapStop>, colors: Map<String, dev.karmakat.tbmieux.domain.RouteColors>): List<RouteOverlay> =
+        tramLinesOf(stops, colors).flatMap { line ->
+            val badge = lineBadgeColors(colors[line.lineRef], line.code)
+            listOf("0", "1").mapNotNull { direction ->
+                val points = try {
+                    gtfs.shape(line.lineRef, direction)
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: Exception) {
+                    emptyList()
+                }
+                points.takeIf { it.size >= 2 }?.let { RouteOverlay(CoupleKey(line.lineRef, direction), it, badge.light.background, badge.dark.background) }
+            }
+        }
+
     fun retryLoad() = loadStops()
 
     // --- Caméra ----------------------------------------------------------------------------------------------
@@ -714,6 +735,15 @@ class MapViewModel(
     fun selectStop(stopPointRef: String) {
         // Un autre arrêt touché pendant la lecture des horaires d'un passage : le détail de ce passage n'est plus d'actualité.
         passageJob?.cancel()
+        // Anneau de la ligne sélectionnée touché : l'arrêt s'ouvre sur la même ligne (E3).
+        val state = _state.value
+        val line = state.lineStops?.takeIf { l ->
+            !pickMode && l.key == state.sheet?.selected && stopPointRef != state.sheet?.stop?.stopPointRef && l.stops.any { it.stopPointRef == stopPointRef }
+        }
+        if (line != null) {
+            preferredCouple = line.key
+            preferredPinned = line.ordered
+        }
         openStopSheet(stopPointRef)
     }
 
@@ -723,7 +753,7 @@ class MapViewModel(
         fetchJob?.cancel()
         timetableJob?.cancel()
         courseJob?.cancel()
-        _state.update { it.copy(sheet = StopSheet(stop), route = null, severalQuays = false, now = clock.instant(), following = false) }
+        _state.update { it.copy(sheet = StopSheet(stop), route = null, lineStops = null, severalQuays = false, now = clock.instant(), following = false) }
         startNearbyRows()
         startTicker()
         sheetJob = viewModelScope.launch {
@@ -831,7 +861,7 @@ class MapViewModel(
         timetableJob?.cancel()
         courseJob?.cancel()
         tickJob?.cancel()
-        _state.update { it.copy(sheet = null, route = null) }
+        _state.update { it.copy(sheet = null, route = null, lineStops = null) }
         startNearbyRows()
     }
 
@@ -994,7 +1024,7 @@ class MapViewModel(
         val sheet = state.sheet ?: return
         val couple = sheet.selectedCouple
         if (couple == null) {
-            _state.update { it.copy(route = null) }
+            _state.update { it.copy(route = null, lineStops = null) }
             return
         }
         val points = try {
@@ -1005,13 +1035,21 @@ class MapViewModel(
             emptyList()
         }
         val colors = lineBadgeColors(state.colors[couple.key.lineRef], couple.line.code)
+        val sequences = try {
+            schedule.stopSequences(couple.key.lineRef, couple.key.directionRef)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            emptyList()
+        }
+        val lineStops = lineStopsOf(couple.key, colors.light.background, state.stops, sequences)
         _state.update { s ->
             // Le couple a pu changer pendant la lecture : on ne pose que le tracé du couple encore sélectionné.
             if (s.sheet?.selected != couple.key) {
                 s
             } else {
                 val overlay = points.takeIf { it.size >= 2 }?.let { RouteOverlay(couple.key, it, colors.light.background, colors.dark.background) }
-                s.copy(route = overlay, sheet = s.sheet.copy(routeUnavailable = overlay == null))
+                s.copy(route = overlay, lineStops = lineStops, sheet = s.sheet.copy(routeUnavailable = overlay == null))
             }
         }
     }

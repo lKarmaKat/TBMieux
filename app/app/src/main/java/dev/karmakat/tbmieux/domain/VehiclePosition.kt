@@ -56,10 +56,10 @@ data class BusLayer(
 )
 
 /** Ce que l'application sait d'une ligne dans un sens : pastille et libellé du sens (pas le libellé du flux). */
-data class BusLine(val code: String, val destination: String, val colorLight: Int, val colorDark: Int)
+data class BusLine(val code: String, val destination: String, val colorLight: Int, val colorDark: Int, val tram: Boolean = false)
 
 /** Marqueur d'un bus sur la carte (couleurs ARGB de la ligne). */
-data class BusMarker(val id: String, val point: GeoPoint, val bearingDegrees: Float?, val colorLight: Int, val colorDark: Int)
+data class BusMarker(val id: String, val point: GeoPoint, val bearingDegrees: Float?, val colorLight: Int, val colorDark: Int, val tram: Boolean = false)
 
 /** Contenu de la bulle d'un bus touché. */
 data class BusBubble(val point: GeoPoint, val lineCode: String, val destination: String, val ageSeconds: Long)
@@ -67,7 +67,7 @@ data class BusBubble(val point: GeoPoint, val lineCode: String, val destination:
 private val VehiclePosition.couple: CoupleKey get() = CoupleKey(lineRef, directionRef)
 
 fun BusLayer.markers(lines: Map<CoupleKey, BusLine>): List<BusMarker> = vehicles.mapNotNull { bus ->
-    lines[bus.couple]?.let { BusMarker(bus.id, bus.point, bus.bearingDegrees, it.colorLight, it.colorDark) }
+    lines[bus.couple]?.let { BusMarker(bus.id, bus.point, bus.bearingDegrees, it.colorLight, it.colorDark, it.tram) }
 }
 
 /** Bulle du bus touché ; `null` sans toucher ou quand ce bus n'est plus affiché. */
