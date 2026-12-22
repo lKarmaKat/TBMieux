@@ -33,12 +33,16 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.positionInParent
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
@@ -78,6 +82,8 @@ import dev.karmakat.tbmieux.ui.common.rememberDepartureTextFormatter
 import java.time.LocalDate
 import java.time.format.DateTimeFormatter
 import java.util.Locale
+import kotlinx.coroutines.flow.filterNotNull
+import kotlinx.coroutines.flow.first
 
 const val MAP_FULL_TAG = "map_full_sheet"
 const val FULL_BACK_TAG = "full_back"
@@ -412,9 +418,13 @@ private fun RoundArrow(enabled: Boolean, description: String, tag: String, onCli
 
 @Composable
 private fun HourPills(table: DayTimetable, onPick: (Int) -> Unit) {
+    val scroll = rememberScrollState()
+    var selectedX by remember { mutableStateOf<Int?>(null) }
+    // Une seule fois par liste affichée (ouverture, changement de jour ou de couple) : un défilement fait à la main est ensuite respecté.
+    LaunchedEffect(table.date) { scroll.scrollTo(snapshotFlow { selectedX }.filterNotNull().first()) }
     // Un seul groupe de sélection (une pastille choisie à la fois) pour les services d'accessibilité.
     Row(
-        Modifier.fillMaxWidth().padding(top = 12.dp).horizontalScroll(rememberScrollState()).selectableGroup(),
+        Modifier.fillMaxWidth().padding(top = 12.dp).horizontalScroll(scroll).selectableGroup(),
         horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {
         table.hours.forEach { hour ->
@@ -424,6 +434,7 @@ private fun HourPills(table: DayTimetable, onPick: (Int) -> Unit) {
             val description = pluralStringResource(R.plurals.timetable_hour_description, count, spokenHour, count)
             Surface(
                 Modifier.defaultMinSize(minWidth = 60.dp, minHeight = 48.dp).testTag(timetableHourTag(hour))
+                    .onGloballyPositioned { if (selected) selectedX = it.positionInParent().x.toInt() }
                     .clickable(role = Role.Tab) { onPick(hour) }
                     .clearAndSetSemantics {
                         contentDescription = description
