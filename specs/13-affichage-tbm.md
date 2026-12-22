@@ -67,6 +67,11 @@ Les captures de `tbm-officielle/` appartiennent à leurs auteurs : référence d
 - « Arrêt accessible » : TBM le pose **sur la carte, en haut à droite** (les maquettes de 09 aussi). Code : puce dans la fiche.
 - Retour : TBM a un bouton rond flottant en haut à gauche sur la fiche (maquettes aussi). Code : barre de recherche, puis ✕ et ↻ dans la fiche.
 
+### E8. Aucune bulle de regroupement (décision de KarmaKat, 2026-12-22)
+
+- **Constat** : les bulles chiffrées (nombre d'arrêts) encombrent la carte dézoomée.
+- **À faire** : plus aucun amas, à aucun zoom. Sous le zoom 14 (`MIN_STOP_ZOOM`), aucun arrêt : seuls les tracés des trams restent. À partir du zoom 14, chaque marqueur est dessiné. Remplace « amas si dense » de 09.
+
 ## 3. Décalages des pastilles de ligne
 
 ### P1. Forme (priorité 1)
