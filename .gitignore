@@ -17,3 +17,5 @@ captures/
 *.iml
 !/specs/captures/
 !/scripts/captures/
+# Captures de l'appli TBM officielle trouvées sur le web (tiers, non publiées)
+specs/carte/tbm-officielle/
