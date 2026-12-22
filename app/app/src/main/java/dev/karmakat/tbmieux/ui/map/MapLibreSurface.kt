@@ -392,9 +392,11 @@ class MapLibreSurface : MapSurface {
             }
         }
 
-        LaunchedEffect(map, styleVersion, model.selectedStopRef) {
+        LaunchedEffect(map, styleVersion, model.selectedStopRef, model.markers) {
             val style = map?.style ?: return@LaunchedEffect
-            style.getLayerAs<CircleLayer>(SELECTED_LAYER)?.setFilter(Expression.eq(Expression.get("ref"), Expression.literal(model.selectedStopRef.orEmpty())))
+            // Marqueur tram regroupé : il porte la référence de son premier quai, pas forcément celui affiché.
+            val selected = model.markers.firstOrNull { model.selectedStopRef in it.refs }?.ref ?: model.selectedStopRef
+            style.getLayerAs<CircleLayer>(SELECTED_LAYER)?.setFilter(Expression.eq(Expression.get("ref"), Expression.literal(selected.orEmpty())))
         }
 
         LaunchedEffect(map, styleVersion, model.route, model.dark) {

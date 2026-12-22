@@ -696,6 +696,7 @@
 
     <!-- Fiche d'arrêt, crans et plein écran (C2) -->
     <string name="sheet_full_back">Revenir à la carte</string>
+    <string name="page_retry_description">Réessayer : relire les prochains passages</string>
     <string name="page_back_stop">Revenir à l\'arrêt</string>
     <string name="page_next_passages">Prochains passages</string>
     <string name="page_realtime">Temps réel</string>
@@ -704,6 +705,7 @@
     <string name="page_line_row_description">Ligne %1$s, %2$s. Ouvrir la page de la ligne</string>
     <string name="page_lines_description">Lignes : %1$s</string>
     <string name="timetable_next_separator">Prochains horaires</string>
+    <string name="timetable_row_planned_description">%1$s. Heure prévue %2$s, barrée</string>
     <string name="timetable_row_passed_description">Passé. %1$s</string>
     <string name="sheet_full_title_description">Ligne %1$s, direction %2$s, arrêt %3$s</string>
     <string name="sheet_direction_menu_description">Direction %1$s : changer de sens</string>

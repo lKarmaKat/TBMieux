@@ -118,6 +118,7 @@ import kotlinx.coroutines.flow.first
 const val STOP_PAGE_SCROLL_TAG = "stop_page_scroll"
 const val FULL_BACK_TAG = "full_back"
 const val FULL_DIRECTION_TAG = "full_direction"
+const val PASSAGES_RETRY_TAG = "passages_retry"
 const val NEXT_PASSAGES_TAG = "next_passages"
 const val TIMETABLE_UPDATED_TAG = "timetable_updated"
 const val TIMETABLE_PREV_TAG = "timetable_prev"
@@ -163,7 +164,20 @@ class StopPageActions(
     val onRetryTimetables: () -> Unit,
     /** Mode « choisir sur la carte » : renvoie l'arrêt de la page. */
     val onChoose: () -> Unit,
+    /** « Réessayer » après un échec des passages. */
+    val onRetryPassages: () -> Unit = {},
 )
+
+/** Défilement de la page, gardé par `MapScreen` : le détail d'une course ne le perd pas ; une autre page repart en haut. */
+class StopPagePosition {
+    private val line = androidx.compose.foundation.ScrollState(0)
+    private val list = androidx.compose.foundation.ScrollState(0)
+    fun scrollOf(showsLine: Boolean) = if (showsLine) line else list
+
+    /** Haut des cartes en pixels ; `NaN` : position d'ouverture. */
+    var top by mutableFloatStateOf(Float.NaN)
+    var framed: String? = null
+}
 
 /** Part de l'écran laissée à la carte à l'ouverture. */
 private const val MAP_FRACTION = 0.4f
@@ -177,7 +191,13 @@ private const val LIST_PASSAGES = 2
  * par-dessus la carte puis dans la page. Arrêt à une ligne : page de la ligne ; à plusieurs : liste des prochains passages.
  */
 @Composable
-fun StopPage(state: MapUiState, sheet: StopSheet, actions: StopPageActions, onCover: (dev.karmakat.tbmieux.domain.CameraPadding) -> Unit) {
+fun StopPage(
+    state: MapUiState,
+    sheet: StopSheet,
+    actions: StopPageActions,
+    onCover: (dev.karmakat.tbmieux.domain.CameraPadding) -> Unit,
+    position: StopPagePosition = remember { StopPagePosition() },
+) {
     val density = LocalDensity.current
     BoxWithConstraints(Modifier.fillMaxSize().testTag(MAP_SHEET_TAG)) {
         val statusTop = with(density) { WindowInsets.statusBars.getTop(this).toDp() }
@@ -185,11 +205,14 @@ fun StopPage(state: MapUiState, sheet: StopSheet, actions: StopPageActions, onCo
         val maxTop = with(density) { (screen * MAP_FRACTION).toPx() }
         val minTop = with(density) { (statusTop + 64.dp).toPx() }
         LaunchedEffect(sheet.openedRef, sheet.stop.stopPointRef) {
+            // Au retour du détail d'une course, la carte reste où l'utilisateur l'a laissée.
+            if (position.framed == sheet.stop.stopPointRef) return@LaunchedEffect
+            position.framed = sheet.stop.stopPointRef
             onCover(dev.karmakat.tbmieux.domain.CameraPadding(topDp = statusTop.value + 48f, bottomDp = screen.value * (1f - MAP_FRACTION)))
         }
         // La position repart en haut à chaque page (autre arrêt, liste ou ligne).
         androidx.compose.runtime.key(sheet.openedRef, sheet.showsLine) {
-            var top by androidx.compose.runtime.saveable.rememberSaveable { mutableFloatStateOf(maxTop) }
+            val scroll = remember { position.scrollOf(sheet.showsLine) }
             val connection = remember(minTop, maxTop) {
                 object : NestedScrollConnection {
                     // Vers le haut : les cartes montent d'abord sur la carte.
@@ -201,24 +224,25 @@ fun StopPage(state: MapUiState, sheet: StopSheet, actions: StopPageActions, onCo
                         if (available.y > 0) move(available.y) else Offset.Zero
 
                     private fun move(dy: Float): Offset {
-                        val next = (top + dy).coerceIn(minTop, maxTop)
-                        val used = next - top
-                        top = next
+                        val current = position.top.takeUnless { it.isNaN() } ?: maxTop
+                        val next = (current + dy).coerceIn(minTop, maxTop)
+                        val used = next - current
+                        position.top = next
                         return Offset(0f, used)
                     }
                 }
             }
-            Column(Modifier.fillMaxSize().padding(top = with(density) { top.coerceIn(minTop, maxTop).toDp() })) {
+            Column(Modifier.fillMaxSize().padding(top = with(density) { (position.top.takeUnless { it.isNaN() } ?: maxTop).coerceIn(minTop, maxTop).toDp() })) {
                 Attribution(Modifier.align(Alignment.End))
                 Column(
-                    Modifier.weight(1f).fillMaxWidth().testTag(STOP_PAGE_SCROLL_TAG).nestedScroll(connection).verticalScroll(rememberScrollState()),
+                    Modifier.weight(1f).fillMaxWidth().testTag(STOP_PAGE_SCROLL_TAG).nestedScroll(connection).verticalScroll(scroll),
                 ) {
                     if (sheet.showsLine || !sheet.couplesReady) LineHeader(state, sheet, actions) else StopHeader(state, sheet, actions)
                     Column(
                         Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.background).navigationBarsPadding().padding(horizontal = 12.dp, vertical = 8.dp),
                         verticalArrangement = Arrangement.spacedBy(8.dp),
                     ) {
-                        PassagesStatus(sheet)
+                        PassagesStatus(sheet, actions.onRetryPassages)
                         if (sheet.showsLine) {
                             NextPassagesCard(state, sheet)
                             if (!state.pickMode) TimetableCard(state, sheet, actions)
@@ -402,11 +426,13 @@ private fun sortedCouples(state: MapUiState, sheet: StopSheet): List<Couple> {
 }
 
 @Composable
-private fun PassagesStatus(sheet: StopSheet) {
-    val text = when (sheet.passages) {
-        SheetPassages.Loading -> R.string.sheet_passages_loading
-        SheetPassages.Failed -> R.string.sheet_passages_failed
-        is SheetPassages.Loaded -> return
+private fun PassagesStatus(sheet: StopSheet, onRetry: () -> Unit) {
+    // Liste d'un arrêt à plusieurs lignes : l'échec d'un autre quai se réessaie aussi.
+    val failed = sheet.passages is SheetPassages.Failed || sheet.couples.any { sheet.passagesFor(it.key) is SheetPassages.Failed }
+    val text = when {
+        sheet.passages is SheetPassages.Loading -> R.string.sheet_passages_loading
+        failed -> R.string.sheet_passages_failed
+        else -> return
     }
     Text(
         stringResource(text),
@@ -414,6 +440,14 @@ private fun PassagesStatus(sheet: StopSheet) {
         style = MaterialTheme.typography.bodySmall,
         color = MaterialTheme.colorScheme.onSurfaceVariant,
     )
+    if (failed) {
+        val description = stringResource(R.string.page_retry_description)
+        TextButton(
+            onClick = onRetry,
+            enabled = !sheet.refreshing,
+            modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag(PASSAGES_RETRY_TAG).semantics { contentDescription = description },
+        ) { Text(stringResource(R.string.timetable_retry)) }
+    }
 }
 
 @Composable
@@ -575,9 +609,10 @@ private fun TimetableRow(
     } else {
         stringResource(R.string.timetable_row_theoretical_description, passage.terminus, spokenTime)
     }
-    val description = if (passed) stringResource(R.string.timetable_row_passed_description, base) else base
     val shown = realtime?.clockTime ?: passage.clock
     val changed = shown.hour != passage.clock.hour || shown.minute != passage.clock.minute
+    val planned = if (changed) stringResource(R.string.timetable_row_planned_description, base, passage.clock.formatClock()) else base
+    val description = if (passed) stringResource(R.string.timetable_row_passed_description, planned) else planned
     val color = if (passed) MaterialTheme.colorScheme.outline else MaterialTheme.colorScheme.onSurface
     val decoration = if (passed) TextDecoration.LineThrough else null
     Row(
@@ -694,8 +729,10 @@ private fun TimetableCard(state: MapUiState, sheet: StopSheet, actions: StopPage
                 val passed = table.hourPassages.map { passage ->
                     table.date == state.today && (realtime.byTrip[passage.tripId]?.at ?: passage.instantOn(table.date)).isBefore(state.now)
                 }
+                // Un seul repère, après le dernier passé, même si retards et avances alternent.
+                val lastPassed = passed.lastIndexOf(true)
                 table.hourPassages.forEachIndexed { index, passage ->
-                    if (index > 0 && !passed[index] && passed[index - 1]) NextSeparator()
+                    if (lastPassed >= 0 && index == lastPassed + 1) NextSeparator()
                     TimetableRow(passage, realtime.byTrip[passage.tripId], formatter, passed[index]) { actions.onOpenCourse(passage) }
                 }
             }

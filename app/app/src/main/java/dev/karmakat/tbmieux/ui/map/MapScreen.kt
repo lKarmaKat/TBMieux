@@ -240,6 +240,7 @@ fun MapRoute(
         onOpenCourse = viewModel::openCourse,
         onRetryTimetables = viewModel::retryTimetables,
         onChoose = viewModel::choose,
+        onRetryPassages = viewModel::refresh,
         onOpenPractical = {
             try {
                 context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(practicalUrl)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
@@ -352,6 +353,8 @@ private fun MapContent(
     val pageOpen = state.sheet != null && state.sheet.course == null
     // Liste d'un arrêt à plusieurs lignes : aucune ligne n'est désignée sur la carte.
     val listOnly = state.sheet?.let { it.couplesReady && !it.showsLine && it.course == null } == true
+    // Position de la page : gardée pendant le détail d'une course, neuve pour une autre page.
+    val pagePosition = remember(state.sheet?.openedRef) { StopPagePosition() }
     var baseMapAvailable by remember { mutableStateOf(true) }
     val dark = isSystemInDarkTheme()
     val mapDescription = stringResource(R.string.map_description)
@@ -366,6 +369,11 @@ private fun MapContent(
     val selectedLine = state.lineStops?.takeIf { !state.pickMode && !listOnly && it.key == state.sheet?.selected }
     val currentStop = state.sheet?.stop
     val rings = remember(selectedLine, currentStop) { if (selectedLine != null && currentStop != null) lineRingsOf(selectedLine, currentStop) else null }
+    // Entre deux arrêts ou deux lignes, les anneaux précédents restent dessinés : les marqueurs de tout le réseau ne réapparaissent pas.
+    val pending = state.sheet?.let { !listOnly && !state.pickMode && (!it.couplesReady || (it.selected != null && state.lineStops?.key != it.selected)) } == true
+    val lastRings = remember { arrayOfNulls<dev.karmakat.tbmieux.domain.LineRings>(1) }
+    val shownRings = rings ?: lastRings[0].takeIf { pending }
+    if (!pending) lastRings[0] = rings
     val allMarkers = remember(state.stops, state.colors) { stopMarkers(state.stops, state.colors) }
     val busMarkers = state.buses?.markers(busLines).orEmpty()
     val busBubble = busBubbleOf(state.buses, busLines)
@@ -385,7 +393,7 @@ private fun MapContent(
             // Une carte est peu utilisable avec TalkBack : sa description renvoie vers la recherche et la liste (alternative complète).
             Box(Modifier.fillMaxSize().semantics { contentDescription = mapDescription }) {
                 surface.Content(
-                    model = MapSurfaceModel(state.stops, state.selectedStopRef, state.route.takeIf { !listOnly } ?: state.pickRoute, state.camera, state.center, state.zoom, dark, state.userFix, initialPadding = if (state.following) state.cover else CameraPadding.None, buses = busMarkers, busBubble = busBubble, markers = if (rings == null) allMarkers else emptyList(), tramTraces = if (rings == null) state.tramTraces else emptyList(), line = rings),
+                    model = MapSurfaceModel(state.stops, state.selectedStopRef, state.route.takeIf { !listOnly } ?: state.pickRoute, state.camera, state.center, state.zoom, dark, state.userFix, initialPadding = if (state.following) state.cover else CameraPadding.None, buses = busMarkers, busBubble = busBubble, markers = if (shownRings == null) allMarkers else emptyList(), tramTraces = if (shownRings == null) state.tramTraces else emptyList(), line = shownRings),
                     callbacks = callbacks,
                     modifier = Modifier.fillMaxSize(),
                 )
@@ -457,7 +465,7 @@ private fun MapContent(
                 }
             }
         }
-        state.sheet?.takeIf { pageOpen }?.let { StopPage(state, it, pageActions, onPageCover) }
+        state.sheet?.takeIf { pageOpen }?.let { StopPage(state, it, pageActions, onPageCover, pagePosition) }
         SnackbarHost(snackbarHostState, Modifier.align(Alignment.TopCenter).statusBarsPadding().padding(top = 72.dp))
     }
     state.sheet?.confirmRemove?.let { key ->

@@ -64,19 +64,9 @@ class MapPositionScreenUiTest {
                 onSelectGroup = {},
                 onStopTapped = { tapped += it },
                 onCameraIdle = { _, _, _ -> },
-                
-                
-                
-                
                 onConfirmRemove = {},
                 onDismissRemove = {},
-                
-                
                 onRetryLoad = {},
-                
-                
-                
-                
                 onCloseCourse = {},
                 pageActions = StopPageActions({}, {}, {}, { calls += "add-trip" }, {}, {}, {}, {}, {}, {}, {}, {}),
                 locateActions = actions,
