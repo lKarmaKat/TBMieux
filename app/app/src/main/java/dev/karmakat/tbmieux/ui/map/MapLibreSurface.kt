@@ -621,7 +621,7 @@ class MapLibreSurface : MapSurface {
             return
         }
         val features = map.queryRenderedFeatures(area, SELECTED_LAYER, STOP_LAYER, CLUSTER_LAYER)
-        val feature = features.firstOrNull() ?: return
+        val feature = nearestIndex(features.map(::distance))?.let(features::get) ?: return
         val ref = feature.getStringProperty("ref")
         if (ref != null) {
             callbacks.onStopTapped(ref)
