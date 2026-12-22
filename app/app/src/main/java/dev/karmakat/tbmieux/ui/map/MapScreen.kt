@@ -387,7 +387,7 @@ fun MapScreen(
                 // Hauteur du volet : animée vers le cran voulu, ou celle du doigt pendant le glisser (accroche au cran le plus proche au lâcher).
                 val panel = rememberPanelController(heights, detent, nearbyActions.onSetDetent)
                 // Zone masquée par le volet : cran visé (pas la hauteur animée) pour le volet des arrêts proches, hauteur mesurée pour une fiche.
-                var sheetPanelHeightPx by remember(state.sheet?.stop) { mutableIntStateOf(0) }
+                var sheetPanelHeightPx by remember(state.sheet?.openedRef) { mutableIntStateOf(0) }
                 val coverBottomDp: Float? = if (state.sheet == null) target + navBottom.value else sheetPanelHeightPx.takeIf { it > 0 }?.let { with(density) { it.toDp().value + navBottom.value } }
                 if (coverBottomDp != null) {
                     LaunchedEffect(coverBottomDp, topInsetDp) {
@@ -421,7 +421,7 @@ fun MapScreen(
                         }
                     } else {
                         // Une autre fiche = une nouvelle mesure (la hauteur de la précédente ne sert plus).
-                        key(state.sheet.stop) {
+                        key(state.sheet.openedRef) {
                             Box(Modifier.onSizeChanged { sheetPanelHeightPx = it.height }) {
                                 BottomPanel(
                                     state = state,

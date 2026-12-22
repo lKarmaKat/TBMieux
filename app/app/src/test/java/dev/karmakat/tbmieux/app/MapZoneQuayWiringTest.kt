@@ -3,7 +3,16 @@ package dev.karmakat.tbmieux.app
 import android.content.Context
 import android.content.Intent
 import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.test.SemanticsMatcher
+import dev.karmakat.tbmieux.domain.NewFavorite
+import dev.karmakat.tbmieux.ui.map.MAP_ADD_TRIP_TAG
+import dev.karmakat.tbmieux.ui.map.MAP_CHOOSE_TAG
+import dev.karmakat.tbmieux.ui.map.MAP_CONFIRM_REMOVE_TAG
+import dev.karmakat.tbmieux.ui.map.MAP_REFRESH_TAG
+import dev.karmakat.tbmieux.widget.WidgetIntents
+import java.time.Duration
 import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.state.ToggleableState
 import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.hasContentDescription
@@ -15,6 +24,7 @@ import androidx.test.core.app.ApplicationProvider
 import androidx.work.testing.WorkManagerTestInitHelper
 import dev.karmakat.tbmieux.MainActivity
 import dev.karmakat.tbmieux.TbmieuxApplication
+import dev.karmakat.tbmieux.TestResources
 import dev.karmakat.tbmieux.data.api.TbmJson
 import dev.karmakat.tbmieux.data.api.dto.StopMonitoringResponse
 import dev.karmakat.tbmieux.data.db.LineEntity
@@ -66,6 +76,7 @@ class MapZoneQuayWiringTest {
     private val context: Context get() = ApplicationProvider.getApplicationContext()
     private val container get() = (context as TbmieuxApplication).container
     private val controllers = mutableListOf<ActivityController<MainActivity>>()
+    private val clock = TestClock(Instant.parse("2026-12-22T18:08:05Z"))
 
     private val line = "bordeaux:Line:60:LOC"
     private val quay0 = "bordeaux:StopPoint:BP:3755:LOC"
@@ -90,12 +101,12 @@ class MapZoneQuayWiringTest {
     @Volatile
     private var failingQuay: String? = null
 
-    private fun response(quay: String) = javaClass.getResource("/c9/stop-monitoring-${quay.split(":")[3]}.json")!!.readText()
+    private fun response(quay: String) = TestResources.example("stop-monitoring-musee-${quay.split(":")[3]}.json")
 
     @Before
     fun setUp() {
         WorkManagerTestInitHelper.initializeTestWorkManager(context)
-        (container.clock as SwitchableClock).use(TestClock(Instant.parse("2026-12-22T18:08:05Z")))
+        (container.clock as SwitchableClock).use(clock)
         container.mapSurfaceOverride = FakeMapSurface()
         container.mapScheduleOverride = schedule
         container.nearbyRadiusOverride = Int.MAX_VALUE
@@ -138,20 +149,28 @@ class MapZoneQuayWiringTest {
 
     private fun waitForStop(stop: String) = waitFor("arrêt $stop sélectionné") { compose.onNodeWithText("selected=$stop").assertExists() }
 
-    private fun openSheet(touched: String) {
+    private fun seed() {
         runBlocking {
             container.database.referentielDao().replaceAll(
                 lines = listOf(LineEntity(line, "B", "Tram B")),
                 directions = emptyList(),
                 areas = listOf(StopAreaEntity(area, "Musée d'Aquitaine", normalizeForSearch("Musée d'Aquitaine"))),
                 stopPoints = listOf(
-                    StopPointEntity(quay0, area, "Musée d'Aquitaine", 44.8355, -0.5745),
-                    StopPointEntity(quay1, area, "Musée d'Aquitaine", 44.8353, -0.5746),
+                    StopPointEntity(quay0, area, "Quai Claveau", 44.8355, -0.5745),
+                    StopPointEntity(quay1, area, "Quai Pessac", 44.8353, -0.5746),
                 ),
                 stopPointLines = listOf(StopPointLineEntity(quay0, line), StopPointLineEntity(quay1, line)),
             )
         }
-        controllers += Robolectric.buildActivity(MainActivity::class.java, Intent(context, MainActivity::class.java)).setup()
+    }
+
+    private fun launch(intent: Intent = Intent(context, MainActivity::class.java)) {
+        controllers += Robolectric.buildActivity(MainActivity::class.java, intent).setup()
+    }
+
+    private fun openSheet(touched: String) {
+        seed()
+        launch()
         waitFor("accueil") { compose.onNodeWithText("Mes favoris").assertExists() }
         click("map_entry")
         waitForTag("fake_map_stop_$touched")
@@ -205,5 +224,82 @@ class MapZoneQuayWiringTest {
         waitForPassages(coupleTag(sens1))
         waitFor("échec dit") { assertEquals(true, description(coupleTag(sens0)).contains("indisponibles", ignoreCase = true)) }
         assertFalse(description(coupleTag(sens0)).contains("Pas de passage"))
+    }
+
+    private fun formValue(label: String, value: String) = waitFor("« $label » = « $value »") {
+        val texts = compose.onAllNodes(SemanticsMatcher.keyIsDefined(SemanticsProperties.Text), useUnmergedTree = true).fetchSemanticsNodes()
+            .flatMap { node -> node.config[SemanticsProperties.Text].map { it.text } }
+        check(texts.getOrNull(texts.indexOf(label) + 1) == value) { texts.toString() }
+    }
+
+    @Test
+    fun `apres changement de quai - + Trajet part du quai affiche`() {
+        openSheet(quay1)
+        click(coupleTag(sens0))
+        waitForStop(quay0)
+        click(MAP_ADD_TRIP_TAG)
+        waitForTag("step_form")
+        formValue("Monter à", "Quai Claveau")
+    }
+
+    @Test
+    fun `mode favori, apres changement de quai - Choisir cet arret renvoie le quai affiche`() {
+        seed()
+        launch(WidgetIntents.addFavorite(context))
+        waitFor("ajout") { compose.onNodeWithText("Par ligne").assertExists() }
+        click("add_choose_on_map")
+        waitForTag("fake_map_stop_$quay1")
+        click("fake_map_stop_$quay1")
+        waitForTag(coupleTag(sens0))
+        click(coupleTag(sens0))
+        waitForStop(quay0)
+        click(MAP_CHOOSE_TAG)
+        waitFor("lignes du quai choisi") {
+            compose.onNodeWithText("Choisissez la ligne").assertExists()
+            compose.onNodeWithText("Quai Claveau", substring = true).assertExists()
+        }
+    }
+
+    @Test
+    fun `deux quais - un appel par quai, actualiser apres 15 s relit les deux`() {
+        openSheet(quay1)
+        waitForPassages(coupleTag(sens0))
+        waitForPassages(coupleTag(sens1))
+        click(coupleTag(sens0))
+        waitForStop(quay0)
+        click("fake_map_stop_$quay1")
+        waitForStop(quay1)
+        waitForPassages(coupleTag(sens0))
+        click(MAP_REFRESH_TAG)
+        assertEquals(mapOf(quay0 to 1, quay1 to 1), fetched.toList().groupingBy { it }.eachCount())
+        clock.advance(Duration.ofSeconds(20))
+        click(MAP_REFRESH_TAG)
+        waitFor("deux quais relus") { assertEquals(mapOf(quay0 to 2, quay1 to 2), fetched.toList().groupingBy { it }.eachCount()) }
+    }
+
+    private fun addFavoriteAt(quay: String, key: CoupleKey) = runBlocking {
+        container.favoriteRepository.add(NewFavorite(quay, key.lineRef, key.directionRef, "Musée", "B", "Claveau"))
+    }
+
+    private fun favoriteStops() = runBlocking { container.favoriteRepository.favorites.first() }.map { it.stopPointRef }
+
+    @Test
+    fun `favori sur un quai qui ne dessert pas le sens - etoile pleine, sans doublon ni migration, et retirable`() {
+        seed()
+        launch()
+        waitFor("accueil") { compose.onNodeWithText("Mes favoris").assertExists() }
+        addFavoriteAt(quay1, sens0)
+        click("map_entry")
+        waitForTag("fake_map_stop_$quay1")
+        click("fake_map_stop_$quay1")
+        waitForTag(starTag(sens0))
+        waitFor("étoile pleine") {
+            assertEquals(ToggleableState.On, compose.onNode(hasTestTag(starTag(sens0))).fetchSemanticsNode().config.getOrNull(SemanticsProperties.ToggleableState))
+        }
+        assertEquals(listOf(quay1), favoriteStops())
+        click(starTag(sens0))
+        waitForTag(MAP_CONFIRM_REMOVE_TAG)
+        click(MAP_CONFIRM_REMOVE_TAG)
+        waitFor("favori retiré") { assertEquals(emptyList<String>(), favoriteStops()) }
     }
 }

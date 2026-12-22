@@ -74,7 +74,8 @@ import kotlinx.coroutines.FlowPreview
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.TimeoutCancellationException
 import kotlinx.coroutines.async
-import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
@@ -88,7 +89,10 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.joinAll
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Semaphore
+import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.withTimeout
 
 sealed interface MapEvent {
@@ -152,6 +156,10 @@ class MapViewModel(
     private var loadJob: Job? = null
     private var sheetJob: Job? = null
     private var fetchJob: Job? = null
+    /** Dernière lecture réussie et lecture en cours de chaque quai (fiche) ; fil principal seulement. */
+    private val quayReads = HashMap<String, SheetPassages.Loaded>()
+    private val quayCalls = HashMap<String, Deferred<SheetPassages>>()
+    private val fetchPermits = Semaphore(MAX_PARALLEL_FETCHES)
     private var tickJob: Job? = null
     private var searchGroupJob: Job? = null
     private var timetableJob: Job? = null
@@ -735,6 +743,8 @@ class MapViewModel(
                 dev.karmakat.tbmieux.domain.Wheelchair.Unknown
             }
             val preferred = preferredCouple
+            val area = stop.areaRef
+            val zoneRefs = if (area == null) emptySet() else _state.value.stops.filter { it.areaRef == area }.map { it.stopPointRef }.toSet()
             val zone = zoneCouples(stop, couples, preferred?.takeIf { preferredPinned })
             preferredCouple = null
             preferredPinned = false
@@ -744,7 +754,7 @@ class MapViewModel(
                 ?: zone.couples.firstOrNull { it.key in zone.departing }?.key
                 ?: zone.couples.firstOrNull { zone.quays[it.key].let { q -> q == null || q == stopPointRef } }?.key
                 ?: zone.couples.firstOrNull()?.key
-            updateSheet(stopPointRef) { it.copy(couples = zone.couples, quays = zone.quays, confirmed = zone.confirmed, selected = selected, wheelchair = wheelchair, couplesReady = true) }
+            updateSheet(stopPointRef) { it.copy(couples = zone.couples, quays = zone.quays, confirmed = zone.confirmed, zoneRefs = zoneRefs, selected = selected, wheelchair = wheelchair, couplesReady = true) }
             // Le couple demandé est porté par un autre quai : la fiche y passe.
             selected?.let { key -> _state.value.sheet?.let { moveToQuay(it, key) } }
             // Plein écran demandé avant l'arrivée des couples : les horaires attendaient le couple sélectionné.
@@ -769,12 +779,21 @@ class MapViewModel(
                 .sortedBy { distanceMeters(stop.position, it.position) }
                 .map { it.stopPointRef }
             val sequences = couples.associate { it.key to schedule.stopSequences(it.key.lineRef, it.key.directionRef) }
-            assignQuays(couples, stop.stopPointRef, others, sequences, pinned)
+            assignQuays(couples, stop.stopPointRef, others, sequences, pinned, favoriteQuays())
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
             unresolved
         }
+    }
+
+    /** Quais des favoris de chaque couple ; une lecture en échec n'empêche pas de résoudre les quais. */
+    private suspend fun favoriteQuays(): Map<CoupleKey, Set<String>> = try {
+        favorites.favorites.first().groupBy({ CoupleKey(it.lineRef, it.directionRef) }, { it.stopPointRef }).mapValues { it.value.toSet() }
+    } catch (e: CancellationException) {
+        throw e
+    } catch (e: Exception) {
+        emptyMap()
     }
 
     /** Si le couple [key] est d'un autre quai, la fiche passe sur ce quai (arrêt, passages, accessibilité). */
@@ -806,6 +825,9 @@ class MapViewModel(
         passageJob?.cancel()
         sheetJob?.cancel()
         fetchJob?.cancel()
+        // Fiche fermée : les lectures en cours ne servent plus.
+        quayCalls.values.forEach { it.cancel() }
+        quayCalls.clear()
         timetableJob?.cancel()
         courseJob?.cancel()
         tickJob?.cancel()
@@ -829,38 +851,62 @@ class MapViewModel(
             },
         )
 
+    /** Quais à lire pour la fiche : celui affiché et ceux qui portent un couple. */
+    private fun quaysOf(sheet: StopSheet): List<String> = (listOf(sheet.stop.stopPointRef) + sheet.couples.map { sheet.quayOf(it.key) }).distinct()
+
     /** Une requête `stop-monitoring` par quai porteur d'un couple (le filtre par couple se fait à l'affichage). */
     private fun fetchPassages(sheet: StopSheet) {
         val opened = sheet.openedRef
-        val quays = (listOf(sheet.stop.stopPointRef) + sheet.couples.map { sheet.quayOf(it.key) }).distinct()
         fetchJob?.cancel()
         fetchJob = viewModelScope.launch {
             updateSession(opened) { it.copy(refreshing = true) }
-            val results = quays.map { quay -> async { quay to fetchQuay(quay) } }.awaitAll().toMap()
-            val selectedBefore = _state.value.sheet?.selected
-            updateSession(opened) { current ->
-                // Un échec d'actualisation garde les passages déjà affichés ; sans passages, il est signalé.
-                fun merge(before: SheetPassages?, result: SheetPassages) =
-                    if (result is SheetPassages.Failed && before is SheetPassages.Loaded) before else result
-                val here = current.stop.stopPointRef
-                val others = current.otherPassages.toMutableMap()
-                var passages = current.passages
-                results.forEach { (quay, result) ->
-                    if (quay == here) passages = merge(passages, result) else others[quay] = merge(others[quay], result)
-                }
-                refine(current.copy(passages = passages, otherPassages = others), results).copy(refreshing = false)
-            }
-            // Le couple sélectionné peut changer avec les passages observés : le quai et les horaires affichés suivent.
-            val selectedAfter = _state.value.sheet?.selected
-            if (selectedBefore != selectedAfter) {
-                // Le couple a changé sous la fiche : le détail de course ouvert n'est plus celui du couple affiché.
-                courseJob?.cancel()
-                selectedAfter?.let { key -> _state.value.sheet?.let { moveToQuay(it, key) } }
-                _state.value.sheet?.timetable?.let { loadTimetable(it.date) }
-            }
-            if (results.values.any { it is SheetPassages.Loaded }) updateRoute()
+            // Chaque quai est publié dès son arrivée, sans attendre le plus lent.
+            quaysOf(sheet).map { quay -> launch { publishQuay(opened, quay, quayRead(quay).await()) } }.joinAll()
+            updateSession(opened) { it.copy(refreshing = false) }
             _state.update { it.copy(now = clock.instant()) }
         }
+    }
+
+    private suspend fun publishQuay(opened: String, quay: String, result: SheetPassages) {
+        val selectedBefore = _state.value.sheet?.selected
+        updateSession(opened) { current ->
+            // Un échec d'actualisation garde les passages déjà affichés ; sans passages, il est signalé.
+            fun merge(before: SheetPassages?) = if (result is SheetPassages.Failed && before is SheetPassages.Loaded) before else result
+            val updated = if (quay == current.stop.stopPointRef) {
+                current.copy(passages = merge(current.passages))
+            } else {
+                current.copy(otherPassages = current.otherPassages + (quay to merge(current.otherPassages[quay])))
+            }
+            refine(updated, mapOf(quay to result))
+        }
+        // Le couple sélectionné peut changer avec les passages observés : le quai et les horaires affichés suivent.
+        val selectedAfter = _state.value.sheet?.selected
+        if (selectedBefore != selectedAfter) {
+            // Le couple a changé sous la fiche : le détail de course ouvert n'est plus celui du couple affiché.
+            courseJob?.cancel()
+            selectedAfter?.let { key -> _state.value.sheet?.let { moveToQuay(it, key) } }
+            _state.value.sheet?.timetable?.let { loadTimetable(it.date) }
+        }
+        if (result is SheetPassages.Loaded) updateRoute()
+        _state.update { it.copy(now = clock.instant()) }
+    }
+
+    /** Lecture réussie il y a moins de [minRefreshGap] : le quai n'est pas redemandé. */
+    private fun freshRead(quay: String): SheetPassages.Loaded? =
+        quayReads[quay]?.takeIf { Duration.between(it.fetchedAt, clock.instant()) < minRefreshGap }
+
+    /**
+     * Passages d'un quai : la lecture encore fraîche, sinon celle en cours, sinon une nouvelle (au plus
+     * [MAX_PARALLEL_FETCHES] à la fois). La requête en cours est partagée tant que la fiche n'est pas fermée : retoucher un quai ne la double pas.
+     */
+    private fun quayRead(quay: String): Deferred<SheetPassages> {
+        freshRead(quay)?.let { return CompletableDeferred(it) }
+        quayCalls[quay]?.takeIf { it.isActive }?.let { return it }
+        return viewModelScope.async {
+            val result = fetchPermits.withPermit { fetchQuay(quay) }
+            if (result is SheetPassages.Loaded) quayReads[quay] = result
+            result
+        }.also { quayCalls[quay] = it }
     }
 
     private suspend fun fetchQuay(quayRef: String): SheetPassages = try {
@@ -922,8 +968,8 @@ class MapViewModel(
     fun refresh() {
         val sheet = _state.value.sheet ?: return
         if (sheet.refreshing) return
-        val loaded = sheet.passages as? SheetPassages.Loaded
-        if (loaded != null && Duration.between(loaded.fetchedAt, clock.instant()) < minRefreshGap) return
+        // Tous les quais lus à l'instant : rien à redemander (un quai en échec, lui, est relu).
+        if (quaysOf(sheet).all { freshRead(it) != null }) return
         fetchPassages(sheet)
     }
 
@@ -1247,10 +1293,12 @@ class MapViewModel(
         val sheet = state.sheet ?: return
         val key = sheet.confirmRemove ?: return
         updateSheet(sheet.stop.stopPointRef) { it.copy(confirmRemove = null) }
-        val favorite = state.favoriteOf(key) ?: return
+        // Tous les favoris du couple dans la zone : l'étoile se vide, aucun ne reste caché.
+        val found = state.favoritesOf(key)
+        if (found.isEmpty()) return
         viewModelScope.launch {
             try {
-                favorites.remove(favorite.id)
+                found.forEach { favorites.remove(it.id) }
                 _events.send(MapEvent.FavoriteRemoved)
             } catch (e: CancellationException) {
                 throw e
@@ -1290,6 +1338,7 @@ class MapViewModel(
         /** Délai de la boucle du volet « Proches » : le réglage « Actualisation automatique à l'écran » n'existe pas encore, valeur des favoris. */
         val NEARBY_REFRESH_INTERVAL: Duration = Duration.ofSeconds(30)
         const val FETCH_TIMEOUT_MILLIS = 10_000L
+        const val MAX_PARALLEL_FETCHES = RefreshDepartures.DEFAULT_PARALLELISM
 
         /** Garde-fou au-dessus du délai du fournisseur (qui a le sien) : la recherche de position ne reste jamais « en cours ». */
         const val LOCATE_TIMEOUT_MILLIS = 30_000L

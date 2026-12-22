@@ -182,6 +182,8 @@ data class StopSheet(
     val openedRef: String = stop.stopPointRef,
     /** Quai de chaque couple de la zone ; un couple absent est porté par le quai de [stop]. */
     val quays: Map<CoupleKey, String> = emptyMap(),
+    /** Quais de la zone de l'arrêt : un favori du couple sur l'un d'eux est reconnu par la fiche. */
+    val zoneRefs: Set<String> = emptySet(),
     /** Couples dont le GTFS confirme le quai : les passages observés ne les retirent pas. */
     val confirmed: Set<CoupleKey> = emptySet(),
     /** Passages des autres quais de la zone ; ceux du quai de [stop] sont dans [passages]. */
@@ -298,9 +300,15 @@ data class MapUiState(
     val selectedStopRef: String? get() = sheet?.stop?.stopPointRef
 
     /** Favori correspondant au couple [key] à l'arrêt de la fiche, `null` s'il n'existe pas. */
-    fun favoriteOf(key: CoupleKey): Favorite? {
-        val quay = sheet?.quayOf(key) ?: return null
-        return favorites.firstOrNull { it.stopPointRef == quay && it.lineRef == key.lineRef && it.directionRef == key.directionRef }
+    fun favoriteOf(key: CoupleKey): Favorite? = favoritesOf(key).firstOrNull()
+
+    /** Favoris du couple sur un quai de la zone de la fiche, celui du quai du couple d'abord. */
+    fun favoritesOf(key: CoupleKey): List<Favorite> {
+        val current = sheet ?: return emptyList()
+        val quay = current.quayOf(key)
+        return favorites
+            .filter { it.lineRef == key.lineRef && it.directionRef == key.directionRef && (it.stopPointRef == quay || it.stopPointRef in current.zoneRefs) }
+            .sortedByDescending { it.stopPointRef == quay }
     }
 }
 

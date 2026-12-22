@@ -104,4 +104,12 @@ class StopCouplesTest {
         assertEquals(both, unknown.couples)
         assertEquals(emptyMap<CoupleKey, String>(), unknown.quays)
     }
+
+    @Test
+    fun `favori - garde le sens sur son quai s il le dessert, ignore sinon, quai touche inconnu rien n est resolu`() {
+        val two = mapOf(k0 to listOf(listOf("q0", "z"), listOf("q1", "z")), k1 to listOf(listOf("z", "q1", "a")))
+        assertEquals("q0", assignQuays(both, "q1", listOf("q0"), two, favoriteQuays = mapOf(k0 to setOf("q0"))).quays[k0])
+        assertEquals("q0", assignQuays(both, "q1", listOf("q0"), sequences, favoriteQuays = mapOf(k0 to setOf("q1"))).quays[k0])
+        assertEquals(emptyMap<CoupleKey, String>(), assignQuays(both, "x", listOf("q0", "q1"), sequences).quays)
+    }
 }

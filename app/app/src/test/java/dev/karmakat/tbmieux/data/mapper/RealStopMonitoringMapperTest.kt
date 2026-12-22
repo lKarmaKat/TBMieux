@@ -1,5 +1,6 @@
 package dev.karmakat.tbmieux.data.mapper
 
+import dev.karmakat.tbmieux.TestResources
 import dev.karmakat.tbmieux.data.api.TbmJson
 import dev.karmakat.tbmieux.data.api.dto.StopMonitoringResponse
 import dev.karmakat.tbmieux.domain.DeparturePresenter
@@ -11,7 +12,7 @@ import org.junit.Test
 class RealStopMonitoringMapperTest {
     @Test
     fun `aucun passage attendu n est perdu`() {
-        val text = javaClass.getResource("/c9/stop-monitoring-3756.json")!!.readText()
+        val text = TestResources.example("stop-monitoring-musee-3756.json")
         val batch = TbmJson.decodeFromString<StopMonitoringResponse>(text).toDomain("bordeaux:StopPoint:BP:3756:LOC")
         assertEquals(6, batch.departures.size)
         assertEquals(6, batch.departures.toEntities(batch.stopPointRef).size)
