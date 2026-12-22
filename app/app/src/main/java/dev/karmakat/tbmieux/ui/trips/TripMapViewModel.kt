@@ -2,7 +2,10 @@ package dev.karmakat.tbmieux.ui.trips
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import dev.karmakat.tbmieux.domain.BusLayer
 import dev.karmakat.tbmieux.domain.CameraRequest
+import dev.karmakat.tbmieux.domain.CoupleKey
+import dev.karmakat.tbmieux.domain.VehiclePositionSource
 import dev.karmakat.tbmieux.domain.DepartureSource
 import dev.karmakat.tbmieux.domain.GeoPoint
 import dev.karmakat.tbmieux.domain.GtfsLookup
@@ -15,6 +18,7 @@ import dev.karmakat.tbmieux.domain.TripOverlay
 import dev.karmakat.tbmieux.domain.buildTripOverlay
 import dev.karmakat.tbmieux.domain.frameOf
 import dev.karmakat.tbmieux.domain.lineBadgeColors
+import dev.karmakat.tbmieux.ui.map.BusLoop
 import java.time.Clock
 import java.time.Duration
 import kotlinx.coroutines.CancellationException
@@ -46,12 +50,15 @@ data class TripMapUiState(
     val camera: CameraRequest = CameraRequest(0, MapDefaults.MERIGNAC, MapDefaults.DEFAULT_ZOOM),
     val center: GeoPoint = MapDefaults.MERIGNAC,
     val zoom: Double = MapDefaults.DEFAULT_ZOOM,
+    /** Bus des étapes de l'itinéraire affiché (C5) ; `null` : rien à afficher (ou pas encore lu). */
+    val buses: BusLayer? = null,
 )
 
 /**
  * Carte d'un trajet (C4, specs/09 §3.5). Partage l'état du détail ([detail] : onglet, départ choisi, résultats) : changer d'onglet ou
  * de départ ici le change aussi dans le détail, et rien n'est recalculé en double. Le tracé de chaque étape vient du GTFS
- * ([GtfsLookup]), les positions des arrêts du référentiel ([StopCatalog]) ; aucune position vivante des bus (specs/09 §11). Toucher une
+ * ([GtfsLookup]), les positions des arrêts du référentiel ([StopCatalog]) ; les bus de ses étapes sont suivis tant que l'écran est au
+ * premier plan (specs/12). Toucher une
  * étape la met en avant et lit les prochains passages de sa ligne à l'arrêt de montée ([DepartureSource], règles de S3 à l'affichage).
  */
 class TripMapViewModel(
@@ -62,6 +69,9 @@ class TripMapViewModel(
     private val clock: Clock,
     private val fetchTimeoutMillis: Long = FETCH_TIMEOUT_MILLIS,
     private val minRefreshGap: Duration = MIN_REFRESH_GAP,
+    vehiclePositions: VehiclePositionSource? = null,
+    /** Délai de la boucle des bus ; `null` (défaut) ou 0 : pas de boucle, l'application passe [BusLoop.REFRESH_INTERVAL]. */
+    busRefreshInterval: Duration? = null,
 ) : ViewModel() {
 
     private data class Local(
@@ -73,6 +83,7 @@ class TripMapViewModel(
         val camera: CameraRequest = CameraRequest(0, MapDefaults.MERIGNAC, MapDefaults.DEFAULT_ZOOM),
         val center: GeoPoint = MapDefaults.MERIGNAC,
         val zoom: Double = MapDefaults.DEFAULT_ZOOM,
+        val buses: BusLayer? = null,
     )
 
     private val local = MutableStateFlow(Local())
@@ -85,6 +96,9 @@ class TripMapViewModel(
     private var fetchJob: Job? = null
     private var cameraId = 0L
     private var lastTrip: Pair<Trip?, Int>? = null
+    private var foreground = false
+    private var busTargets: Set<CoupleKey> = emptySet()
+    private val busLoop = BusLoop(viewModelScope, vehiclePositions, clock, busRefreshInterval) { layer -> local.update { it.copy(buses = layer) } }
 
     /**
      * L'état se calcule seulement tant que l'écran l'observe (comme celui du détail : son ticker s'arrête avec le dernier abonné).
@@ -101,9 +115,13 @@ class TripMapViewModel(
             camera = l.camera,
             center = l.center,
             zoom = l.zoom,
+            buses = l.buses,
         )
     }
-        .onEach { requestOverlay(it.detail.trip, it.detail.selectedItinerary) }
+        .onEach {
+            requestOverlay(it.detail.trip, it.detail.selectedItinerary)
+            followBuses(it.detail.trip, it.detail.selectedItinerary)
+        }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), TripMapUiState())
 
     private fun requestOverlay(trip: Trip?, index: Int) {
@@ -113,8 +131,25 @@ class TripMapViewModel(
         overlayJob = viewModelScope.launch { rebuild(trip, index) }
     }
 
-    /** Ouverture ou retour de l'écran (`ON_START`) : même actualisation que le détail (mêmes plafonds). */
-    fun onScreenStarted() = detail.onScreenStarted()
+    private fun followBuses(trip: Trip?, index: Int) {
+        busTargets = trip?.itineraries?.getOrNull(index)?.steps.orEmpty().map { CoupleKey(it.lineRef, it.directionRef) }.toSet()
+        syncBuses()
+    }
+
+    private fun syncBuses() = busLoop.watch(if (foreground) busTargets else emptySet())
+
+    /** Ouverture ou retour de l'écran (`ON_START`) : même actualisation que le détail (mêmes plafonds), et suivi des bus. */
+    fun onScreenStarted() {
+        foreground = true
+        syncBuses()
+        detail.onScreenStarted()
+    }
+
+    /** Écran en arrière-plan ou quitté : plus aucun appel pour les bus. */
+    fun onScreenStopped() {
+        foreground = false
+        syncBuses()
+    }
 
     fun refresh() = detail.refresh()
 

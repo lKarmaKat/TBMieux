@@ -14,6 +14,9 @@ import dev.karmakat.tbmieux.testutil.FakeStopCatalog
 import dev.karmakat.tbmieux.testutil.MainDispatcherRule
 import dev.karmakat.tbmieux.testutil.TestClock
 import dev.karmakat.tbmieux.testutil.TripScenario
+import dev.karmakat.tbmieux.testutil.vehicle
+import dev.karmakat.tbmieux.testutil.FakeVehiclePositions
+import dev.karmakat.tbmieux.domain.VehicleFeed
 import java.io.IOException
 import java.time.Duration
 import kotlinx.coroutines.CompletableDeferred
@@ -303,6 +306,92 @@ class TripMapViewModelTest {
             v.showPrevious()
             idle()
             assertEquals(dev.karmakat.tbmieux.testutil.at("08:10"), v.uiState.value.detail.selectedDepartures.getValue(0))
+        }
+    }
+
+    private val buses = FakeVehiclePositions(
+        VehicleFeed(
+            positions = listOf(vehicle("l1", "L1", "0", TripScenario.now), vehicle("l2", "L2", "0", TripScenario.now), vehicle("contresens", "L1", "1", TripScenario.now)),
+            fetchedAt = TripScenario.now,
+        ),
+    )
+
+    private fun busVm() = TripMapViewModel(detail(), catalog, gtfs, departures, clock, vehiclePositions = buses, busRefreshInterval = Duration.ofSeconds(20))
+
+    private fun TripMapViewModel.busIds() = uiState.value.buses?.vehicles?.map { it.id }?.sorted()
+
+    private fun cycle(by: Duration = Duration.ofSeconds(20)) {
+        clock.advance(by)
+        main.dispatcher.scheduler.advanceTimeBy(by.toMillis())
+        idle()
+    }
+
+    /** La boucle des bus est infinie : l'ecran est toujours quitte avant la fin du test. */
+    private fun TestScope.withBuses(v: TripMapViewModel, block: () -> Unit) = inVm(v) {
+        try {
+            v.onScreenStarted()
+            idle()
+            block()
+        } finally {
+            v.onScreenStopped()
+            idle()
+        }
+    }
+
+    @Test
+    fun `bus de chaque etape de l'itineraire affiche, relus toutes les 20 secondes`() = runTest {
+        val v = busVm()
+        withBuses(v) {
+            assertEquals(listOf("l1", "l2"), v.busIds())
+            val calls = buses.calls
+            cycle()
+            assertEquals(calls + 1, buses.calls)
+        }
+    }
+
+    @Test
+    fun `changer d'onglet change les bus suivis`() = runTest {
+        val v = busVm()
+        withBuses(v) {
+            v.selectItinerary(1)
+            idle()
+            assertEquals(listOf("l1"), v.busIds())
+        }
+    }
+
+    @Test
+    fun `avant l'ouverture de l'ecran et en arriere-plan - aucun appel, reprise au retour`() = runTest {
+        val v = busVm()
+        inVm(v) {
+            idle()
+            assertEquals(0, buses.calls)
+            try {
+                v.onScreenStarted()
+                idle()
+                v.onScreenStopped()
+                idle()
+                val calls = buses.calls
+                cycle(Duration.ofSeconds(120))
+                assertEquals(calls, buses.calls)
+                assertNull(v.uiState.value.buses)
+                buses.feed = VehicleFeed(lastFailed = true)
+                v.onScreenStarted()
+                idle()
+                assertTrue(v.uiState.value.buses!!.unavailable)
+            } finally {
+                v.onScreenStopped()
+                idle()
+            }
+        }
+    }
+
+    @Test
+    fun `positions non rafraichies - elles expirent a 3 minutes`() = runTest {
+        val v = busVm()
+        withBuses(v) {
+            buses.feed = buses.feed.copy(lastFailed = true)
+            cycle(Duration.ofSeconds(200))
+            assertEquals(emptyList<String>(), v.busIds())
         }
     }
 

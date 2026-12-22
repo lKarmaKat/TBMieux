@@ -6,6 +6,7 @@ import dev.karmakat.tbmieux.domain.AlertCache
 import dev.karmakat.tbmieux.domain.AlertRefreshLauncher
 import dev.karmakat.tbmieux.domain.CameraPadding
 import dev.karmakat.tbmieux.domain.CameraRequest
+import dev.karmakat.tbmieux.domain.VehiclePositionSource
 import dev.karmakat.tbmieux.domain.Couple
 import dev.karmakat.tbmieux.domain.CoupleKey
 import dev.karmakat.tbmieux.domain.CourseView
@@ -135,6 +136,10 @@ class MapViewModel(
     /** Cache des passages (lecture) et actualisation (seul écrivain) des cartes d'arrêt du volet (C7) ; `null` : pas de passages dans le volet. */
     private val departureCache: DepartureCache? = null,
     private val refreshDepartures: RefreshDepartures? = null,
+    /** Positions des bus de la fiche (C5) ; `null` : aucune. */
+    vehiclePositions: VehiclePositionSource? = null,
+    /** Délai de la boucle des bus ; `null` (défaut) ou 0 : pas de boucle, l'application passe [BusLoop.REFRESH_INTERVAL]. */
+    busRefreshInterval: Duration? = null,
 ) : ViewModel() {
 
     private val _state = MutableStateFlow(MapUiState(pickMode = pickMode, now = clock.instant(), pickConstraint = pickConstraint))
@@ -151,7 +156,8 @@ class MapViewModel(
     private var importJob: Job? = null
     private var locateJob: Job? = null
     private val nearbyLoopInterval: Duration? = nearbyRefreshInterval?.takeIf { !it.isZero && !it.isNegative }?.let { maxOf(it, MIN_REFRESH_GAP) }
-    private var nearbyForeground = true
+    private val foreground = MutableStateFlow(true)
+    private val busLoop = BusLoop(viewModelScope, vehiclePositions, clock, busRefreshInterval) { layer -> _state.update { it.copy(buses = layer) } }
     private var nearbyRowsJob: Job? = null
     private var passageJob: Job? = null
     private var nearbyRowsKey: List<List<String>>? = null
@@ -186,6 +192,18 @@ class MapViewModel(
             }
         }
         viewModelScope.launch { query.debounce(searchDebounceMillis).distinctUntilChanged().collectLatest { runSearch(it) } }
+        viewModelScope.launch {
+            combine(_state, foreground) { state, visible -> if (visible) busTargets(state) else emptySet() }
+                .distinctUntilChanged()
+                .collect { busLoop.watch(it) }
+        }
+    }
+
+    /** Couple dont les bus sont visibles : fiche ouverte, carte visible (ni plein écran ni détail d'une course), hors mode choisir. */
+    private fun busTargets(state: MapUiState): Set<CoupleKey> {
+        val sheet = state.sheet ?: return emptySet()
+        if (pickMode || sheet.detent == SheetDetent.Full || sheet.course != null) return emptySet()
+        return setOfNotNull(sheet.selected)
     }
 
     // --- Chargement ------------------------------------------------------------------------------------------
@@ -271,7 +289,7 @@ class MapViewModel(
     private fun nearbyVisible(): Boolean {
         val st = _state.value
         // Seul l'onglet de la zone porte des passages : « Proches » liste les arrêts autour de la position (sans passage) ou invite à l'activer.
-        return st.nearbyDetent != SheetDetent.Collapsed && nearbyForeground && st.sheet == null && st.nearbyTab == NearbyTab.Zone
+        return st.nearbyDetent != SheetDetent.Collapsed && foreground.value && st.sheet == null && st.nearbyTab == NearbyTab.Zone
     }
 
     private fun startNearbyRows() {
@@ -377,10 +395,10 @@ class MapViewModel(
         )
     }
 
-    /** L'écran passe au premier plan ou en arrière-plan : la boucle du volet s'arrête et repart avec lui (D8). */
+    /** L'écran passe au premier plan ou en arrière-plan : les boucles du volet (D8) et des bus (C5) s'arrêtent et repartent avec lui. */
     fun setNearbyForeground(foreground: Boolean) {
-        if (nearbyForeground == foreground) return
-        nearbyForeground = foreground
+        if (this.foreground.value == foreground) return
+        this.foreground.value = foreground
         startNearbyRows()
     }
 

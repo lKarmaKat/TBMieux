@@ -37,6 +37,7 @@ import dev.karmakat.tbmieux.ui.favorites.BatteryBannerViewModel
 import dev.karmakat.tbmieux.ui.favorites.FavoritesViewModel
 import dev.karmakat.tbmieux.ui.map.MapLibreSurface
 import dev.karmakat.tbmieux.ui.map.MapRoute
+import dev.karmakat.tbmieux.ui.map.BusLoop
 import dev.karmakat.tbmieux.ui.map.MapViewModel
 import dev.karmakat.tbmieux.ui.settings.DemoModeSection
 import dev.karmakat.tbmieux.ui.settings.SettingsRoute
@@ -413,6 +414,8 @@ fun TbmNavHost(
                             gtfs = container.gtfsRepository,
                             departures = container.mapDepartureSource,
                             clock = container.clock,
+                            vehiclePositions = container.vehiclePositions,
+                            busRefreshInterval = BusLoop.REFRESH_INTERVAL,
                         )
                     }
                 },
@@ -576,6 +579,8 @@ private fun MapDestination(
                     departureCache = container.departureCache,
                     refreshDepartures = container.refreshDepartures,
                     nearbyRefreshInterval = MapViewModel.NEARBY_REFRESH_INTERVAL,
+                    vehiclePositions = container.vehiclePositions,
+                    busRefreshInterval = BusLoop.REFRESH_INTERVAL,
                     nearbyRadiusMeters = container.nearbyRadiusOverride ?: NearbyDefaults.RADIUS_METERS,
                 )
             }

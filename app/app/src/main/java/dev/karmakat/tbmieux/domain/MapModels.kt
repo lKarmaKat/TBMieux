@@ -262,6 +262,8 @@ data class MapUiState(
      * (texte neutre « Chargement… »), pas « indisponibles » ; seul un échec réel, une fois le chargement terminé, l'est.
      */
     val nearbyPending: Set<String> = emptySet(),
+    /** Bus du couple sélectionné de la fiche (C5) ; `null` : rien à afficher (ou pas encore lu). */
+    val buses: BusLayer? = null,
     /** Zone masquée de la carte (volet en bas, recherche en haut), rapportée par l'écran ; sert de marge de caméra. */
     val cover: CameraPadding = CameraPadding.None,
     /** « Ma position » actif : la caméra recentre la position dans la zone visible quand le volet change de cran, jusqu'à un geste sur la carte. */

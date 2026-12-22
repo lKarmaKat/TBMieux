@@ -43,3 +43,6 @@ val VEHICLE_MAX_AGE: Duration = Duration.ofMinutes(3)
 /** Les bus à afficher pour une ligne dans un sens : position âgée de [VEHICLE_MAX_AGE] au plus à l'instant [now]. */
 fun List<VehiclePosition>.visibleFor(lineRef: String, directionRef: String, now: Instant): List<VehiclePosition> =
     filter { it.lineRef == lineRef && it.directionRef == directionRef && Duration.between(it.timestamp, now) <= VEHICLE_MAX_AGE }
+
+/** Bus à montrer sur une carte, et « positions indisponibles » (aucune donnée et dernier appel en échec). */
+data class BusLayer(val vehicles: List<VehiclePosition>, val unavailable: Boolean)
