@@ -28,6 +28,8 @@ Ce fichier ne contient plus que l'état des tranches. Le périmètre, le critèr
 | C7 | Carte : volet « Proches » par arrêt, avec passages | fait, v0.20.0 (T1 à T8, corrections, rayon 300 m) ; à valider sur appareil (voir fiche) | [C7](tranches/C7.md) |
 | C8 | Carte : onglet « Dans la zone » | fait, en attente de fusion ; à valider sur appareil (voir fiche) | [C8](tranches/C8.md) |
 | C9 | Carte : corrections de la fiche (sens et quai, heures, toucher) | fait, v0.21.0 ; essayé sur émulateur, à valider sur appareil (voir fiche) | [C9](tranches/C9.md) |
+| C10 | Carte, pastilles et couleurs façon TBM | fait, v0.21.0 ; essayé sur émulateur (sauf le retrait des bulles), à valider sur appareil | [C10](tranches/C10.md) |
+| C11 | Page d'arrêt façon TBM | fait, v0.21.0 ; essayé sur émulateur, à valider sur appareil | [C11](tranches/C11.md) |
 | — | Transverses : listes de contrôle, décisions, captures, mode démo | — | [transverses](tranches/transverses.md) |
 | — | Correctifs par version (v0.14.1 à v0.18.0) | — | [correctifs](tranches/correctifs.md) |
 
