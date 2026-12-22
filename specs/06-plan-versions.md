@@ -23,7 +23,7 @@ Ce fichier ne contient plus que l'état des tranches. Le périmètre, le critèr
 | C2 | Carte : fiche complète | fait, v0.12.0 | [C2](tranches/C2.md) |
 | C3 | Carte : position et « + Trajet » | fait, v0.13.0 | [C3](tranches/C3.md) |
 | C4 | Carte : carte des trajets | fait, v0.14.0 | [C4](tranches/C4.md) |
-| C5 | Carte : localisation des bus | à faire (spec écrite, à valider) | [C5](tranches/C5.md) |
+| C5 | Carte : localisation des bus | fait, v0.21.0 ; à valider sur appareil (voir fiche) | [C5](tranches/C5.md) |
 | C6 | Carte : volet à trois crans | fait, v0.17.0 | [C6](tranches/C6.md) |
 | C7 | Carte : volet « Proches » par arrêt, avec passages | fait, v0.20.0 (T1 à T8, corrections, rayon 300 m) ; à valider sur appareil (voir fiche) | [C7](tranches/C7.md) |
 | C8 | Carte : onglet « Dans la zone » | fait, en attente de fusion ; à valider sur appareil (voir fiche) | [C8](tranches/C8.md) |
