@@ -87,6 +87,15 @@ abstract class MapScreenshotBase(private val theme: String) {
     fun ficheUnSens() = capture("4-fiche-un-sens", base.copy(sheet = sheet(SheetDetent.Half).copy(expanded = false)))
 
     @Test
+    fun ficheBus() = capture(
+        "8-fiche-bus",
+        base.copy(
+            sheet = sheet(SheetDetent.Half).copy(expanded = false),
+            buses = dev.karmakat.tbmieux.domain.BusLayer(listOf(dev.karmakat.tbmieux.testutil.vehicle("b1", l1.lineRef, "0", MapScenario.now)), false),
+        ),
+    )
+
+    @Test
     fun fichePleinEcran() = capture("3-fiche-plein-ecran", base.copy(sheet = sheet(SheetDetent.Full)))
 
     // --- Onglet « Proches » en cartes (C7 T8) ---------------------------------------------------------------------

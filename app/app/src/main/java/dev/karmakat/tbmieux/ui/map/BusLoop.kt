@@ -29,13 +29,28 @@ class BusLoop(
 ) {
     private var targets: Set<CoupleKey> = emptySet()
     private var job: Job? = null
+    private var selectedId: String? = null
+    private var layer: BusLayer? = null
+
+    /** Bus touché sur la carte (bulle) ; le même bus une seconde fois, ou `null` (carte touchée à côté), ferme la bulle. */
+    fun tap(id: String?) {
+        selectedId = id.takeUnless { it == selectedId }
+        val current = layer ?: return
+        show(current.copy(selectedId = selectedId, shownAt = clock.instant()))
+    }
+
+    private fun show(value: BusLayer?) {
+        layer = value
+        publish(value)
+    }
 
     /** Couples ligne + sens dont les bus sont à afficher maintenant ; sans effet s'ils n'ont pas changé. */
     fun watch(wanted: Set<CoupleKey>) {
         if (wanted == targets) return
         targets = wanted
         job?.cancel()
-        publish(null)
+        selectedId = null
+        show(null)
         val from = source ?: return
         val every = interval?.takeIf { !it.isZero && !it.isNegative } ?: return
         if (wanted.isEmpty()) return
@@ -45,7 +60,9 @@ class BusLoop(
                 ensureActive()
                 val now = clock.instant()
                 val vehicles = wanted.flatMap { feed.positions.visibleFor(it.lineRef, it.directionRef, now) }
-                publish(BusLayer(vehicles, feed.isUnavailable))
+                // Un bus qui disparaît referme sa bulle : elle ne se rouvre pas s'il revient.
+                if (vehicles.none { it.id == selectedId }) selectedId = null
+                show(BusLayer(vehicles, feed.isUnavailable, selectedId, now))
                 delay(every.toMillis())
             }
         }

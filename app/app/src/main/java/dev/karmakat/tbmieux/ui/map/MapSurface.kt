@@ -2,6 +2,7 @@ package dev.karmakat.tbmieux.ui.map
 
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
+import dev.karmakat.tbmieux.domain.BusMarker
 import dev.karmakat.tbmieux.domain.CameraPadding
 import dev.karmakat.tbmieux.domain.CameraRequest
 import dev.karmakat.tbmieux.domain.GeoPoint
@@ -28,7 +29,14 @@ data class MapSurfaceModel(
     val tripBubbleText: String? = null,
     /** Marge de la caméra initiale : celle du volet quand « Ma position » est suivie, sinon aucune (le centre rapporté est déjà celui de la vue). */
     val initialPadding: CameraPadding = CameraPadding.None,
+    /** Bus (C5) : positions brutes, sans animation ; vide hors de la fiche et de la carte d'un trajet. */
+    val buses: List<BusMarker> = emptyList(),
+    /** Bulle du bus touché : position et texte. */
+    val busBubble: MapBusBubble? = null,
 )
+
+/** Bulle d'un bus, texte déjà formaté. */
+data class MapBusBubble(val point: GeoPoint, val text: String)
 
 /** Ce que la carte rapporte à l'écran. */
 class MapSurfaceCallbacks(
@@ -46,6 +54,8 @@ class MapSurfaceCallbacks(
     val onVisibleBounds: (dev.karmakat.tbmieux.domain.GeoBounds) -> Unit = {},
     /** Fin de mouvement en un seul passage (centre, zoom et limites visibles) : prioritaire sur [onCameraIdle] et [onVisibleBounds] quand il est fourni. */
     val onMapIdle: ((Double, Double, Double, dev.karmakat.tbmieux.domain.GeoBounds?) -> Unit)? = null,
+    /** Marqueur de bus touché (identifiant), `null` quand le toucher tombe à côté (ferme la bulle). */
+    val onBusTapped: (String?) -> Unit = {},
 ) {
     /** La caméra s'est arrêtée : un seul appel à [onMapIdle] s'il existe, sinon les deux rappels séparés. */
     fun idle(latitude: Double, longitude: Double, zoom: Double, bounds: dev.karmakat.tbmieux.domain.GeoBounds?) {

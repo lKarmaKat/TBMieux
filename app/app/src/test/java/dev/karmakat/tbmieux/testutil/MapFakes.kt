@@ -145,6 +145,14 @@ class FakeMapSurface : MapSurface {
                 model.userPosition?.let { "user=${it.point.latitude},${it.point.longitude}±${it.accuracyMeters}" } ?: "user=none",
                 Modifier.testTag("fake_map_user"),
             )
+            Text("buses=${model.buses.size}", Modifier.testTag("fake_map_buses"))
+            Text("bus_bubble=${model.busBubble?.text}", Modifier.testTag("fake_map_bus_bubble"))
+            model.buses.forEach { bus ->
+                Text(
+                    "bus ${bus.id} ${bus.point.latitude},${bus.point.longitude}",
+                    Modifier.testTag("fake_map_bus_${bus.id}").defaultMinSize(minHeight = 48.dp).clickable { callbacks.onBusTapped(bus.id) },
+                )
+            }
             model.stops.forEach { stop ->
                 Text(
                     "pastille ${stop.stopPointRef}",

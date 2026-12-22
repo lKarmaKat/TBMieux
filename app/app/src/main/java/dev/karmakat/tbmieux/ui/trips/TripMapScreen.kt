@@ -51,6 +51,11 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.LifecycleStartEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.karmakat.tbmieux.R
+import dev.karmakat.tbmieux.domain.BusLine
+import dev.karmakat.tbmieux.domain.lineBadgeColors
+import dev.karmakat.tbmieux.domain.markers
+import dev.karmakat.tbmieux.ui.map.BusStatus
+import dev.karmakat.tbmieux.ui.map.busBubbleOf
 import dev.karmakat.tbmieux.domain.CoupleKey
 import dev.karmakat.tbmieux.domain.DeparturePresenter
 import dev.karmakat.tbmieux.domain.SheetPassages
@@ -95,6 +100,7 @@ fun TripMapRoute(viewModel: TripMapViewModel, surface: MapSurface, onBack: () ->
         onRefresh = viewModel::refresh,
         onRetryMap = viewModel::retryMap,
         onCameraIdle = viewModel::onCameraIdle,
+        onBusTapped = viewModel::onBusTapped,
     )
 }
 
@@ -110,6 +116,7 @@ fun TripMapScreen(
     onRefresh: () -> Unit,
     onRetryMap: () -> Unit,
     onCameraIdle: (Double, Double, Double) -> Unit,
+    onBusTapped: (String?) -> Unit = {},
 ) {
     val context = LocalContext.current
     val presenter = remember(context) { TripMapPresenter(context.resources) }
@@ -121,8 +128,15 @@ fun TripMapScreen(
     val dark = isSystemInDarkTheme()
     val mapDescription = stringResource(R.string.trip_map_description)
     val bubbleText = state.overlay?.bubbleMarker?.let { stringResource(R.string.trip_map_board_here, it.lineCode) }
-    val callbacks = remember(onSelectStep, onCameraIdle) {
-        MapSurfaceCallbacks(onStopTapped = {}, onCameraIdle = onCameraIdle, onBaseMapAvailable = {}, onTripStepTapped = onSelectStep)
+    // Bus des étapes de l'itinéraire affiché : ligne et libellé du sens de l'étape.
+    val busLines = trip?.itineraries?.getOrNull(detail.selectedItinerary)?.steps.orEmpty().associate { step ->
+        val colors = lineBadgeColors(state.lineColors[step.lineRef], step.lineCode)
+        CoupleKey(step.lineRef, step.directionRef) to BusLine(step.lineCode, step.directionLabel, colors.light.background, colors.dark.background)
+    }
+    val busMarkers = state.buses?.markers(busLines).orEmpty()
+    val busBubble = busBubbleOf(state.buses, busLines)
+    val callbacks = remember(onSelectStep, onCameraIdle, onBusTapped) {
+        MapSurfaceCallbacks(onStopTapped = {}, onCameraIdle = onCameraIdle, onBaseMapAvailable = {}, onTripStepTapped = onSelectStep, onBusTapped = onBusTapped)
     }
     Box(Modifier.fillMaxSize().testTag(TRIP_MAP_SCREEN_TAG).background(MaterialTheme.colorScheme.surfaceVariant)) {
         // Une carte est peu utilisable avec TalkBack : la liste des étapes (feuille du bas) en est l'alternative complète.
@@ -138,6 +152,8 @@ fun TripMapScreen(
                     dark = dark,
                     trip = state.overlay,
                     tripBubbleText = bubbleText,
+                    buses = busMarkers,
+                    busBubble = busBubble,
                 ),
                 callbacks = callbacks,
                 modifier = Modifier.fillMaxSize(),
@@ -223,6 +239,7 @@ private fun SheetBody(
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
     }
+    BusStatus(state.buses)
     val failure = detail.failure
     if (failure != null) {
         Text(

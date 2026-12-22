@@ -3,6 +3,7 @@ package dev.karmakat.tbmieux.ui.map
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectVerticalDragGestures
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
@@ -134,44 +135,48 @@ fun CollapsedBanner(
     onClose: () -> Unit,
     pickMode: Boolean = false,
     onChoose: () -> Unit = {},
+    buses: dev.karmakat.tbmieux.domain.BusLayer? = null,
 ) {
     val description = if (couple != null) {
         stringResource(R.string.sheet_banner_description, stopName, couple.line.code)
     } else {
         stringResource(R.string.sheet_banner_no_line_description, stopName)
     }
-    Row(
-        Modifier.fillMaxWidth(),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
+    Column(Modifier.fillMaxWidth()) {
         Row(
-            Modifier.weight(1f).defaultMinSize(minHeight = 64.dp)
-                .detentDrag(onUp, onDown)
-                .clickable(role = Role.Button) { onUp() }
-                .testTag(SHEET_BANNER_TAG)
-                .clearAndSetSemantics {
-                    contentDescription = description
-                    role = Role.Button
-                    onClick { onUp(); true }
-                }
-                .padding(start = 16.dp, top = 8.dp, bottom = 8.dp),
+            Modifier.fillMaxWidth(),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            if (couple != null) LineBadge(couple.line.code, official = official)
-            Text(stopName, Modifier.weight(1f), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-        }
-        // Mode « choisir sur la carte » : « Choisir cet arrêt » reste à portée au cran bas.
-        if (pickMode) {
-            val chooseDescription = stringResource(R.string.sheet_choose_description, stopName)
-            TextButton(onClick = onChoose, Modifier.defaultMinSize(minHeight = 48.dp).testTag(MAP_CHOOSE_TAG).semantics { contentDescription = chooseDescription }) {
-                Text(stringResource(R.string.sheet_choose))
+            Row(
+                Modifier.weight(1f).defaultMinSize(minHeight = 64.dp)
+                    .detentDrag(onUp, onDown)
+                    .clickable(role = Role.Button) { onUp() }
+                    .testTag(SHEET_BANNER_TAG)
+                    .clearAndSetSemantics {
+                        contentDescription = description
+                        role = Role.Button
+                        onClick { onUp(); true }
+                    }
+                    .padding(start = 16.dp, top = 8.dp, bottom = 8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                if (couple != null) LineBadge(couple.line.code, official = official)
+                Text(stopName, Modifier.weight(1f), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            }
+            // Mode « choisir sur la carte » : « Choisir cet arrêt » reste à portée au cran bas.
+            if (pickMode) {
+                val chooseDescription = stringResource(R.string.sheet_choose_description, stopName)
+                TextButton(onClick = onChoose, Modifier.defaultMinSize(minHeight = 48.dp).testTag(MAP_CHOOSE_TAG).semantics { contentDescription = chooseDescription }) {
+                    Text(stringResource(R.string.sheet_choose))
+                }
+            }
+            if (couple != null) StarButton(couple, stopName, starred, onStar)
+            IconButton(onClick = onClose, Modifier.size(48.dp).testTag(MAP_SHEET_CLOSE_TAG)) {
+                Icon(Icons.Default.Close, contentDescription = stringResource(R.string.sheet_close))
             }
         }
-        if (couple != null) StarButton(couple, stopName, starred, onStar)
-        IconButton(onClick = onClose, Modifier.size(48.dp).testTag(MAP_SHEET_CLOSE_TAG)) {
-            Icon(Icons.Default.Close, contentDescription = stringResource(R.string.sheet_close))
-        }
+        BusStatus(buses, Modifier.padding(start = 16.dp, end = 16.dp, bottom = 8.dp))
     }
 }
 

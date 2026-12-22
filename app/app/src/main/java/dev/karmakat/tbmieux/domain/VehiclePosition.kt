@@ -45,4 +45,33 @@ fun List<VehiclePosition>.visibleFor(lineRef: String, directionRef: String, now:
     filter { it.lineRef == lineRef && it.directionRef == directionRef && Duration.between(it.timestamp, now) <= VEHICLE_MAX_AGE }
 
 /** Bus à montrer sur une carte, et « positions indisponibles » (aucune donnée et dernier appel en échec). */
-data class BusLayer(val vehicles: List<VehiclePosition>, val unavailable: Boolean)
+data class BusLayer(
+    val vehicles: List<VehiclePosition>,
+    val unavailable: Boolean,
+    /** Bus touché (bulle ouverte), `null` sans bulle. */
+    val selectedId: String? = null,
+    /** Instant du dernier toucher ou de la dernière lecture : sert à l'âge affiché dans la bulle. */
+    val shownAt: Instant = Instant.EPOCH,
+)
+
+/** Ce que l'application sait d'une ligne dans un sens : pastille et libellé du sens (pas le libellé du flux). */
+data class BusLine(val code: String, val destination: String, val colorLight: Int, val colorDark: Int)
+
+/** Marqueur d'un bus sur la carte (couleurs ARGB de la ligne). */
+data class BusMarker(val id: String, val point: GeoPoint, val bearingDegrees: Float?, val colorLight: Int, val colorDark: Int)
+
+/** Contenu de la bulle d'un bus touché. */
+data class BusBubble(val point: GeoPoint, val lineCode: String, val destination: String, val ageSeconds: Long)
+
+private val VehiclePosition.couple: CoupleKey get() = CoupleKey(lineRef, directionRef)
+
+fun BusLayer.markers(lines: Map<CoupleKey, BusLine>): List<BusMarker> = vehicles.mapNotNull { bus ->
+    lines[bus.couple]?.let { BusMarker(bus.id, bus.point, bus.bearingDegrees, it.colorLight, it.colorDark) }
+}
+
+/** Bulle du bus touché ; `null` sans toucher ou quand ce bus n'est plus affiché. */
+fun BusLayer.bubble(lines: Map<CoupleKey, BusLine>): BusBubble? {
+    val bus = vehicles.firstOrNull { it.id == selectedId } ?: return null
+    val line = lines[bus.couple] ?: return null
+    return BusBubble(bus.point, line.code, line.destination, Duration.between(bus.timestamp, shownAt).seconds.coerceAtLeast(0))
+}

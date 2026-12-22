@@ -820,4 +820,13 @@
     <string name="sheet_add_trip_disabled">Choisissez d\'abord un sens pour ajouter l\'arrêt à un trajet.</string>
     <string name="course_add_trip">Ajouter à un trajet</string>
     <string name="course_add_trip_description">Ajouter à un trajet : cet arrêt, ligne %1$s, direction %2$s</string>
+
+    <!-- Bus sur la carte (C5) -->
+    <plurals name="map_bus_count">
+        <item quantity="one">%1$d bus en circulation</item>
+        <item quantity="other">%1$d bus en circulation</item>
+    </plurals>
+    <string name="map_bus_none">Aucun bus localisé</string>
+    <string name="map_bus_unavailable">Positions des bus indisponibles</string>
+    <string name="map_bus_bubble">%1$s → %2$s · il y a %3$d s</string>
 </resources>

@@ -36,6 +36,7 @@ object ScreenshotSupport {
         "carte-7-proches-sans-position" to "aucune maquette (invite d'activation de la géolocalisation, décision C8)",
         "carte-2-fiche-mi-hauteur" to "specs/carte/fiche-*-1-fiche-mi-hauteur.png",
         "carte-4-fiche-un-sens" to "specs/carte/fiche-*-1-fiche-mi-hauteur.png",
+        "carte-8-fiche-bus" to "aucune maquette (texte des bus, C5)",
         "carte-3-fiche-plein-ecran" to "specs/carte/fiche-*-2-fiche-plein-ecran.png",
     )
 }

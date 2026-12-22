@@ -52,6 +52,8 @@ data class TripMapUiState(
     val zoom: Double = MapDefaults.DEFAULT_ZOOM,
     /** Bus des étapes de l'itinéraire affiché (C5) ; `null` : rien à afficher (ou pas encore lu). */
     val buses: BusLayer? = null,
+    /** Couleurs officielles des lignes (GTFS), pour les marqueurs de bus. */
+    val lineColors: Map<String, RouteColors> = emptyMap(),
 )
 
 /**
@@ -84,6 +86,7 @@ class TripMapViewModel(
         val center: GeoPoint = MapDefaults.MERIGNAC,
         val zoom: Double = MapDefaults.DEFAULT_ZOOM,
         val buses: BusLayer? = null,
+        val lineColors: Map<String, RouteColors> = emptyMap(),
     )
 
     private val local = MutableStateFlow(Local())
@@ -116,6 +119,7 @@ class TripMapViewModel(
             center = l.center,
             zoom = l.zoom,
             buses = l.buses,
+            lineColors = l.lineColors,
         )
     }
         .onEach {
@@ -153,6 +157,9 @@ class TripMapViewModel(
 
     fun refresh() = detail.refresh()
 
+    /** Marqueur de bus touché, ou toucher à côté (`null`). */
+    fun onBusTapped(id: String?) = busLoop.tap(id)
+
     fun selectItinerary(index: Int) = detail.selectItinerary(index)
 
     fun showPrevious() = detail.showPrevious()
@@ -189,6 +196,7 @@ class TripMapViewModel(
         } catch (e: Exception) {
             emptyMap()
         }
+        local.update { it.copy(lineColors = palette) }
         for (key in steps.map { it.lineRef to it.directionRef }.distinct()) {
             if (key in shapes) continue
             shapes[key] = try {

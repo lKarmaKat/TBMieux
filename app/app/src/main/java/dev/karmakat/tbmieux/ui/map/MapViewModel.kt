@@ -206,6 +206,9 @@ class MapViewModel(
         return setOfNotNull(sheet.selected)
     }
 
+    /** Marqueur de bus touché, ou toucher à côté (`null`). */
+    fun onBusTapped(id: String?) = busLoop.tap(id)
+
     // --- Chargement ------------------------------------------------------------------------------------------
 
     private fun loadStops() {

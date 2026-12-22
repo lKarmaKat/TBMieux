@@ -2,6 +2,10 @@ package dev.karmakat.tbmieux.ui.map
 
 import android.content.ComponentCallbacks2
 import android.content.res.Configuration
+import android.graphics.Bitmap
+import android.graphics.Canvas
+import android.graphics.Paint
+import android.graphics.Path
 import android.graphics.PointF
 import android.graphics.RectF
 import androidx.compose.runtime.Composable
@@ -73,10 +77,10 @@ object MapStyles {
 }
 
 /** Jetons de couleur de la spec 8 pour les pastilles d'arrêt. */
-private class StopPalette(val fill: String, val stroke: String, val clusterText: String, val bubbleText: String, val bubbleHalo: String) {
+private class StopPalette(val fill: String, val stroke: String, val clusterText: String, val bubbleText: String, val bubbleHalo: String, val busStroke: String) {
     companion object {
         fun of(dark: Boolean) =
-            if (dark) StopPalette("#18212C", "#7DB4EE", "#0C1118", "#FFFFFF", "#12161C") else StopPalette("#FFFFFF", "#0B5CAD", "#FFFFFF", "#0B1220", "#FFFFFF")
+            if (dark) StopPalette("#18212C", "#7DB4EE", "#0C1118", "#FFFFFF", "#12161C", "#FFFFFF") else StopPalette("#FFFFFF", "#0B5CAD", "#FFFFFF", "#0B1220", "#FFFFFF", "#0B1220")
     }
 }
 
@@ -367,6 +371,32 @@ class MapLibreSurface : MapSurface {
             style.getSourceAs<GeoJsonSource>(TRIP_BUBBLE_SOURCE)?.setGeoJson(json.bubble)
         }
 
+        // Bus (C5) : la source est remplacée d'un coup à chaque actualisation (aucune animation) ; la caméra n'est pas touchée.
+        LaunchedEffect(map, styleVersion, model.buses, model.busBubble, model.dark) {
+            val style = map?.style ?: return@LaunchedEffect
+            val source = style.getSourceAs<GeoJsonSource>(BUS_SOURCE) ?: return@LaunchedEffect
+            val dark = model.dark
+            source.setGeoJson(
+                FeatureCollection.fromFeatures(
+                    model.buses.map { bus ->
+                        Feature.fromGeometry(Point.fromLngLat(bus.point.longitude, bus.point.latitude)).also {
+                            it.addStringProperty("id", bus.id)
+                            it.addStringProperty("color", "#%06X".format((if (dark) bus.colorDark else bus.colorLight) and 0xFFFFFF))
+                            bus.bearingDegrees?.let { bearing -> it.addNumberProperty("bearing", bearing) }
+                        }
+                    },
+                ),
+            )
+            val bubble = model.busBubble
+            style.getSourceAs<GeoJsonSource>(BUS_BUBBLE_SOURCE)?.setGeoJson(
+                FeatureCollection.fromFeatures(
+                    listOfNotNull(bubble).map { b ->
+                        Feature.fromGeometry(Point.fromLngLat(b.point.longitude, b.point.latitude)).also { it.addStringProperty("text", b.text) }
+                    },
+                ),
+            )
+        }
+
         LaunchedEffect(map, model.camera.id) {
             val m = map ?: return@LaunchedEffect
             if (model.camera.id == appliedCamera) return@LaunchedEffect
@@ -457,6 +487,63 @@ class MapLibreSurface : MapSurface {
                 PropertyFactory.circleStrokeWidth(3f),
             ).also { it.minZoom = MapDefaults.MIN_STOP_ZOOM.toFloat() }, // comme les arrêts : rien d'individuel sous le zoom 14 (D4)
         )
+        installBusLayers(style, palette, withText) // en dernier : au-dessus des tracés et des arrêts
+    }
+
+    /** Bus (C5) : disque plus grand que les arrêts à la couleur de la ligne, bord contrasté, pointe orientée selon le cap. */
+    private fun installBusLayers(style: Style, palette: StopPalette, withText: Boolean) {
+        val empty = FeatureCollection.fromFeatures(emptyList<Feature>())
+        style.addImage(BUS_ARROW_IMAGE, busArrow(palette.busStroke))
+        style.addSource(GeoJsonSource(BUS_SOURCE, empty))
+        style.addLayer(
+            SymbolLayer(BUS_ARROW_LAYER, BUS_SOURCE).withFilter(Expression.has("bearing")).withProperties(
+                PropertyFactory.iconImage(BUS_ARROW_IMAGE),
+                PropertyFactory.iconRotate(Expression.get("bearing")),
+                PropertyFactory.iconRotationAlignment("map"),
+                PropertyFactory.iconAllowOverlap(true),
+                PropertyFactory.iconIgnorePlacement(true),
+            ),
+        )
+        style.addLayer(
+            CircleLayer(BUS_LAYER, BUS_SOURCE).withProperties(
+                PropertyFactory.circleColor(Expression.toColor(Expression.get("color"))),
+                PropertyFactory.circleRadius(11f),
+                PropertyFactory.circleStrokeColor(palette.busStroke),
+                PropertyFactory.circleStrokeWidth(3f),
+            ),
+        )
+        style.addSource(GeoJsonSource(BUS_BUBBLE_SOURCE, empty))
+        if (withText) {
+            style.addLayer(
+                SymbolLayer(BUS_BUBBLE_LAYER, BUS_BUBBLE_SOURCE).withProperties(
+                    PropertyFactory.textField(Expression.get("text")),
+                    PropertyFactory.textFont(arrayOf("Noto Sans Bold")),
+                    PropertyFactory.textSize(13f),
+                    PropertyFactory.textColor(palette.bubbleText),
+                    PropertyFactory.textHaloColor(palette.bubbleHalo),
+                    PropertyFactory.textHaloWidth(2.5f),
+                    PropertyFactory.textOffset(arrayOf(0f, -2.4f)),
+                    PropertyFactory.textAllowOverlap(true),
+                    PropertyFactory.textIgnorePlacement(true),
+                ),
+            )
+        }
+    }
+
+    /** Pointe triangulaire en haut d'une image carrée : tournée autour du centre, elle dépasse du disque du côté du cap. */
+    private fun busArrow(color: String): Bitmap {
+        val density = android.content.res.Resources.getSystem().displayMetrics.density
+        val size = (44 * density).toInt()
+        val bitmap = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888)
+        val path = Path().apply {
+            moveTo(size / 2f, 0f)
+            lineTo(size / 2f + 8 * density, 11 * density)
+            lineTo(size / 2f - 8 * density, 11 * density)
+            close()
+        }
+        Canvas(bitmap).drawPath(path, Paint(Paint.ANTI_ALIAS_FLAG).apply { this.color = android.graphics.Color.parseColor(color) })
+        bitmap.density = (160 * density).toInt()
+        return bitmap
     }
 
     /** Couches de l'itinéraire d'un trajet (C4), vides tant que la carte n'en montre pas. */
@@ -514,6 +601,10 @@ class MapLibreSurface : MapSurface {
         // Zone de toucher de 48 dp autour du doigt.
         val half = 24f * density
         val area = RectF(point.x - half, point.y - half, point.x + half, point.y + half)
+        // Bus : au-dessus de tout, donc testé en premier ; un toucher ailleurs ferme sa bulle.
+        val bus = map.queryRenderedFeatures(area, BUS_LAYER).firstOrNull()?.getStringProperty("id")
+        callbacks.onBusTapped(bus)
+        if (bus != null) return
         // Itinéraire d'un trajet : une pastille (ou un tracé) touchée met son étape en avant.
         val tripFeature = map.queryRenderedFeatures(area, TRIP_MARKER_LAYER, TRIP_LINE_LAYER).firstOrNull()
         if (tripFeature != null && tripFeature.hasProperty("step")) {
@@ -547,6 +638,12 @@ class MapLibreSurface : MapSurface {
         const val TRIP_MARKER_LAYER = "trip-marker"
         const val TRIP_BUBBLE_SOURCE = "trip-bubble"
         const val TRIP_BUBBLE_LAYER = "trip-bubble-text"
+        const val BUS_SOURCE = "buses"
+        const val BUS_LAYER = "bus-circle"
+        const val BUS_ARROW_LAYER = "bus-arrow"
+        const val BUS_ARROW_IMAGE = "bus-arrow-image"
+        const val BUS_BUBBLE_SOURCE = "bus-bubble"
+        const val BUS_BUBBLE_LAYER = "bus-bubble-text"
         const val USER_SOURCE = "user"
         const val USER_LAYER = "user-dot"
         const val USER_ACCURACY_SOURCE = "user-accuracy"

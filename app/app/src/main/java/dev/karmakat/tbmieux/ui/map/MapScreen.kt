@@ -19,6 +19,9 @@ import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.stateDescription
+import dev.karmakat.tbmieux.domain.markers
+import dev.karmakat.tbmieux.domain.lineBadgeColors
+import dev.karmakat.tbmieux.domain.BusLine
 import dev.karmakat.tbmieux.domain.CameraPadding
 import dev.karmakat.tbmieux.domain.LocateFailure
 import dev.karmakat.tbmieux.domain.LocateStatus
@@ -275,6 +278,7 @@ fun MapRoute(
         onClearSearch = viewModel::clearSearch,
         onSelectGroup = viewModel::selectGroup,
         onStopTapped = viewModel::selectStop,
+        onBusTapped = viewModel::onBusTapped,
         onCameraIdle = viewModel::onCameraIdle,
         onMapIdle = viewModel::onCameraIdle,
         onVisibleBounds = viewModel::onVisibleBounds,
@@ -330,6 +334,7 @@ fun MapScreen(
     locateActions: LocateActions = LocateActions(),
     nearbyActions: NearbyActions = NearbyActions(),
     onAddToTrip: () -> Unit = {},
+    onBusTapped: (String?) -> Unit = {},
 ) {
     // Plein écran : la fiche recouvre la carte et ses commandes ; le détail d'une course redonne la carte (tracé) au-dessus d'un panneau.
     val fullOpen = state.sheet?.let { it.detent == SheetDetent.Full && it.course == null } == true
@@ -337,15 +342,22 @@ fun MapScreen(
     val dark = isSystemInDarkTheme()
     val mapDescription = stringResource(R.string.map_description)
     val onUserMovedMap = nearbyActions.onUserMovedMap
-    val callbacks = remember(onStopTapped, onCameraIdle, onMapIdle, onVisibleBounds, onUserMovedMap) {
-        MapSurfaceCallbacks(onStopTapped = onStopTapped, onCameraIdle = onCameraIdle, onMapIdle = onMapIdle, onVisibleBounds = onVisibleBounds, onBaseMapAvailable = { baseMapAvailable = it }, onUserMovedMap = onUserMovedMap)
+    // Bus du couple sélectionné : pastille et libellé du sens déjà connus de la fiche.
+    val busLines = state.sheet?.selectedCouple?.let { couple ->
+        val colors = lineBadgeColors(state.colors[couple.key.lineRef], couple.line.code)
+        mapOf(couple.key to BusLine(couple.line.code, couple.label, colors.light.background, colors.dark.background))
+    }.orEmpty()
+    val busMarkers = state.buses?.markers(busLines).orEmpty()
+    val busBubble = busBubbleOf(state.buses, busLines)
+    val callbacks = remember(onStopTapped, onCameraIdle, onMapIdle, onVisibleBounds, onUserMovedMap, onBusTapped) {
+        MapSurfaceCallbacks(onStopTapped = onStopTapped, onCameraIdle = onCameraIdle, onMapIdle = onMapIdle, onVisibleBounds = onVisibleBounds, onBaseMapAvailable = { baseMapAvailable = it }, onUserMovedMap = onUserMovedMap, onBusTapped = onBusTapped)
     }
     Box(Modifier.fillMaxSize().testTag(MAP_SCREEN_TAG).background(MaterialTheme.colorScheme.surfaceVariant)) {
         if (state.ready) {
             // Une carte est peu utilisable avec TalkBack : sa description renvoie vers la recherche et la liste (alternative complète).
             Box(Modifier.fillMaxSize().semantics { contentDescription = mapDescription }) {
                 surface.Content(
-                    model = MapSurfaceModel(state.stops, state.selectedStopRef, state.route ?: state.pickRoute, state.camera, state.center, state.zoom, dark, state.userFix, initialPadding = if (state.following) state.cover else CameraPadding.None),
+                    model = MapSurfaceModel(state.stops, state.selectedStopRef, state.route ?: state.pickRoute, state.camera, state.center, state.zoom, dark, state.userFix, initialPadding = if (state.following) state.cover else CameraPadding.None, buses = busMarkers, busBubble = busBubble),
                     callbacks = callbacks,
                     modifier = Modifier.fillMaxSize(),
                 )
@@ -605,6 +617,7 @@ private fun BottomPanel(
                 onClose = onCloseSheet,
                 pickMode = state.pickMode,
                 onChoose = onChoose,
+                buses = state.buses,
             )
         } else {
             StopSheetContent(state, sheet, onCloseSheet, onSelectCouple, onToggleExpanded, onStar, onRefresh, onChoose, onSetDetent, onDetentUp, onDetentDown, onToggleDetent, onAddToTrip)
@@ -743,6 +756,7 @@ private fun StopSheetContent(
         }
         // « + Trajet » (specs/09 §3.3) : pas en mode « choisir un arrêt » ; sans sens choisi, désactivé et expliqué.
         PassagesStatus(sheet)
+        BusStatus(state.buses, Modifier.padding(horizontal = 16.dp, vertical = 4.dp))
         if (sheet.couples.isEmpty()) {
             Text(stringResource(R.string.sheet_no_couples), Modifier.padding(16.dp), style = MaterialTheme.typography.bodyMedium)
             if (!state.pickMode) AddToTripButton(sheet.selectedCouple, sheet.couplesReady, onAddToTrip, sheet.wheelchair == Wheelchair.Accessible)
@@ -1252,6 +1266,7 @@ private fun SelectedSheetContent(
                 }
             }
         }
+        BusStatus(state.buses, Modifier.align(Alignment.CenterHorizontally).padding(horizontal = 16.dp))
         if (sheet.wheelchair == Wheelchair.Accessible) AccessibleChip(Modifier.align(Alignment.CenterHorizontally))
         if (!state.pickMode) {
             val allDescription = stringResource(R.string.sheet_all_timetables_description)
