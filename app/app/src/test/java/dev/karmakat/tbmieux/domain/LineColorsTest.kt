@@ -1,7 +1,6 @@
 package dev.karmakat.tbmieux.domain
 
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -21,17 +20,9 @@ class LineColorsTest {
     }
 
     @Test
-    fun `couleurs officielles GTFS du tram, F orange`() {
+    fun `couleurs officielles des trams telles quelles`() {
         val officiel = mapOf("A" to 0x831F82, "B" to 0xE50040, "C" to 0xD35098, "D" to 0x9262A3, "E" to 0x967651, "F" to 0xF08700)
-        for ((code, rgb) in officiel) {
-            // Le fond brut est la couleur officielle ; le thème clair ne l'ajuste que si le contraste l'exige.
-            val light = lineBadgeColors(code).light.background and 0xFFFFFF
-            val close = (0..2).all { i -> kotlin.math.abs(((light shr (16 - 8 * i)) and 0xFF) - ((rgb shr (16 - 8 * i)) and 0xFF)) <= 60 }
-            assertTrue("tram $code : ${Integer.toHexString(light)} loin de ${Integer.toHexString(rgb)}", close)
-        }
-        // F : dominante orange (rouge fort, vert moyen, bleu faible), et surtout plus le bordeaux de l'ancienne table.
-        val f = lineBadgeColors("F").light.background and 0xFFFFFF
-        assertTrue(((f shr 16) and 0xFF) > 0xA0 && ((f shr 8) and 0xFF) in 0x50..0xA0 && (f and 0xFF) < 0x40)
+        for ((code, rgb) in officiel) assertEquals("tram $code", rgb, lineBadgeColors(code).light.background and 0xFFFFFF)
     }
 
     @Test
@@ -77,22 +68,14 @@ class LineColorsTest {
     }
 
     @Test
-    fun `clair et sombre different`() {
-        val c = lineBadgeColors(LineCategory.Lianes)
-        assertNotEquals(c.light.background, c.dark.background)
-    }
-
-    @Test
-    fun `contraste texte fond d'au moins 4,5 pour toutes les categories et les deux themes`() {
+    fun `memes couleurs en clair et en sombre avec texte blanc, comme TBM`() {
         for (category in LineCategory.entries) {
             val colors = lineBadgeColors(category)
-            for (pair in listOf(colors.light, colors.dark)) {
-                val ratio = contrastRatio(pair.background, pair.text)
-                assertTrue("$category : contraste $ratio", ratio >= 4.5)
-                assertEquals(0xFF, pair.background ushr 24)
-                assertEquals(0xFF, pair.text ushr 24)
-            }
+            assertEquals(colors.light, colors.dark)
+            assertEquals(0xFFFFFF, colors.light.text and 0xFFFFFF)
+            assertEquals(0xFF, colors.light.background ushr 24)
         }
+        assertEquals(0x00B1EB, lineBadgeColors(RouteColors("00B1EB", "FFFFFF"), "1").dark.background and 0xFFFFFF)
     }
 
     @Test

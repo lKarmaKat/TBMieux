@@ -217,7 +217,7 @@ class MapViewModelTest {
         val route = checkNotNull(vm.uiState.value.route)
         assertEquals(CoupleKey(l1.lineRef, "0"), route.key)
         assertEquals(MapScenario.shapeL1Dir0, route.points)
-        assertTrue("le thème sombre éclaircit la couleur", route.colorDark != route.colorLight)
+        assertEquals("aucun éclaircissement en thème sombre", route.colorLight, route.colorDark)
         assertFalse(vm.sheet().routeUnavailable)
 
         vm.selectCouple(CoupleKey(l34.lineRef, "1"))

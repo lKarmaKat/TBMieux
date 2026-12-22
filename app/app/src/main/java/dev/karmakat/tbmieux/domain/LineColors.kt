@@ -2,7 +2,6 @@ package dev.karmakat.tbmieux.domain
 
 import java.util.Locale
 import kotlin.math.pow
-import kotlin.math.roundToInt
 
 /** Couleurs d'une pastille de ligne, en ARGB opaque (0xFFRRGGBB). */
 data class LineColorPair(val background: Int, val text: Int)
@@ -25,8 +24,8 @@ enum class LineCategory {
  * Valeurs OFFICIELLES relevées dans `routes.txt` du GTFS statique TBM (colonne `route_color`, vérifiées le 16/12) : tram A 831F82,
  * B E50040, C D35098, D 9262A3, E 967651, F F08700 ; Lianes 00B1EB, Principale 00A98B, Locale 76B82A, Directe 4A4A49,
  * SCODI 164194, lignes LE 006BB5, bus G/H 006685. Le flux SIRI-Lite ne fournit aucune couleur : cette table sert de repli là où
- * le GTFS n'est pas consulté (widgets, listes), avec le code seul. Le contraste texte/fond (>= 4,5, calculé par [contrastRatio])
- * est garanti : [lineBadgeColors] choisit le texte (blanc ou quasi noir) et, si besoin, éclaircit ou assombrit légèrement le fond.
+ * le GTFS n'est pas consulté (widgets, listes), avec le code seul. Comme l'application TBM (spec 13, Q1) : couleur officielle telle
+ * quelle, texte blanc, identiques en thèmes clair et sombre.
  */
 private val BASE_COLORS: Map<LineCategory, Int> = mapOf(
     LineCategory.TramA to 0x831F82,
@@ -57,9 +56,7 @@ private val NIGHT_COLORS: Map<String, Int> = mapOf(
 private val LIANES_CODES = setOf(1, 2, 4, 5, 7, 8, 9, 15, 16, 31, 35, 39)
 private val DIRECTE_CODES = setOf(51, 53, 54, 55, 57)
 
-private const val MIN_CONTRAST = 4.5
 private const val TEXT_LIGHT = 0xFFFFFF
-private const val TEXT_DARK = 0x121212
 
 /**
  * Catégorie d'une ligne d'après son code et son nom (le nom prime pour les bus : « Lianes 1 », « Corol 32 » ; le code seul
@@ -116,46 +113,20 @@ fun lineBadgeColors(code: String, name: String? = null): LineBadgeColors {
 fun lineBadgeColors(category: LineCategory): LineBadgeColors = badgeFromBase(checkNotNull(BASE_COLORS[category]))
 
 private fun badgeFromBase(base: Int): LineBadgeColors {
-    return LineBadgeColors(
-        light = readable(base),
-        // Thème sombre : fond éclairci (moins éblouissant sur fond noir), texte recalculé.
-        dark = readable(mix(base, 0xFFFFFF, 0.30)),
-    )
+    val pair = LineColorPair(opaque(base), opaque(TEXT_LIGHT))
+    return LineBadgeColors(light = pair, dark = pair)
 }
 
 /**
- * Couleurs de pastille d'une ligne à partir de la couleur officielle du GTFS (`routes.txt`, RRGGBB), avec le même traitement de
- * contraste que la table approximative : texte blanc ou quasi noir, fond ajusté jusqu'à 4,5 ; variante sombre éclaircie de 30 %.
+ * Couleurs de pastille d'une ligne à partir de la couleur officielle du GTFS (`routes.txt`, RRGGBB), texte blanc.
  * Sans couleur officielle exploitable : repli sur [lineBadgeColors] (catégorie de la ligne).
  */
 fun lineBadgeColors(official: RouteColors?, code: String, name: String? = null): LineBadgeColors {
     val base = official?.backgroundHex?.toIntOrNull(16)
-    if (base == null) return lineBadgeColors(code, name)
-    return LineBadgeColors(light = readable(base), dark = readable(mix(base, 0xFFFFFF, 0.30)))
-}
-
-/** Choisit le meilleur texte et ajuste le fond jusqu'à atteindre [MIN_CONTRAST]. */
-private fun readable(background: Int): LineColorPair {
-    var bg = background
-    repeat(40) {
-        val text = if (contrastRatio(bg, TEXT_LIGHT) >= contrastRatio(bg, TEXT_DARK)) TEXT_LIGHT else TEXT_DARK
-        if (contrastRatio(bg, text) >= MIN_CONTRAST) return LineColorPair(opaque(bg), opaque(text))
-        // Fond trop moyen : on l'éloigne du texte retenu par petits pas.
-        bg = mix(bg, if (text == TEXT_LIGHT) 0x000000 else 0xFFFFFF, 0.08)
-    }
-    return LineColorPair(opaque(0x000000), opaque(TEXT_LIGHT))
+    return if (base == null) lineBadgeColors(code, name) else badgeFromBase(base)
 }
 
 private fun opaque(rgb: Int): Int = 0xFF000000.toInt() or (rgb and 0xFFFFFF)
-
-private fun mix(a: Int, b: Int, ratio: Double): Int {
-    fun channel(shift: Int): Int {
-        val ca = (a shr shift) and 0xFF
-        val cb = (b shr shift) and 0xFF
-        return (ca + (cb - ca) * ratio).roundToInt().coerceIn(0, 255)
-    }
-    return (channel(16) shl 16) or (channel(8) shl 8) or channel(0)
-}
 
 private fun linear(channel: Int): Double {
     val s = channel / 255.0

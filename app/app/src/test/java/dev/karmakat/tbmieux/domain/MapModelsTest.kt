@@ -2,7 +2,6 @@ package dev.karmakat.tbmieux.domain
 
 import dev.karmakat.tbmieux.testutil.MapScenario
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -35,19 +34,13 @@ class MapModelsTest {
     }
 
     @Test
-    fun `couleurs officielles - le fond officiel est conserve quand il est lisible, la variante sombre est eclaircie`() {
-        val official = RouteColors("00B1EB", "FFFFFF")
-        val colors = lineBadgeColors(official, "1", "Lianes 1")
-        assertTrue(contrastRatio(colors.light.background, colors.light.text) >= 4.5)
-        assertTrue(contrastRatio(colors.dark.background, colors.dark.text) >= 4.5)
-        assertNotEquals(colors.light.background, colors.dark.background)
-        assertTrue("la variante sombre est plus claire", relativeLuminance(colors.dark.background) > relativeLuminance(colors.light.background))
-    }
-
-    @Test
-    fun `couleur officielle trop claire pour du texte blanc - contraste garanti dans les deux themes (vert de la 34)`() {
-        val green = lineBadgeColors(RouteColors("76B82A", "FFFFFF"), "34", "Locale 34")
-        listOf(green.light, green.dark).forEach { assertTrue(contrastRatio(it.background, it.text) >= 4.5) }
+    fun `couleurs officielles - fond tel quel dans les deux themes et texte blanc`() {
+        for (hex in listOf("00B1EB", "76B82A")) {
+            val colors = lineBadgeColors(RouteColors(hex, "000000"), "34", "Locale 34")
+            assertEquals(colors.light, colors.dark)
+            assertEquals(hex.toInt(16), colors.light.background and 0xFFFFFF)
+            assertEquals(0xFFFFFF, colors.light.text and 0xFFFFFF)
+        }
     }
 
     @Test
