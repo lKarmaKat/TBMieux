@@ -11,7 +11,7 @@ Version du document : 0.1 (brouillon) — 2026-12-15
 | [05-architecture.md](05-architecture.md) | Pile technique, modules, stockage, qualité |
 | [06-plan-versions.md](06-plan-versions.md) | Index des tranches et état d'avancement |
 | [tranches/](tranches/) | Une fiche par tranche : périmètre, critère d'acceptation, détail livré, constats |
-| [13-affichage-tbm.md](13-affichage-tbm.md) | Écarts d'affichage des arrêts bus et tram avec l'appli TBM (à valider) |
+| [13-affichage-tbm.md](13-affichage-tbm.md) | Écarts d'affichage des arrêts bus et tram avec l'appli TBM (validée) |
 | [07-publication-et-questions-ouvertes.md](07-publication-et-questions-ouvertes.md) | Précautions pour une publication future, points à trancher |
 | [exemples/](exemples/) | Réponses **réelles** de l'API (réduites), servant de jeux de test |
 
