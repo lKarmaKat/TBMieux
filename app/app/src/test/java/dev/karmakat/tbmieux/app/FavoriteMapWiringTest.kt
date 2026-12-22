@@ -126,6 +126,10 @@ class FavoriteMapWiringTest {
         waitForTag(DETAIL_SHOW_ON_MAP_TAG)
         click(DETAIL_SHOW_ON_MAP_TAG)
         waitForTag(MAP_SCREEN_TAG)
+        // La page de l'arrêt couvre la carte : un premier retour la ferme, le second quitte la carte.
+        waitForTag(MAP_SHEET_TAG)
+        click("full_back")
+        waitFor("page fermée") { compose.onNode(hasTestTag(MAP_SHEET_TAG)).assertDoesNotExist() }
         compose.onNode(androidx.compose.ui.test.hasContentDescription("Retour")).performSemanticsAction(SemanticsActions.OnClick)
         waitForTag(DETAIL_SHOW_ON_MAP_TAG)
         compose.onNodeWithText("Ajouter un widget").assertExists()
