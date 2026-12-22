@@ -65,7 +65,9 @@ open class TbmieuxApplication : Application(), ReferentielWorkerDependenciesProv
             }
             try {
                 // GTFS statique (carte) : extrait embarqué importé d'abord si la base est vide (même sans réseau), puis une vérification par jour.
-                GtfsScheduler(this@TbmieuxApplication).schedule(container.prepareGtfs())
+                // L'import d'abord : il ne doit pas dépendre de la disponibilité de WorkManager.
+                val downloadDue = container.prepareGtfs()
+                GtfsScheduler(this@TbmieuxApplication).schedule(downloadDue)
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {

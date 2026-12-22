@@ -20,7 +20,7 @@ class StartupGtfsTest {
         val app = ApplicationProvider.getApplicationContext<TbmieuxApplication>()
         val repo = app.container.gtfsRepository
         // Le démarrage (coroutine sur IO) importe l'extrait : on attend, sans jamais bloquer le thread principal plus de quelques secondes.
-        val deadline = System.nanoTime() + 90_000_000_000L
+        val deadline = System.nanoTime() + 20_000_000_000L
         // L'origine est écrite après les données : on attend les deux.
         while (runBlocking { repo.isEmpty() || repo.source() == null } && System.nanoTime() < deadline) Thread.sleep(50)
         assertFalse("l'extrait embarqué doit être importé au démarrage", runBlocking { repo.isEmpty() })
