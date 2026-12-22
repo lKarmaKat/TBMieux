@@ -9,15 +9,14 @@ import android.content.pm.PackageManager
 import android.provider.Settings
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.material.icons.filled.ArrowDropDown
-import androidx.compose.material3.FilledTonalButton
 import androidx.core.app.ActivityCompat
 import androidx.core.content.ContextCompat
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.navigationBars
-import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.semantics.stateDescription
 import dev.karmakat.tbmieux.domain.markers
 import dev.karmakat.tbmieux.domain.lineBadgeColors
@@ -42,7 +41,6 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.ui.draw.clip
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
@@ -67,9 +65,6 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Close
-import androidx.compose.material.icons.filled.Refresh
-import androidx.compose.material.icons.filled.Star
-import androidx.compose.material.icons.outlined.Star
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
@@ -85,7 +80,6 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.mutableStateOf
@@ -108,8 +102,6 @@ import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.onClick
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.selected
-import androidx.compose.ui.semantics.toggleableState
-import androidx.compose.ui.state.ToggleableState
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
@@ -119,20 +111,12 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.karmakat.tbmieux.R
 import dev.karmakat.tbmieux.domain.Couple
 import dev.karmakat.tbmieux.domain.CoupleKey
-import dev.karmakat.tbmieux.domain.DeparturePresenter
-import dev.karmakat.tbmieux.domain.DepartureDisplay
 import dev.karmakat.tbmieux.domain.LineSummary
 import dev.karmakat.tbmieux.domain.MapSearch
 import dev.karmakat.tbmieux.domain.MapUiState
 import dev.karmakat.tbmieux.domain.SheetDetent
-import dev.karmakat.tbmieux.domain.SheetPassages
 import dev.karmakat.tbmieux.domain.StopGroup
-import dev.karmakat.tbmieux.domain.StopSheet
-import dev.karmakat.tbmieux.domain.Wheelchair
-import dev.karmakat.tbmieux.ui.common.DepartureTextFormatter
-import dev.karmakat.tbmieux.ui.common.DepartureTimeView
 import dev.karmakat.tbmieux.ui.common.LineBadge
-import dev.karmakat.tbmieux.ui.common.rememberDepartureTextFormatter
 import kotlinx.coroutines.launch
 
 const val MAP_SCREEN_TAG = "map_screen"
@@ -141,10 +125,7 @@ const val MAP_ATTRIBUTION_TAG = "map_attribution"
 const val MAP_BASE_UNAVAILABLE_TAG = "map_base_unavailable"
 const val MAP_BASE_DETAIL_TAG = "map_base_detail"
 const val MAP_SHEET_TAG = "map_sheet"
-const val MAP_SHEET_CLOSE_TAG = "map_sheet_close"
 const val MAP_CHOOSE_TAG = "map_choose"
-const val MAP_EXPAND_TAG = "map_expand_toggle"
-const val MAP_REFRESH_TAG = "map_refresh"
 const val MAP_NEARBY_TAG = "map_nearby"
 const val MAP_CONFIRM_REMOVE_TAG = "map_confirm_remove"
 const val MAP_PICK_HINT_TAG = "map_pick_hint"
@@ -154,10 +135,7 @@ fun mapNearbyTag(stopPointRef: String) = "map_nearby_$stopPointRef"
 fun coupleTag(key: CoupleKey) = "couple_${key.lineRef}_${key.directionRef}"
 fun starTag(key: CoupleKey) = "star_${key.lineRef}_${key.directionRef}"
 
-private const val SHEET_MAX_HEIGHT_FRACTION = 0.5f
 private const val COURSE_MAX_HEIGHT_FRACTION = 0.6f
-private const val SHEET_PASSAGES = 3
-private const val SELECTED_PASSAGES = 4
 
 /** Branche le modèle de vue : événements (arrêt choisi, favoris), retour (course, plein écran, puis fiche) et lien « Infos pratiques ». */
 @Composable
@@ -235,14 +213,9 @@ fun MapRoute(
             }
         }
     }
-    // Retour : d'abord le détail de la course, puis le plein écran (redescend au cran moyen), puis la fiche.
+    // Retour : d'abord le détail de la course, puis la page de ligne (vers la liste de l'arrêt), puis la page.
     BackHandler(enabled = state.sheet != null) {
-        val sheet = state.sheet
-        when {
-            sheet?.course != null -> viewModel.closeCourse()
-            sheet?.detent == SheetDetent.Full -> viewModel.setDetent(SheetDetent.Half)
-            else -> viewModel.closeSheet()
-        }
+        if (state.sheet?.course != null) viewModel.closeCourse() else viewModel.leavePage()
     }
     // Volet des arrêts proches : Retour descend d'un cran (plein écran -> mi-hauteur -> réduit), puis quitte la carte.
     BackHandler(enabled = state.sheet == null && state.nearbyDetent != SheetDetent.Collapsed) { viewModel.nearbyDown() }
@@ -255,10 +228,11 @@ fun MapRoute(
         onOpenPassage = viewModel::openNearbyPassage,
         onSelectTab = viewModel::setNearbyTab,
     )
-    val fullActions = FullSheetActions(
+    val pageActions = StopPageActions(
         onSelectCouple = viewModel::selectCouple,
         onStar = viewModel::onStarTapped,
-        onBackToMap = { viewModel.setDetent(SheetDetent.Half) },
+        onBack = viewModel::leavePage,
+        onAddToTrip = { viewModel.tripPrefill()?.let(onAddToTrip) },
         onPreviousDay = viewModel::previousDay,
         onNextDay = viewModel::nextDay,
         onSelectDate = viewModel::selectDate,
@@ -287,21 +261,12 @@ fun MapRoute(
         onCameraIdle = viewModel::onCameraIdle,
         onMapIdle = viewModel::onCameraIdle,
         onVisibleBounds = viewModel::onVisibleBounds,
-        onCloseSheet = viewModel::closeSheet,
-        onSelectCouple = viewModel::selectCouple,
-        onToggleExpanded = viewModel::toggleExpanded,
-        onStar = viewModel::onStarTapped,
         onConfirmRemove = viewModel::confirmRemoveFavorite,
         onDismissRemove = viewModel::dismissRemoveFavorite,
-        onRefresh = viewModel::refresh,
-        onChoose = viewModel::choose,
         onRetryLoad = viewModel::retryLoad,
-        onSetDetent = viewModel::setDetent,
-        onDetentUp = viewModel::detentUp,
-        onDetentDown = viewModel::detentDown,
-        onToggleDetent = viewModel::toggleDetent,
         onCloseCourse = viewModel::closeCourse,
-        fullActions = fullActions,
+        pageActions = pageActions,
+        onPageCover = viewModel::framePage,
         locateActions = locateActions,
         nearbyActions = nearbyActions,
         onAddToTrip = { viewModel.tripPrefill()?.let(onAddToTrip) },
@@ -321,21 +286,12 @@ fun MapScreen(
     onCameraIdle: (Double, Double, Double) -> Unit,
     onMapIdle: ((Double, Double, Double, dev.karmakat.tbmieux.domain.GeoBounds?) -> Unit)? = null,
     onVisibleBounds: (dev.karmakat.tbmieux.domain.GeoBounds) -> Unit = {},
-    onCloseSheet: () -> Unit,
-    onSelectCouple: (CoupleKey) -> Unit,
-    onToggleExpanded: () -> Unit,
-    onStar: (CoupleKey) -> Unit,
     onConfirmRemove: () -> Unit,
     onDismissRemove: () -> Unit,
-    onRefresh: () -> Unit,
-    onChoose: () -> Unit,
     onRetryLoad: () -> Unit,
-    onSetDetent: (SheetDetent) -> Unit,
-    onDetentUp: () -> Unit,
-    onDetentDown: () -> Unit,
-    onToggleDetent: () -> Unit,
     onCloseCourse: () -> Unit,
-    fullActions: FullSheetActions,
+    pageActions: StopPageActions,
+    onPageCover: (CameraPadding) -> Unit = {},
     locateActions: LocateActions = LocateActions(),
     nearbyActions: NearbyActions = NearbyActions(),
     onAddToTrip: () -> Unit = {},
@@ -354,21 +310,12 @@ fun MapScreen(
             onCameraIdle = onCameraIdle,
             onMapIdle = onMapIdle,
             onVisibleBounds = onVisibleBounds,
-            onCloseSheet = onCloseSheet,
-            onSelectCouple = onSelectCouple,
-            onToggleExpanded = onToggleExpanded,
-            onStar = onStar,
             onConfirmRemove = onConfirmRemove,
             onDismissRemove = onDismissRemove,
-            onRefresh = onRefresh,
-            onChoose = onChoose,
             onRetryLoad = onRetryLoad,
-            onSetDetent = onSetDetent,
-            onDetentUp = onDetentUp,
-            onDetentDown = onDetentDown,
-            onToggleDetent = onToggleDetent,
             onCloseCourse = onCloseCourse,
-            fullActions = fullActions,
+            pageActions = pageActions,
+            onPageCover = onPageCover,
             locateActions = locateActions,
             nearbyActions = nearbyActions,
             onAddToTrip = onAddToTrip,
@@ -390,40 +337,33 @@ private fun MapContent(
     onCameraIdle: (Double, Double, Double) -> Unit,
     onMapIdle: ((Double, Double, Double, dev.karmakat.tbmieux.domain.GeoBounds?) -> Unit)? = null,
     onVisibleBounds: (dev.karmakat.tbmieux.domain.GeoBounds) -> Unit = {},
-    onCloseSheet: () -> Unit,
-    onSelectCouple: (CoupleKey) -> Unit,
-    onToggleExpanded: () -> Unit,
-    onStar: (CoupleKey) -> Unit,
     onConfirmRemove: () -> Unit,
     onDismissRemove: () -> Unit,
-    onRefresh: () -> Unit,
-    onChoose: () -> Unit,
     onRetryLoad: () -> Unit,
-    onSetDetent: (SheetDetent) -> Unit,
-    onDetentUp: () -> Unit,
-    onDetentDown: () -> Unit,
-    onToggleDetent: () -> Unit,
     onCloseCourse: () -> Unit,
-    fullActions: FullSheetActions,
+    pageActions: StopPageActions,
+    onPageCover: (CameraPadding) -> Unit = {},
     locateActions: LocateActions = LocateActions(),
     nearbyActions: NearbyActions = NearbyActions(),
     onAddToTrip: () -> Unit = {},
     onBusTapped: (String?) -> Unit = {},
 ) {
-    // Plein écran : la fiche recouvre la carte et ses commandes ; le détail d'une course redonne la carte (tracé) au-dessus d'un panneau.
-    val fullOpen = state.sheet?.let { it.detent == SheetDetent.Full && it.course == null } == true
+    // Page d'arrêt : elle recouvre la carte et ses commandes ; le détail d'une course redonne la carte au-dessus d'un panneau.
+    val pageOpen = state.sheet != null && state.sheet.course == null
+    // Liste d'un arrêt à plusieurs lignes : aucune ligne n'est désignée sur la carte.
+    val listOnly = state.sheet?.let { it.couplesReady && !it.showsLine && it.course == null } == true
     var baseMapAvailable by remember { mutableStateOf(true) }
     val dark = isSystemInDarkTheme()
     val mapDescription = stringResource(R.string.map_description)
     val onUserMovedMap = nearbyActions.onUserMovedMap
     // Bus du couple sélectionné : pastille et libellé du sens déjà connus de la fiche.
-    val busLines = state.sheet?.selectedCouple?.let { couple ->
+    val busLines = state.sheet?.selectedCouple?.takeIf { !listOnly }?.let { couple ->
         val colors = lineBadgeColors(state.colors[couple.key.lineRef], couple.line.code)
         val tram = lineModeOf(state.colors[couple.key.lineRef]?.routeType, couple.line.code) == LineMode.Tram
         mapOf(couple.key to BusLine(couple.line.code, couple.label, colors.light.background, colors.dark.background, tram))
     }.orEmpty()
     // Ligne sélectionnée (E3) : seuls ses arrêts et son tracé. Les listes ne sont recalculées que si leurs entrées changent.
-    val selectedLine = state.lineStops?.takeIf { !state.pickMode && it.key == state.sheet?.selected }
+    val selectedLine = state.lineStops?.takeIf { !state.pickMode && !listOnly && it.key == state.sheet?.selected }
     val currentStop = state.sheet?.stop
     val rings = remember(selectedLine, currentStop) { if (selectedLine != null && currentStop != null) lineRingsOf(selectedLine, currentStop) else null }
     val allMarkers = remember(state.stops, state.colors) { stopMarkers(state.stops, state.colors) }
@@ -432,12 +372,20 @@ private fun MapContent(
     val callbacks = remember(onStopTapped, onCameraIdle, onMapIdle, onVisibleBounds, onUserMovedMap, onBusTapped) {
         MapSurfaceCallbacks(onStopTapped = onStopTapped, onCameraIdle = onCameraIdle, onMapIdle = onMapIdle, onVisibleBounds = onVisibleBounds, onBaseMapAvailable = { baseMapAvailable = it }, onUserMovedMap = onUserMovedMap, onBusTapped = onBusTapped)
     }
+    // Clavier fermé et champ sans focus dès qu'un arrêt s'ouvre (la recherche disparaît, le clavier resterait sur la page).
+    val focus = LocalFocusManager.current
+    val keyboard = LocalSoftwareKeyboardController.current
+    val dismissSearch = {
+        keyboard?.hide()
+        focus.clearFocus(force = true)
+    }
+    LaunchedEffect(state.sheet?.openedRef) { if (state.sheet != null) dismissSearch() }
     Box(Modifier.fillMaxSize().testTag(MAP_SCREEN_TAG).background(MaterialTheme.colorScheme.surfaceVariant)) {
         if (state.ready) {
             // Une carte est peu utilisable avec TalkBack : sa description renvoie vers la recherche et la liste (alternative complète).
             Box(Modifier.fillMaxSize().semantics { contentDescription = mapDescription }) {
                 surface.Content(
-                    model = MapSurfaceModel(state.stops, state.selectedStopRef, state.route ?: state.pickRoute, state.camera, state.center, state.zoom, dark, state.userFix, initialPadding = if (state.following) state.cover else CameraPadding.None, buses = busMarkers, busBubble = busBubble, markers = if (rings == null) allMarkers else emptyList(), tramTraces = if (rings == null) state.tramTraces else emptyList(), line = rings),
+                    model = MapSurfaceModel(state.stops, state.selectedStopRef, state.route.takeIf { !listOnly } ?: state.pickRoute, state.camera, state.center, state.zoom, dark, state.userFix, initialPadding = if (state.following) state.cover else CameraPadding.None, buses = busMarkers, busBubble = busBubble, markers = if (rings == null) allMarkers else emptyList(), tramTraces = if (rings == null) state.tramTraces else emptyList(), line = rings),
                     callbacks = callbacks,
                     modifier = Modifier.fillMaxSize(),
                 )
@@ -446,10 +394,13 @@ private fun MapContent(
             CircularProgressIndicator(Modifier.align(Alignment.Center))
         }
 
-        if (!fullOpen) {
+        if (!pageOpen) {
             Column(Modifier.align(Alignment.TopCenter).statusBarsPadding().padding(horizontal = 12.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 SearchBar(state, onBack, onQueryChange, onClearSearch)
-                SearchResults(state.search, onSelectGroup)
+                SearchResults(state.search) { group ->
+                    dismissSearch()
+                    onSelectGroup(group)
+                }
                 Pills(state, baseMapAvailable, onRetryLoad)
             }
 
@@ -466,10 +417,9 @@ private fun MapContent(
                 val target = heights.of(detent)
                 // Hauteur du volet : animée vers le cran voulu, ou celle du doigt pendant le glisser (accroche au cran le plus proche au lâcher).
                 val panel = rememberPanelController(heights, detent, nearbyActions.onSetDetent)
-                // Zone masquée par le volet : cran visé (pas la hauteur animée) pour le volet des arrêts proches, hauteur mesurée pour une fiche.
-                var sheetPanelHeightPx by remember(state.sheet?.openedRef) { mutableIntStateOf(0) }
-                val coverBottomDp: Float? = if (state.sheet == null) target + navBottom.value else sheetPanelHeightPx.takeIf { it > 0 }?.let { with(density) { it.toDp().value + navBottom.value } }
-                if (coverBottomDp != null) {
+                // Zone masquée par le volet : cran visé (pas la hauteur animée).
+                if (state.sheet == null) {
+                    val coverBottomDp = target + navBottom.value
                     LaunchedEffect(coverBottomDp, topInsetDp) {
                         nearbyActions.onCoverChanged(CameraPadding(topDp = topInsetDp + NEARBY_TOP_COVER.value, bottomDp = coverBottomDp))
                     }
@@ -500,32 +450,14 @@ private fun MapContent(
                             }
                         }
                     } else {
-                        // Une autre fiche = une nouvelle mesure (la hauteur de la précédente ne sert plus).
-                        key(state.sheet.openedRef) {
-                            Box(Modifier.onSizeChanged { sheetPanelHeightPx = it.height }) {
-                                BottomPanel(
-                                    state = state,
-                                    maxHeight = boxHeight * (if (state.sheet.course != null) COURSE_MAX_HEIGHT_FRACTION else SHEET_MAX_HEIGHT_FRACTION),
-                                    onCloseSheet = onCloseSheet,
-                                    onSelectCouple = onSelectCouple,
-                                    onToggleExpanded = onToggleExpanded,
-                                    onStar = onStar,
-                                    onRefresh = onRefresh,
-                                    onChoose = onChoose,
-                                    onSetDetent = onSetDetent,
-                                    onDetentUp = onDetentUp,
-                                    onDetentDown = onDetentDown,
-                                    onToggleDetent = onToggleDetent,
-                                    onCloseCourse = onCloseCourse,
-                                    onAddToTrip = onAddToTrip,
-                                )
-                            }
+                        state.sheet.course?.let { course ->
+                            CoursePanel(state, state.sheet, course, boxHeight * COURSE_MAX_HEIGHT_FRACTION, onCloseCourse, onAddToTrip = onAddToTrip.takeIf { !state.pickMode })
                         }
                     }
                 }
             }
         }
-        state.sheet?.takeIf { fullOpen }?.let { StopSheetFull(state, it, fullActions) }
+        state.sheet?.takeIf { pageOpen }?.let { StopPage(state, it, pageActions, onPageCover) }
         SnackbarHost(snackbarHostState, Modifier.align(Alignment.TopCenter).statusBarsPadding().padding(top = 72.dp))
     }
     state.sheet?.confirmRemove?.let { key ->
@@ -656,55 +588,6 @@ internal fun Attribution(modifier: Modifier) {
 
 // --- Bas : arrêts proches ou fiche d'arrêt -------------------------------------------------------------------------------
 
-@Composable
-private fun BottomPanel(
-    state: MapUiState,
-    maxHeight: androidx.compose.ui.unit.Dp,
-    onCloseSheet: () -> Unit,
-    onSelectCouple: (CoupleKey) -> Unit,
-    onToggleExpanded: () -> Unit,
-    onStar: (CoupleKey) -> Unit,
-    onRefresh: () -> Unit,
-    onChoose: () -> Unit,
-    onSetDetent: (SheetDetent) -> Unit,
-    onDetentUp: () -> Unit,
-    onDetentDown: () -> Unit,
-    onToggleDetent: () -> Unit,
-    onCloseCourse: () -> Unit,
-    onAddToTrip: () -> Unit,
-) {
-    val sheet = state.sheet ?: return // le volet des arrêts proches (sans fiche) est dessiné par NearbyPanel
-    val course = sheet.course
-    if (course != null) {
-        CoursePanel(state, sheet, course, maxHeight, onCloseCourse, onAddToTrip = onAddToTrip.takeIf { !state.pickMode })
-        return
-    }
-    Surface(
-        Modifier.fillMaxWidth().heightIn(max = maxHeight),
-        shape = RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp),
-        tonalElevation = 8.dp,
-        shadowElevation = 8.dp,
-    ) {
-        if (sheet.detent == SheetDetent.Collapsed) {
-            CollapsedBanner(
-                stopName = sheet.stop.name,
-                couple = sheet.selectedCouple,
-                official = sheet.selectedCouple?.let { state.colors[it.key.lineRef] },
-                starred = sheet.selectedCouple?.let { state.favoriteOf(it.key) != null } == true,
-                onUp = onDetentUp,
-                onDown = onDetentDown,
-                onStar = { sheet.selectedCouple?.let { onStar(it.key) } },
-                onClose = onCloseSheet,
-                pickMode = state.pickMode,
-                onChoose = onChoose,
-                buses = state.buses,
-            )
-        } else {
-            StopSheetContent(state, sheet, onCloseSheet, onSelectCouple, onToggleExpanded, onStar, onRefresh, onChoose, onSetDetent, onDetentUp, onDetentDown, onToggleDetent, onAddToTrip)
-        }
-    }
-}
-
 /**
  * Onglet « Dans la zone » (C8, D3 D4 D7) : une carte par groupe visible (30 au plus), les passages des huit premiers seulement ; sous le zoom
  * minimal, le message de zoom remplace la liste.
@@ -775,204 +658,6 @@ private fun NearbyLocatePrompt(locate: LocateStatus, actions: LocateActions) {
         ) {
             Text(stringResource(if (permanent) R.string.map_locate_settings_app else R.string.map_nearby_locate_button))
         }
-    }
-}
-
-@Composable
-private fun StopSheetContent(
-    state: MapUiState,
-    sheet: StopSheet,
-    onClose: () -> Unit,
-    onSelectCouple: (CoupleKey) -> Unit,
-    onToggleExpanded: () -> Unit,
-    onStar: (CoupleKey) -> Unit,
-    onRefresh: () -> Unit,
-    onChoose: () -> Unit,
-    onSetDetent: (SheetDetent) -> Unit,
-    onDetentUp: () -> Unit,
-    onDetentDown: () -> Unit,
-    onToggleDetent: () -> Unit,
-    onAddToTrip: () -> Unit,
-) {
-    val presenter = remember { DeparturePresenter() }
-    val formatter = rememberDepartureTextFormatter()
-    val titleDescription = stringResource(
-        if (sheet.wheelchair == Wheelchair.Accessible) R.string.sheet_title_accessible_description else R.string.sheet_title_description,
-        sheet.stop.name,
-    )
-    val picked = sheet.selectedCouple
-    if (!sheet.expanded && picked != null) {
-        SelectedSheetContent(state, sheet, picked, presenter, formatter, titleDescription, onClose, onToggleExpanded, onStar, onRefresh, onChoose, onSetDetent, onDetentUp, onDetentDown, onToggleDetent, onAddToTrip)
-        return
-    }
-    Column(Modifier.fillMaxWidth().testTag(MAP_SHEET_TAG).verticalScroll(rememberScrollState()).padding(bottom = 12.dp)) {
-        SheetHandle(sheet.detent, onDetentUp, onDetentDown, onToggleDetent)
-        Row(Modifier.fillMaxWidth().padding(start = 16.dp, end = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-            Column(Modifier.weight(1f).clearAndSetSemantics { contentDescription = titleDescription; heading() }) {
-                Text(sheet.stop.name, style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold, maxLines = 2, overflow = TextOverflow.Ellipsis)
-                if (sheet.couples.size > 1 && sheet.expanded) {
-                    Text(stringResource(R.string.sheet_choose_direction), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                }
-            }
-            // Désactivé pendant l'actualisation, mais toujours décrit (TalkBack : « Actualisation des passages en cours »).
-            val refreshDescription = stringResource(if (sheet.refreshing) R.string.sheet_refreshing_description else R.string.sheet_refresh_description)
-            IconButton(
-                onClick = onRefresh,
-                Modifier.size(48.dp).testTag(MAP_REFRESH_TAG).semantics { contentDescription = refreshDescription },
-                enabled = !sheet.refreshing,
-            ) {
-                if (sheet.refreshing) {
-                    CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp)
-                } else {
-                    Icon(Icons.Default.Refresh, contentDescription = null)
-                }
-            }
-            IconButton(onClick = onClose, Modifier.size(48.dp).testTag(MAP_SHEET_CLOSE_TAG)) {
-                Icon(Icons.Default.Close, contentDescription = stringResource(R.string.sheet_close))
-            }
-        }
-        if (state.pickMode) {
-            ChooseButton(sheet.stop.name, onChoose, Modifier.padding(horizontal = 16.dp, vertical = 4.dp))
-        }
-        // « + Trajet » (specs/09 §3.3) : pas en mode « choisir un arrêt » ; sans sens choisi, désactivé et expliqué.
-        PassagesStatus(sheet)
-        BusStatus(state.buses, Modifier.padding(horizontal = 16.dp, vertical = 4.dp))
-        if (sheet.couples.isEmpty()) {
-            Text(stringResource(R.string.sheet_no_couples), Modifier.padding(16.dp), style = MaterialTheme.typography.bodyMedium)
-            if (!state.pickMode) AddToTripButton(sheet.selectedCouple, sheet.couplesReady, onAddToTrip, sheet.wheelchair == Wheelchair.Accessible)
-        } else {
-            val visible = if (sheet.expanded) sheet.couples else listOfNotNull(sheet.selectedCouple)
-            visible.forEach { couple ->
-                CoupleRow(
-                    couple = couple,
-                    stopName = sheet.stop.name,
-                    selected = couple.key == sheet.selected,
-                    passages = sheet.passagesOf(couple.key, state.now, presenter, if (couple.key == sheet.selected) SELECTED_PASSAGES else SHEET_PASSAGES),
-                    status = sheet.passagesFor(couple.key),
-                    otherQuay = sheet.quayOf(couple.key) != sheet.stop.stopPointRef,
-                    starred = state.favoriteOf(couple.key) != null,
-                    official = state.colors[couple.key.lineRef],
-                    formatter = formatter,
-                    onSelect = { onSelectCouple(couple.key) },
-                    onStar = { onStar(couple.key) },
-                )
-            }
-            // Pastilles « + Trajet » et « Arrêt accessible » sous la liste des sens (maquette parcours-3-fiche-sens).
-            val accessible = sheet.wheelchair == Wheelchair.Accessible
-            if (!state.pickMode) {
-                AddToTripButton(sheet.selectedCouple, sheet.couplesReady, onAddToTrip, accessible)
-            } else if (accessible) {
-                AccessibleChip(Modifier.padding(horizontal = 16.dp, vertical = 4.dp))
-            }
-            if (sheet.couples.size > 1) {
-                val label = stringResource(if (sheet.expanded) R.string.sheet_collapse else R.string.sheet_expand)
-                TextButton(onClick = onToggleExpanded, Modifier.padding(horizontal = 8.dp).defaultMinSize(minHeight = 48.dp).testTag(MAP_EXPAND_TAG)) { Text(label) }
-            }
-            // Choisir un arrêt pour un favori n'a pas besoin des horaires complets : le bouton est masqué en mode « choisir ».
-            if (!state.pickMode) {
-                val allDescription = stringResource(R.string.sheet_all_timetables_description)
-                TextButton(
-                    onClick = { onSetDetent(SheetDetent.Full) },
-                    Modifier.padding(horizontal = 8.dp).defaultMinSize(minHeight = 48.dp).testTag(SHEET_ALL_TIMETABLES_TAG)
-                        .semantics { contentDescription = allDescription },
-                ) { Text(stringResource(R.string.sheet_all_timetables)) }
-            }
-            if (sheet.routeUnavailable) {
-                Text(
-                    stringResource(R.string.sheet_route_unavailable),
-                    Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-            }
-        }
-    }
-}
-
-@Composable
-private fun PassagesStatus(sheet: StopSheet) {
-    val text = when (sheet.passages) {
-        SheetPassages.Loading -> R.string.sheet_passages_loading
-        SheetPassages.Failed -> R.string.sheet_passages_failed
-        is SheetPassages.Loaded -> return
-    }
-    Text(
-        stringResource(text),
-        Modifier.padding(horizontal = 16.dp, vertical = 4.dp).semantics { liveRegion = LiveRegionMode.Polite },
-        style = MaterialTheme.typography.bodySmall,
-        color = MaterialTheme.colorScheme.onSurfaceVariant,
-    )
-}
-
-/** Un couple ligne + sens : zone de sélection (tracé) et étoile (favori), deux cibles distinctes de 48 dp au moins. */
-@Composable
-private fun CoupleRow(
-    couple: Couple,
-    stopName: String,
-    selected: Boolean,
-    passages: List<DepartureDisplay>,
-    status: SheetPassages,
-    /** Couple d'un autre quai : son chargement et son échec ne sont pas dits par le bandeau de la fiche. */
-    otherQuay: Boolean,
-    starred: Boolean,
-    official: dev.karmakat.tbmieux.domain.RouteColors?,
-    formatter: DepartureTextFormatter,
-    onSelect: () -> Unit,
-    onStar: () -> Unit,
-) {
-    val direction = couple.label
-    val spokenDirection = couple.spokenLabel ?: couple.label
-    val passagesSpoken = when {
-        // « dans 4 minutes, puis 12 minutes » (même tournure que les favoris).
-        passages.isNotEmpty() -> passages.mapIndexed { i, p -> formatter.spoken(p, first = i == 0) }
-            .let { spoken ->
-                if (spoken.size == 1) spoken.single() else spoken.first() + ", " + stringResource(R.string.spoken_then, spoken.drop(1).joinToString(", "))
-            }
-        status is SheetPassages.Loaded -> stringResource(R.string.sheet_passages_none)
-        status is SheetPassages.Failed -> stringResource(R.string.sheet_passages_failed)
-        else -> stringResource(R.string.sheet_passages_loading)
-    }
-    val description = stringResource(R.string.couple_description, couple.line.code, spokenDirection, passagesSpoken)
-    Row(
-        Modifier.fillMaxWidth().padding(horizontal = 8.dp).clip(RoundedCornerShape(16.dp))
-            .background(if (selected) MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.5f) else Color.Transparent),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Row(
-            Modifier.weight(1f).defaultMinSize(minHeight = 56.dp).testTag(coupleTag(couple.key))
-                .clickable(role = Role.RadioButton) { onSelect() }
-                .clearAndSetSemantics {
-                    // « sélectionné » n'est annoncé que par la propriété `selected` (pas répété dans la description).
-                    contentDescription = description
-                    role = Role.RadioButton
-                    this.selected = selected
-                    onClick { onSelect(); true }
-                }
-                .padding(start = 16.dp, top = 6.dp, bottom = 6.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(12.dp),
-        ) {
-            LineBadge(couple.line.code, official = official, large = true)
-            Column(Modifier.weight(1f)) {
-                Text(stringResource(R.string.timetable_row_terminus, direction), fontWeight = FontWeight.Bold, maxLines = 2, overflow = TextOverflow.Ellipsis)
-                when {
-                    passages.isNotEmpty() -> Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-                        passages.forEachIndexed { i, p ->
-                            if (i > 0) Text("·", color = MaterialTheme.colorScheme.onSurfaceVariant)
-                            DepartureTimeView(p, formatter, MaterialTheme.typography.bodyMedium)
-                        }
-                    }
-                    status is SheetPassages.Loaded -> Text(stringResource(R.string.sheet_passages_none), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    otherQuay -> Text(
-                        stringResource(if (status is SheetPassages.Failed) R.string.sheet_passages_failed else R.string.sheet_passages_loading),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                    else -> Unit
-                }
-            }
-        }
-        StarButton(couple, stopName, starred, onStar)
     }
 }
 
@@ -1183,55 +868,6 @@ private fun UserNearbyContent(nearby: List<NearbyGroup>, stopsAvailable: Boolean
     }
 }
 
-// --- « + Trajet » (C3) -----------------------------------------------------------------------------------------------------
-
-@Composable
-@OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
-private fun AddToTripButton(couple: Couple?, couplesReady: Boolean, onAddToTrip: () -> Unit, accessible: Boolean = false) {
-    val enabled = couple != null
-    val description = if (couple != null) {
-        stringResource(R.string.sheet_add_trip_description, couple.line.code, couple.spokenLabel ?: couple.label)
-    } else {
-        stringResource(R.string.sheet_add_trip_disabled_description)
-    }
-    Column(Modifier.padding(horizontal = 16.dp, vertical = 2.dp)) {
-        androidx.compose.foundation.layout.FlowRow(
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-            verticalArrangement = Arrangement.spacedBy(4.dp),
-        ) {
-            FilledTonalButton(
-                onClick = onAddToTrip,
-                enabled = enabled,
-                shape = androidx.compose.foundation.shape.CircleShape,
-                modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag(MAP_ADD_TRIP_TAG).semantics { contentDescription = description },
-            ) {
-                Text(stringResource(R.string.sheet_add_trip))
-            }
-            if (accessible) AccessibleChip(Modifier.align(Alignment.CenterVertically))
-        }
-        if (!enabled && couplesReady) {
-            Text(
-                stringResource(R.string.sheet_add_trip_disabled),
-                Modifier.padding(top = 2.dp),
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-        }
-    }
-}
-
-/** Pastille « Arrêt accessible » : décorative, l'accessibilité est déjà dite par le titre de la fiche. */
-@Composable
-private fun AccessibleChip(modifier: Modifier = Modifier) {
-    Surface(modifier.clearAndSetSemantics { }, shape = androidx.compose.foundation.shape.CircleShape, color = MaterialTheme.colorScheme.surfaceVariant) {
-        Text(
-            stringResource(R.string.sheet_accessible_chip),
-            Modifier.padding(horizontal = 16.dp, vertical = 12.dp),
-            style = MaterialTheme.typography.labelLarge,
-        )
-    }
-}
-
 private val LOCATION_PERMISSIONS = arrayOf(Manifest.permission.ACCESS_COARSE_LOCATION, Manifest.permission.ACCESS_FINE_LOCATION)
 
 /** Vrai si au moins une des deux permissions de position est accordée (la position approximative suffit). */
@@ -1250,132 +886,4 @@ private fun Context.startActivitySafely(intent: Intent, onFailure: () -> Unit) {
     } catch (e: ActivityNotFoundException) {
         onFailure()
     }
-}
-
-
-/**
- * Fiche d'un seul sens (maquette `fiche-*-1-fiche-mi-hauteur`) : en-tête centré (pastille, arrêt, sens ▾ avec « (2 sens, 1 autre ligne) »),
- * pastilles Favori et + Trajet, carte des prochains passages. Le sens ▾ rouvre la liste de tous les sens.
- */
-@OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
-@Composable
-private fun SelectedSheetContent(
-    state: MapUiState,
-    sheet: StopSheet,
-    couple: Couple,
-    presenter: DeparturePresenter,
-    formatter: DepartureTextFormatter,
-    titleDescription: String,
-    onClose: () -> Unit,
-    onToggleExpanded: () -> Unit,
-    onStar: (CoupleKey) -> Unit,
-    onRefresh: () -> Unit,
-    onChoose: () -> Unit,
-    onSetDetent: (SheetDetent) -> Unit,
-    onDetentUp: () -> Unit,
-    onDetentDown: () -> Unit,
-    onToggleDetent: () -> Unit,
-    onAddToTrip: () -> Unit,
-) {
-    val resources = androidx.compose.ui.platform.LocalContext.current.resources
-    val sens = sheet.couples.count { it.line.lineRef == couple.line.lineRef }
-    val others = sheet.couples.map { it.line.lineRef }.distinct().count { it != couple.line.lineRef }
-    val summary = if (others == 0) stringResource(R.string.sheet_summary_sens, sens)
-    else stringResource(R.string.sheet_summary_sens_other, sens, resources.getQuantityString(R.plurals.sheet_other_lines, others, others))
-    val starred = state.favoriteOf(couple.key) != null
-    val passages = sheet.passagesOf(couple.key, state.now, presenter, SELECTED_PASSAGES)
-    val canChoose = sheet.couples.size > 1
-    val directionDescription = stringResource(R.string.sheet_direction_menu_description, couple.spokenLabel ?: couple.label)
-    val refreshDescription = stringResource(if (sheet.refreshing) R.string.sheet_refreshing_description else R.string.sheet_refresh_description)
-    Column(Modifier.fillMaxWidth().testTag(MAP_SHEET_TAG).verticalScroll(rememberScrollState()).padding(bottom = 12.dp)) {
-        SheetHandle(sheet.detent, onDetentUp, onDetentDown, onToggleDetent)
-        Row(Modifier.fillMaxWidth().padding(end = 4.dp), horizontalArrangement = Arrangement.End) {
-            IconButton(onClick = onRefresh, Modifier.size(48.dp).testTag(MAP_REFRESH_TAG).semantics { contentDescription = refreshDescription }, enabled = !sheet.refreshing) {
-                if (sheet.refreshing) CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp) else Icon(Icons.Default.Refresh, contentDescription = null)
-            }
-            IconButton(onClick = onClose, Modifier.size(48.dp).testTag(MAP_SHEET_CLOSE_TAG)) {
-                Icon(Icons.Default.Close, contentDescription = stringResource(R.string.sheet_close))
-            }
-        }
-        Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-            LineBadge(couple.line.code, official = state.colors[couple.key.lineRef], large = true)
-            Text(
-                sheet.stop.name,
-                Modifier.padding(top = 8.dp).clearAndSetSemantics { contentDescription = titleDescription; heading() },
-                style = MaterialTheme.typography.headlineSmall,
-                fontWeight = FontWeight.Bold,
-                textAlign = androidx.compose.ui.text.style.TextAlign.Center,
-            )
-            Row(
-                Modifier.defaultMinSize(minHeight = 48.dp).testTag(MAP_EXPAND_TAG)
-                    .then(
-                        if (canChoose) Modifier.clickable(role = Role.Button) { onToggleExpanded() }
-                            .clearAndSetSemantics { contentDescription = directionDescription; role = Role.Button; onClick { onToggleExpanded(); true } }
-                        else Modifier.clearAndSetSemantics { contentDescription = directionDescription },
-                    ),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(6.dp),
-            ) {
-                Text(stringResource(R.string.timetable_row_terminus, couple.label), style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
-                if (canChoose) Icon(Icons.Default.ArrowDropDown, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
-                if (canChoose) Text(summary, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            }
-            if (state.pickMode) ChooseButton(sheet.stop.name, onChoose, Modifier.padding(vertical = 4.dp))
-            val starDescription = stringResource(R.string.star_description, couple.line.code, couple.spokenLabel ?: couple.label, sheet.stop.name)
-            val starAction = stringResource(if (starred) R.string.star_remove_action else R.string.star_add_action)
-            androidx.compose.foundation.layout.FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                FilledTonalButton(
-                    onClick = { onStar(couple.key) },
-                    shape = androidx.compose.foundation.shape.CircleShape,
-                    modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag(starTag(couple.key)).clearAndSetSemantics {
-                        contentDescription = starDescription
-                        role = Role.Checkbox
-                        toggleableState = if (starred) androidx.compose.ui.state.ToggleableState.On else androidx.compose.ui.state.ToggleableState.Off
-                        onClick(label = starAction) { onStar(couple.key); true }
-                    },
-                ) { Text((if (starred) "★ " else "☆ ") + stringResource(R.string.sheet_favorite_chip)) }
-                if (!state.pickMode) AddToTripChip(couple, onAddToTrip)
-            }
-        }
-        PassagesStatus(sheet)
-        Surface(
-            Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
-            shape = RoundedCornerShape(24.dp),
-            color = MaterialTheme.colorScheme.surface,
-            border = androidx.compose.foundation.BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
-        ) {
-            Column(Modifier.padding(16.dp).testTag(coupleTag(couple.key)), horizontalAlignment = Alignment.CenterHorizontally) {
-                when {
-                    passages.isNotEmpty() -> Row(horizontalArrangement = Arrangement.spacedBy(14.dp), verticalAlignment = Alignment.CenterVertically) {
-                        passages.forEach { DepartureTimeView(it, formatter, MaterialTheme.typography.titleMedium) }
-                    }
-                    sheet.passages is SheetPassages.Loaded -> Text(stringResource(R.string.sheet_passages_none), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
-                    else -> Unit
-                }
-            }
-        }
-        BusStatus(state.buses, Modifier.align(Alignment.CenterHorizontally).padding(start = 16.dp, end = 16.dp, bottom = 4.dp))
-        if (sheet.wheelchair == Wheelchair.Accessible) AccessibleChip(Modifier.align(Alignment.CenterHorizontally))
-        if (!state.pickMode) {
-            val allDescription = stringResource(R.string.sheet_all_timetables_description)
-            TextButton(
-                onClick = { onSetDetent(SheetDetent.Full) },
-                Modifier.align(Alignment.CenterHorizontally).defaultMinSize(minHeight = 48.dp).testTag(SHEET_ALL_TIMETABLES_TAG).semantics { contentDescription = allDescription },
-            ) { Text(stringResource(R.string.sheet_all_timetables)) }
-        }
-        if (sheet.routeUnavailable) {
-            Text(stringResource(R.string.sheet_route_unavailable), Modifier.padding(horizontal = 16.dp, vertical = 4.dp), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-        }
-    }
-}
-
-/** Pastille « + Trajet » seule (le sens est choisi : actif). */
-@Composable
-private fun AddToTripChip(couple: Couple, onAddToTrip: () -> Unit) {
-    val description = stringResource(R.string.sheet_add_trip_description, couple.line.code, couple.spokenLabel ?: couple.label)
-    FilledTonalButton(
-        onClick = onAddToTrip,
-        shape = androidx.compose.foundation.shape.CircleShape,
-        modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag(MAP_ADD_TRIP_TAG).semantics { contentDescription = description },
-    ) { Text(stringResource(R.string.sheet_add_trip)) }
 }

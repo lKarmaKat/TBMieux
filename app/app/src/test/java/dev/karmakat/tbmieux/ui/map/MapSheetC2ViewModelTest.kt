@@ -90,57 +90,20 @@ class MapSheetC2ViewModelTest {
     // --- Crans ----------------------------------------------------------------------------------------------------
 
     @Test
-    fun `la fiche s'ouvre a mi-hauteur et les crans montent et descendent sans depasser`() = runTest(main.dispatcher) {
+    fun `les horaires sont charges des l'ouverture, une nouvelle page les relit pour son arret`() = runTest(main.dispatcher) {
         val vm = open(viewModel())
-        assertEquals(SheetDetent.Half, vm.sheet().detent)
-        vm.detentDown()
-        assertEquals(SheetDetent.Collapsed, vm.sheet().detent)
-        vm.detentDown()
-        assertEquals(SheetDetent.Collapsed, vm.sheet().detent)
-        vm.detentUp()
-        assertEquals(SheetDetent.Half, vm.sheet().detent)
-        vm.detentUp()
-        assertEquals(SheetDetent.Full, vm.sheet().detent)
-        vm.detentUp()
-        assertEquals(SheetDetent.Full, vm.sheet().detent)
-        vm.detentDown()
-        assertEquals(SheetDetent.Half, vm.sheet().detent)
-    }
-
-    @Test
-    fun `toucher la poignee alterne mi-hauteur et plein ecran, le bandeau rouvre a mi-hauteur`() = runTest(main.dispatcher) {
-        val vm = open(viewModel())
-        vm.toggleDetent()
-        assertEquals(SheetDetent.Full, vm.sheet().detent)
-        vm.toggleDetent()
-        assertEquals(SheetDetent.Half, vm.sheet().detent)
-        vm.setDetent(SheetDetent.Collapsed)
-        vm.toggleDetent()
-        assertEquals(SheetDetent.Half, vm.sheet().detent)
-    }
-
-    @Test
-    fun `une nouvelle fiche repart a mi-hauteur sans horaires charges`() = runTest(main.dispatcher) {
-        val vm = open(viewModel())
-        vm.setDetent(SheetDetent.Full)
-        runCurrent()
         assertNotNull(vm.sheet().timetable)
+        val before = schedule.requests.size
         vm.selectStop(MapScenario.quinconces.stopPointRef)
         runCurrent()
-        assertEquals(SheetDetent.Half, vm.sheet().detent)
-        assertNull(vm.sheet().timetable)
+        assertTrue(schedule.requests.size > before)
     }
 
     // --- Tous les horaires ----------------------------------------------------------------------------------------
 
     @Test
-    fun `le plein ecran charge les horaires du couple selectionne pour aujourd'hui, heure courante presselectionnee`() = runTest(main.dispatcher) {
+    fun `la page charge les horaires du couple selectionne pour aujourd'hui, heure courante presselectionnee`() = runTest(main.dispatcher) {
         val vm = open(viewModel())
-        assertNull("rien n'est lu avant le plein écran", vm.sheet().timetable)
-        assertEquals(emptyList<Any>(), schedule.requests)
-        vm.setDetent(SheetDetent.Full)
-        assertTrue(vm.sheet().timetable!!.loading)
-        runCurrent()
         val table = vm.sheet().timetable!!
         assertFalse(table.loading)
         assertEquals(day, table.date)
@@ -154,7 +117,6 @@ class MapSheetC2ViewModelTest {
     @Test
     fun `pastille d'heure - la liste devient celle de l'heure, une heure sans passage est ignoree`() = runTest(main.dispatcher) {
         val vm = open(viewModel())
-        vm.setDetent(SheetDetent.Full)
         runCurrent()
         vm.pickHour(12)
         assertEquals(listOf(1L, 2L), vm.sheet().timetable!!.hourPassages.map { it.tripId })
@@ -167,7 +129,6 @@ class MapSheetC2ViewModelTest {
     @Test
     fun `jour suivant puis precedent - le jour change, jamais avant aujourd'hui, l'heure par defaut est la premiere`() = runTest(main.dispatcher) {
         val vm = open(viewModel())
-        vm.setDetent(SheetDetent.Full)
         runCurrent()
         vm.previousDay()
         runCurrent()
@@ -187,7 +148,6 @@ class MapSheetC2ViewModelTest {
     @Test
     fun `selecteur de date - une date choisie est lue, hors bornes ou identique ignoree`() = runTest(main.dispatcher) {
         val vm = open(viewModel())
-        vm.setDetent(SheetDetent.Full)
         runCurrent()
         val before = schedule.requests.size
         vm.selectDate(day)
@@ -207,7 +167,6 @@ class MapSheetC2ViewModelTest {
     @Test
     fun `changer de sens recharge les horaires du nouveau couple au meme jour, un resultat tardif de l'ancien est jete`() = runTest(main.dispatcher) {
         val vm = open(viewModel())
-        vm.setDetent(SheetDetent.Full)
         runCurrent()
         vm.nextDay()
         runCurrent()
@@ -230,7 +189,6 @@ class MapSheetC2ViewModelTest {
     fun `horaires indisponibles ou en echec - etat distinct, aucun plantage, nouvelle lecture en changeant de jour`() = runTest(main.dispatcher) {
         schedule.available = false
         val vm = open(viewModel())
-        vm.setDetent(SheetDetent.Full)
         runCurrent()
         assertFalse(vm.sheet().timetable!!.available)
         assertFalse(vm.sheet().timetable!!.failed)
@@ -248,7 +206,6 @@ class MapSheetC2ViewModelTest {
     @Test
     fun `temps reel - un passage de stop-monitoring est rapproche du passage theorique de l'heure, gras avec minutes`() = runTest(main.dispatcher) {
         val vm = open(viewModel())
-        vm.setDetent(SheetDetent.Full)
         runCurrent()
         // MapScenario : la 1 sens 0 passe dans 4 et 12 min (13:04 et 13:12). Le 13:04 correspond à la course 3 ; le 13:12 n'a pas d'horaire.
         val realtime = vm.sheet().hourRealtime(clock.instant(), DeparturePresenter())
@@ -263,7 +220,6 @@ class MapSheetC2ViewModelTest {
     @Test
     fun `temps reel - sans passage rapproche dans l'heure ou un autre jour, la pastille de mise a jour est absente`() = runTest(main.dispatcher) {
         val vm = open(viewModel())
-        vm.setDetent(SheetDetent.Full)
         runCurrent()
         vm.pickHour(12)
         assertNull(vm.sheet().hourRealtime(clock.instant(), DeparturePresenter()).updatedSecondsAgo)
@@ -276,7 +232,6 @@ class MapSheetC2ViewModelTest {
     fun `temps reel indisponible - les horaires theoriques restent affichables`() = runTest(main.dispatcher) {
         batch = { throw IOException("hors ligne") }
         val vm = open(viewModel())
-        vm.setDetent(SheetDetent.Full)
         runCurrent()
         assertTrue(vm.sheet().timetable!!.passages.isNotEmpty())
         assertTrue(vm.sheet().hourRealtime(clock.instant(), DeparturePresenter()).byTrip.isEmpty())
@@ -287,7 +242,6 @@ class MapSheetC2ViewModelTest {
     @Test
     fun `heure touchee - le detail de la course s'ouvre avec ses arrets, le cran et la liste sont conserves au retour`() = runTest(main.dispatcher) {
         val vm = open(viewModel())
-        vm.setDetent(SheetDetent.Full)
         runCurrent()
         vm.pickHour(14)
         vm.pickHour(13)
@@ -303,7 +257,6 @@ class MapSheetC2ViewModelTest {
         // Retour : la fiche revient telle qu'elle était.
         vm.closeCourse()
         assertNull(vm.sheet().course)
-        assertEquals(SheetDetent.Full, vm.sheet().detent)
         assertEquals(day, vm.sheet().timetable!!.date)
         assertEquals(13, vm.sheet().timetable!!.hour)
     }
@@ -311,7 +264,6 @@ class MapSheetC2ViewModelTest {
     @Test
     fun `detail d'une course - le trace du couple reste celui de la carte, sans trace GTFS la ligne des arrets le remplace`() = runTest(main.dispatcher) {
         val vm = open(viewModel())
-        vm.setDetent(SheetDetent.Full)
         runCurrent()
         val withShape = vm.uiState.value.route
         assertNotNull("trace du couple 1 sens 0", withShape)
@@ -325,7 +277,6 @@ class MapSheetC2ViewModelTest {
 
         gtfs.shapes = emptyMap()
         val other = open(viewModel())
-        other.setDetent(SheetDetent.Full)
         runCurrent()
         assertNull(other.uiState.value.route)
         other.openCourse(other.sheet().timetable!!.passages.first { it.tripId == 3L })
@@ -338,7 +289,6 @@ class MapSheetC2ViewModelTest {
     @Test
     fun `course disparue ou lecture en echec - message sans plantage, retour possible`() = runTest(main.dispatcher) {
         val vm = open(viewModel())
-        vm.setDetent(SheetDetent.Full)
         runCurrent()
         vm.openCourse(MapScenario.passage(99, 13, 0))
         runCurrent()
@@ -354,7 +304,6 @@ class MapSheetC2ViewModelTest {
     @Test
     fun `changer de sens ferme le detail de la course`() = runTest(main.dispatcher) {
         val vm = open(viewModel())
-        vm.setDetent(SheetDetent.Full)
         runCurrent()
         vm.openCourse(vm.sheet().timetable!!.passages.first { it.tripId == 3L })
         runCurrent()
@@ -371,7 +320,6 @@ class MapSheetC2ViewModelTest {
         runCurrent()
         vm.selectStop(sansLigne.stopPointRef)
         runCurrent()
-        vm.setDetent(SheetDetent.Full)
         runCurrent()
         val sheet = vm.sheet()
         assertTrue(sheet.couplesReady)
@@ -388,8 +336,7 @@ class MapSheetC2ViewModelTest {
         val vm = viewModel()
         runCurrent()
         vm.selectStop(manege.stopPointRef)
-        vm.setDetent(SheetDetent.Full) // avant que `selectStop` ait construit les couples
-        assertTrue(vm.sheet().timetable!!.loading)
+        assertNull(vm.sheet().timetable) // couples pas encore construits
         runCurrent()
         assertFalse(vm.sheet().timetable!!.loading)
         assertTrue(vm.sheet().timetable!!.passages.isNotEmpty())
@@ -399,7 +346,6 @@ class MapSheetC2ViewModelTest {
     fun `extrait embarque - aucun passage n'est pas un vrai aucun passage, et une liste partielle est signalee`() = runTest(main.dispatcher) {
         schedule.partial = true
         val vm = open(viewModel())
-        vm.setDetent(SheetDetent.Full)
         runCurrent()
         assertTrue(vm.sheet().timetable!!.partial)
         assertFalse(vm.sheet().timetable!!.empty)
@@ -430,7 +376,6 @@ class MapSheetC2ViewModelTest {
             true
         }
         val vm = open(viewModel())
-        vm.setDetent(SheetDetent.Full)
         runCurrent()
         assertFalse(vm.sheet().timetable!!.available)
         assertTrue(vm.sheet().timetable!!.canRetryImport)
@@ -453,7 +398,6 @@ class MapSheetC2ViewModelTest {
         schedule.available = false
         retryImport = { throw IOException("hors ligne") }
         val vm = open(viewModel())
-        vm.setDetent(SheetDetent.Full)
         runCurrent()
         vm.retryTimetables()
         runCurrent()
@@ -468,7 +412,6 @@ class MapSheetC2ViewModelTest {
         val vm = viewModel(tickMillis = MapViewModel.TICK_MILLIS)
         try {
             open(vm)
-            vm.setDetent(SheetDetent.Full)
             runCurrent()
             assertEquals(day, vm.sheet().timetable!!.date)
             // 23:59 le 15 à Paris, puis 00:01 le 16 : le ticker recalcule « aujourd'hui ».
@@ -499,7 +442,6 @@ class MapSheetC2ViewModelTest {
         val vm = viewModel(tickMillis = MapViewModel.TICK_MILLIS)
         try {
             open(vm)
-            vm.setDetent(SheetDetent.Full)
             runCurrent()
             vm.nextDay()
             runCurrent()
@@ -514,7 +456,6 @@ class MapSheetC2ViewModelTest {
     @Test
     fun `l'actualisation des passages qui change le couple ferme le detail de la course`() = runTest(main.dispatcher) {
         val vm = open(viewModel())
-        vm.setDetent(SheetDetent.Full)
         runCurrent()
         vm.openCourse(vm.sheet().timetable!!.passages.first { it.tripId == 3L })
         runCurrent()

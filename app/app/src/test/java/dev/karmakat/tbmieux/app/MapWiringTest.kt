@@ -1,5 +1,9 @@
 package dev.karmakat.tbmieux.app
 
+import dev.karmakat.tbmieux.ui.map.TIMETABLE_DATE_TAG
+import androidx.compose.ui.test.assertIsNotFocused
+import androidx.compose.ui.test.assertIsFocused
+import dev.karmakat.tbmieux.ui.map.FULL_DIRECTION_TAG
 import android.content.Context
 import android.content.Intent
 import androidx.compose.ui.semantics.SemanticsActions
@@ -40,13 +44,12 @@ import dev.karmakat.tbmieux.ui.map.MAP_ATTRIBUTION_TAG
 import dev.karmakat.tbmieux.ui.map.MAP_BASE_UNAVAILABLE_TAG
 import dev.karmakat.tbmieux.ui.map.MAP_CHOOSE_TAG
 import dev.karmakat.tbmieux.ui.map.MAP_CONFIRM_REMOVE_TAG
-import dev.karmakat.tbmieux.ui.map.MAP_EXPAND_TAG
 import dev.karmakat.tbmieux.ui.map.MAP_NEARBY_TAG
 import dev.karmakat.tbmieux.ui.map.MAP_PANEL_TAG
 import dev.karmakat.tbmieux.ui.map.MAP_PANEL_TOGGLE_TAG
 import dev.karmakat.tbmieux.ui.map.MAP_SCREEN_TAG
 import dev.karmakat.tbmieux.ui.map.MAP_SEARCH_TAG
-import dev.karmakat.tbmieux.ui.map.MAP_SHEET_CLOSE_TAG
+import dev.karmakat.tbmieux.ui.map.FULL_BACK_TAG
 import dev.karmakat.tbmieux.ui.map.MAP_SHEET_TAG
 import dev.karmakat.tbmieux.ui.map.coupleTag
 import dev.karmakat.tbmieux.ui.map.mapNearbyTag
@@ -163,6 +166,44 @@ class MapWiringTest {
     private fun description(node: SemanticsNode): String =
         node.config.getOrNull(SemanticsProperties.ContentDescription)?.joinToString(" ").orEmpty()
 
+    @Test
+    fun `resultat de recherche choisi - le champ perd le focus, le clavier ne reste pas sur la page`() {
+        seed()
+        openMapFromHome()
+        compose.onNode(hasTestTag(MAP_SEARCH_TAG)).performSemanticsAction(SemanticsActions.RequestFocus)
+        compose.onNode(hasTestTag(MAP_SEARCH_TAG)).performTextInput("quinc")
+        compose.onNode(hasTestTag(MAP_SEARCH_TAG)).assertIsFocused()
+        waitForTag(mapResultTag(0))
+        click(mapResultTag(0))
+        waitForTag(MAP_SHEET_TAG)
+        click(FULL_BACK_TAG)
+        waitForTag(MAP_SEARCH_TAG)
+        compose.onNode(hasTestTag(MAP_SEARCH_TAG)).assertIsNotFocused()
+    }
+
+    @Test
+    fun `arret touche pendant la saisie - le champ perd le focus`() {
+        seed()
+        openMapFromHome()
+        compose.onNode(hasTestTag(MAP_SEARCH_TAG)).performSemanticsAction(SemanticsActions.RequestFocus)
+        compose.onNode(hasTestTag(MAP_SEARCH_TAG)).assertIsFocused()
+        tapStop(quinconces.stopPointRef)
+        click(FULL_BACK_TAG)
+        waitForTag(MAP_SEARCH_TAG)
+        compose.onNode(hasTestTag(MAP_SEARCH_TAG)).assertIsNotFocused()
+    }
+
+    @Test
+    fun `page d'arret - ouverte directement, sans bouton rafraichir ni fermer`() {
+        seed()
+        openMapFromHome()
+        tapStop(quinconces.stopPointRef)
+        waitForTag(TIMETABLE_DATE_TAG)
+        compose.onNode(hasContentDescription("Actualiser", substring = true)).assertDoesNotExist()
+        compose.onNode(hasContentDescription("Fermer la fiche", substring = true)).assertDoesNotExist()
+        compose.onNode(hasTestTag(MAP_SEARCH_TAG)).assertDoesNotExist()
+    }
+
     private fun textOf(tag: String): String =
         compose.onNode(hasTestTag(tag)).fetchSemanticsNode().config.getOrNull(SemanticsProperties.Text)?.joinToString("") { it.text }.orEmpty()
 
@@ -269,7 +310,7 @@ class MapWiringTest {
         click("fake_map_ring_${manege2.stopPointRef}")
         waitFor("fiche du second quai sur la 1 sens 1") {
             assertEquals(manege2.stopPointRef, surface.lastModel!!.line!!.current!!.ref)
-            assertSelected(coupleTag(couple), true)
+            compose.onNode(hasTestTag(coupleTag(couple))).assertExists()
         }
     }
 
@@ -302,42 +343,29 @@ class MapWiringTest {
         seed()
         openMapFromHome()
         tapStop(manege.stopPointRef)
-        // Couple par défaut : ligne 1 vers MERIGNAC (sens 0), tracé de la ligne 1 sens 0 (extrait GTFS), passages 4 et 12 minutes.
+        // Liste : une rangée par passage, chaque ligne et sens avec les siens.
+        val l1West = CoupleKey(l1.lineRef, "0")
+        val l34Key = CoupleKey(l34.lineRef, "1")
+        waitForTag(coupleTag(l1West))
+        descriptionHas(coupleTag(l1West), "Ligne 1", "MERIGNAC BEAUDESERT", "dans 4 minutes")
+        descriptionHas(coupleTag(l34Key), "Ligne 34", "PESSAC FRANCE ALOUETTE", "dans 9 minutes")
+        descriptionLacks(coupleTag(l34Key), "4 minutes")
+
+        click(coupleTag(l1West))
         waitFor("tracé de la ligne 1") { assertTrue(textOf("fake_map_route").startsWith("route=${l1.lineRef}/0/")) }
-        val points = textOf("fake_map_route").substringAfterLast('/').toInt()
-        assertTrue("tracé simplifié d'au moins 2 points ($points)", points >= 2)
-        descriptionHas(coupleTag(CoupleKey(l1.lineRef, "0")), "Ligne 1", "MERIGNAC BEAUDESERT", "dans 4 minutes", "puis 12 minutes")
-        assertSelected(coupleTag(CoupleKey(l1.lineRef, "0")), true)
+        assertTrue("tracé simplifié d'au moins 2 points", textOf("fake_map_route").substringAfterLast('/').toInt() >= 2)
 
-        click(coupleTag(CoupleKey(l34.lineRef, "1")))
-        waitFor("tracé de la ligne 34 sens 1") { assertTrue(textOf("fake_map_route").startsWith("route=${l34.lineRef}/1/")) }
-        descriptionHas(coupleTag(CoupleKey(l34.lineRef, "1")), "Ligne 34", "PESSAC FRANCE ALOUETTE", "dans 9 minutes")
-        assertSelected(coupleTag(CoupleKey(l34.lineRef, "1")), true)
-        // TalkBack : « sélectionné » n'est annoncé que par la propriété, jamais répété dans la description.
-        descriptionLacks(coupleTag(CoupleKey(l34.lineRef, "1")), "sélectionné")
-        // Le passage d'un autre couple n'est pas mélangé : la 34 n'a que « 9 minutes ».
-        descriptionLacks(coupleTag(CoupleKey(l34.lineRef, "1")), "4 minutes")
-        // Et le couple précédent n'est plus sélectionné.
-        assertSelected(coupleTag(CoupleKey(l1.lineRef, "0")), false)
-
-        click(coupleTag(CoupleKey(l1.lineRef, "1")))
-        // Un vrai tracé (extrait GTFS : la ligne 1 a un tracé dans les deux sens), pas « route=none ».
+        // Autre sens par le menu « → terminus » : un vrai tracé (extrait GTFS).
+        click(FULL_DIRECTION_TAG)
+        waitForTag("full_couple_${l1.lineRef}_1")
+        click("full_couple_${l1.lineRef}_1")
         waitFor("tracé de la ligne 1 sens 1") { assertTrue(textOf("fake_map_route").startsWith("route=${l1.lineRef}/1/")) }
-        assertTrue("tracé d'au moins 2 points", textOf("fake_map_route").substringAfterLast('/').toInt() >= 2)
-        descriptionHas(coupleTag(CoupleKey(l1.lineRef, "1")), "ARTIGUES BLANCHERIE", "dans 7 minutes")
-    }
+        compose.onNode(hasTestTag(coupleTag(CoupleKey(l1.lineRef, "1")))).assertExists()
 
-    @Test
-    fun `liste des sens - reduire ne garde que le couple selectionne puis tout afficher`() {
-        seed()
-        openMapFromHome()
-        tapStop(manege.stopPointRef)
-        waitForTag(coupleTag(CoupleKey(l34.lineRef, "1")))
-        click(MAP_EXPAND_TAG)
-        compose.onNode(hasTestTag(coupleTag(CoupleKey(l34.lineRef, "1")))).assertDoesNotExist()
-        compose.onNode(hasTestTag(coupleTag(CoupleKey(l1.lineRef, "0")))).assertExists()
-        click(MAP_EXPAND_TAG)
-        compose.onNode(hasTestTag(coupleTag(CoupleKey(l34.lineRef, "1")))).assertExists()
+        click(FULL_BACK_TAG)
+        waitForTag(coupleTag(l34Key))
+        click(coupleTag(l34Key))
+        waitFor("tracé de la ligne 34 sens 1") { assertTrue(textOf("fake_map_route").startsWith("route=${l34.lineRef}/1/")) }
     }
 
     @Test
@@ -346,6 +374,8 @@ class MapWiringTest {
         openMapFromHome()
         tapStop(manege.stopPointRef)
         val key = CoupleKey(l34.lineRef, "1")
+        waitForTag(coupleTag(key))
+        click(coupleTag(key))
         waitForTag(starTag(key))
         descriptionHas(starTag(key), "Favori", "ligne 34", "arrêt Manège")
         assertToggle(starTag(key), ToggleableState.Off)
@@ -359,12 +389,11 @@ class MapWiringTest {
             assertEquals("34", it.lineCode)
         }
         waitFor("étoile cochée") { assertToggle(starTag(key), ToggleableState.On) }
-        // Les autres couples ne sont pas des favoris.
-        assertToggle(starTag(CoupleKey(l1.lineRef, "0")), ToggleableState.Off)
         waitForText("Favori ajouté")
 
         // Visible dans la liste des favoris (retour : ferme la fiche, puis quitte la carte).
-        click(MAP_SHEET_CLOSE_TAG)
+        click(FULL_BACK_TAG)
+        click(FULL_BACK_TAG)
         compose.onNode(hasContentDescription("Retour")).performSemanticsAction(SemanticsActions.OnClick)
         waitForText("Mes favoris")
         waitFor("favori dans la liste") { compose.onNode(hasContentDescription("Manège", substring = true)).assertExists() }
@@ -373,6 +402,8 @@ class MapWiringTest {
         click("map_entry")
         waitForTag("fake_map_stop_${manege.stopPointRef}")
         tapStop(manege.stopPointRef)
+        waitForTag(coupleTag(key))
+        click(coupleTag(key))
         waitForTag(starTag(key))
         click(starTag(key))
         waitForText("Retirer ce favori ?")
@@ -503,6 +534,8 @@ class MapWiringTest {
         openMapFromHome()
         tapStop(manege.stopPointRef)
         waitForText("Passages indisponibles pour le moment.")
+        waitForTag(coupleTag(CoupleKey(l1.lineRef, "0")))
+        click(coupleTag(CoupleKey(l1.lineRef, "0")))
         waitForTag(starTag(CoupleKey(l1.lineRef, "0")))
         waitFor("tracé") { assertTrue(textOf("fake_map_route").startsWith("route=")) }
     }

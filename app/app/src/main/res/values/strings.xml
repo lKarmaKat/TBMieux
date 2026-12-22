@@ -674,16 +674,11 @@
     <string name="map_stop_spoken_loading">chargement en cours</string>
     <string name="map_stop_spoken_perturbation">Perturbation en cours.</string>
     <string name="map_nearby_description">%1$s, à %2$d mètres, lignes %3$s</string>
-    <string name="sheet_close">Fermer la fiche de l\'arrêt</string>
     <string name="sheet_title_description">Arrêt %1$s</string>
     <string name="sheet_accessible">Arrêt accessible</string>
     <string name="sheet_title_accessible_description">Arrêt %1$s, accessible</string>
     <string name="sheet_choose">Choisir cet arrêt</string>
     <string name="sheet_choose_description">Choisir cet arrêt : %1$s</string>
-    <string name="sheet_refresh_description">Actualiser les passages</string>
-    <string name="sheet_refreshing_description">Actualisation des passages en cours</string>
-    <string name="sheet_expand">Afficher tous les sens</string>
-    <string name="sheet_collapse">Réduire la liste des sens</string>
     <string name="sheet_passages_loading">Chargement des passages…</string>
     <string name="sheet_passages_failed">Passages indisponibles pour le moment.</string>
     <string name="sheet_passages_none">Pas de passage prochainement</string>
@@ -692,7 +687,6 @@
     <string name="star_description">Favori : ligne %1$s, direction %2$s, arrêt %3$s</string>
     <string name="star_add_action">Ajouter aux favoris</string>
     <string name="star_remove_action">Retirer des favoris</string>
-    <string name="couple_description">Ligne %1$s, direction %2$s, %3$s</string>
     <string name="favorite_remove_title">Retirer ce favori ?</string>
     <string name="favorite_remove_body">Ligne %1$s, direction %2$s, arrêt %3$s ne sera plus dans vos favoris.</string>
     <string name="favorite_remove_confirm">Retirer</string>
@@ -701,21 +695,18 @@
     <string name="favorite_map_failed">Action impossible sur le favori</string>
 
     <!-- Fiche d'arrêt, crans et plein écran (C2) -->
-    <string name="sheet_handle_description">Hauteur de la fiche, %1$s</string>
-    <string name="sheet_detent_collapsed">réduite</string>
-    <string name="sheet_detent_half">à mi-hauteur</string>
-    <string name="sheet_detent_full">plein écran</string>
-    <string name="sheet_handle_up">Agrandir la fiche</string>
-    <string name="sheet_handle_down">Réduire la fiche</string>
-    <string name="sheet_banner_description">Arrêt %1$s, ligne %2$s. Toucher pour rouvrir la fiche</string>
-    <string name="sheet_banner_no_line_description">Arrêt %1$s. Toucher pour rouvrir la fiche</string>
-    <string name="sheet_all_timetables">Tous les horaires</string>
-    <string name="sheet_all_timetables_description">Tous les horaires : ouvre la fiche en plein écran</string>
     <string name="sheet_full_back">Revenir à la carte</string>
+    <string name="page_back_stop">Revenir à l\'arrêt</string>
+    <string name="page_next_passages">Prochains passages</string>
+    <string name="page_realtime">Temps réel</string>
+    <string name="page_passage_realtime_description">Direction %1$s, %2$s, temps réel</string>
+    <string name="page_passage_description">Direction %1$s, %2$s</string>
+    <string name="page_line_row_description">Ligne %1$s, %2$s. Ouvrir la page de la ligne</string>
+    <string name="page_lines_description">Lignes : %1$s</string>
+    <string name="timetable_next_separator">Prochains horaires</string>
+    <string name="timetable_row_passed_description">Passé. %1$s</string>
     <string name="sheet_full_title_description">Ligne %1$s, direction %2$s, arrêt %3$s</string>
     <string name="sheet_direction_menu_description">Direction %1$s : changer de sens</string>
-    <string name="sheet_map_button">Carte</string>
-    <string name="sheet_map_button_description">Carte : redescendre la fiche pour voir la carte</string>
     <string name="timetable_title">Tous les horaires</string>
     <string name="timetable_subtitle">Horaires de passage à titre indicatif</string>
     <string name="timetable_updated_seconds">Mis à jour : %1$d s</string>
@@ -746,8 +737,6 @@
     <string name="timetable_row_theoretical_description">Direction %1$s, %2$s, horaire théorique. Ouvrir le détail de la course</string>
     <string name="timetable_row_realtime_description">Direction %1$s, %2$s, temps réel. Ouvrir le détail de la course</string>
     <string name="traffic_title">Info trafic</string>
-    <string name="traffic_none">Aucune perturbation connue sur cette ligne.</string>
-    <string name="traffic_not_loaded">Les messages du réseau ne sont pas encore chargés.</string>
     <string name="practical_title">Infos pratiques</string>
     <string name="practical_subtitle">Affluence, plans PDF et fiches horaires sur le site TBM</string>
     <string name="practical_description">Infos pratiques : ouvre le site TBM dans le navigateur</string>
@@ -805,19 +794,9 @@
     <string name="map_user_nearby_loading">Chargement des arrêts…</string>
     <string name="map_user_nearby_unavailable">Les arrêts ne sont pas disponibles pour le moment. Réessayez, ou cherchez un arrêt par son nom.</string>
     <string name="map_user_nearby_empty">Aucun arrêt à moins de %1$d m de votre position. Cherchez un arrêt par son nom.</string>
-    <string name="sheet_summary_sens">(%1$d sens)</string>
-    <string name="sheet_summary_sens_other">(%1$d sens, %2$s)</string>
-    <plurals name="sheet_other_lines">
-        <item quantity="one">%d autre ligne</item>
-        <item quantity="other">%d autres lignes</item>
-    </plurals>
-    <string name="sheet_favorite_chip">Favori</string>
-    <string name="sheet_choose_direction">Choisissez le sens à suivre</string>
     <string name="sheet_accessible_chip">♿ Arrêt accessible</string>
     <string name="sheet_add_trip">+ Trajet</string>
     <string name="sheet_add_trip_description">+ Trajet : ajouter cet arrêt à un nouveau trajet, ligne %1$s, direction %2$s</string>
-    <string name="sheet_add_trip_disabled_description">+ Trajet : ajouter cet arrêt à un nouveau trajet</string>
-    <string name="sheet_add_trip_disabled">Choisissez d\'abord un sens pour ajouter l\'arrêt à un trajet.</string>
     <string name="course_add_trip">Ajouter à un trajet</string>
     <string name="course_add_trip_description">Ajouter à un trajet : cet arrêt, ligne %1$s, direction %2$s</string>
 

@@ -1,5 +1,6 @@
 package dev.karmakat.tbmieux.app
 
+import dev.karmakat.tbmieux.ui.map.TIMETABLE_DATE_TAG
 import android.Manifest
 import android.app.Application
 import android.content.Context
@@ -48,7 +49,6 @@ import dev.karmakat.tbmieux.ui.map.MAP_ADD_TRIP_TAG
 import dev.karmakat.tbmieux.ui.map.MAP_CHOOSE_TAG
 import dev.karmakat.tbmieux.ui.map.MAP_CLEAR_LOCATION_TAG
 import dev.karmakat.tbmieux.ui.map.MAP_USER_FOUND_TAG
-import dev.karmakat.tbmieux.ui.map.MAP_FULL_TAG
 import dev.karmakat.tbmieux.ui.map.MAP_LOCATE_MESSAGE_TAG
 import dev.karmakat.tbmieux.ui.map.MAP_LOCATE_RETRY_TAG
 import dev.karmakat.tbmieux.ui.map.MAP_LOCATE_SETTINGS_TAG
@@ -56,10 +56,9 @@ import dev.karmakat.tbmieux.ui.map.MAP_LOCATE_TAG
 import dev.karmakat.tbmieux.ui.map.MAP_NEARBY_TAG
 import dev.karmakat.tbmieux.ui.map.MAP_PANEL_TOGGLE_TAG
 import dev.karmakat.tbmieux.ui.map.MAP_SCREEN_TAG
-import dev.karmakat.tbmieux.ui.map.MAP_SHEET_CLOSE_TAG
+import dev.karmakat.tbmieux.ui.map.FULL_BACK_TAG
 import dev.karmakat.tbmieux.ui.map.MAP_SHEET_TAG
 import dev.karmakat.tbmieux.ui.map.MAP_USER_NEARBY_TAG
-import dev.karmakat.tbmieux.ui.map.SHEET_ALL_TIMETABLES_TAG
 import dev.karmakat.tbmieux.ui.map.coupleTag
 import dev.karmakat.tbmieux.ui.trips.LINE_GRID_CONFIRM_TAG
 import dev.karmakat.tbmieux.ui.trips.LINE_GRID_FILTER_ALL_TAG
@@ -283,7 +282,7 @@ class MapPositionTripWiringTest {
         }
         waitForTag(coupleTag(CoupleKey(l1.lineRef, "0")))
         compose.onNode(hasTestTag(MAP_USER_NEARBY_TAG)).assertDoesNotExist()
-        click(MAP_SHEET_CLOSE_TAG)
+        click(FULL_BACK_TAG)
         waitForTag(MAP_USER_NEARBY_TAG)
         // Le point bleu reste affiché.
         assertTrue(textOf("fake_map_user").startsWith("user=44.8401"))
@@ -389,7 +388,7 @@ class MapPositionTripWiringTest {
         openPickMap()
         click("fake_map_stop_${manege.stopPointRef}")
         waitForTag(coupleTag(CoupleKey(l1.lineRef, "0")))
-        compose.onNode(hasTestTag(SHEET_ALL_TIMETABLES_TAG)).assertDoesNotExist()
+        compose.onNode(hasTestTag(TIMETABLE_DATE_TAG)).assertDoesNotExist()
         compose.onNode(hasTestTag(COURSE_ADD_TRIP_TAG)).assertDoesNotExist()
         compose.onNode(hasTestTag(MAP_ADD_TRIP_TAG)).assertDoesNotExist()
     }
@@ -418,6 +417,8 @@ class MapPositionTripWiringTest {
         openMap()
         click("fake_map_stop_${manege.stopPointRef}")
         waitForTag(coupleTag(CoupleKey(l1.lineRef, "0")))
+        click(coupleTag(CoupleKey(l1.lineRef, "0")))
+        waitForTag("map_add_trip")
     }
 
     private fun fieldValues() = compose.onNode(hasTestTag("step_form")).fetchSemanticsNode().let { node ->
@@ -476,6 +477,9 @@ class MapPositionTripWiringTest {
     @Test
     fun `+ Trajet - un autre couple donne une autre ligne et un autre sens, retour a la carte avec la fiche conservee`() {
         openSheet()
+        // Retour à la liste de l'arrêt pour choisir une autre ligne.
+        click("full_back")
+        waitForTag(coupleTag(CoupleKey(l34.lineRef, "1")))
         click(coupleTag(CoupleKey(l34.lineRef, "1")))
         waitFor("couple 34 sélectionné") { assertTrue(textOf("fake_map_route").startsWith("route=${l34.lineRef}/1/")) }
         click(MAP_ADD_TRIP_TAG)
@@ -493,8 +497,7 @@ class MapPositionTripWiringTest {
     @Test
     fun `Ajouter a un trajet depuis le detail d'une course - meme preremplissage, retour au detail`() {
         openSheet()
-        click(SHEET_ALL_TIMETABLES_TAG)
-        waitForTag(MAP_FULL_TAG)
+        waitForTag(MAP_SHEET_TAG)
         waitForTag(timetableRowTag(3))
         click(timetableRowTag(3))
         waitForTag(COURSE_PANEL_TAG)

@@ -1,11 +1,11 @@
 package dev.karmakat.tbmieux.ui.map
 
+import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.assertIsEnabled
-import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertHasClickAction
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.junit4.createComposeRule
@@ -64,21 +64,21 @@ class MapPositionScreenUiTest {
                 onSelectGroup = {},
                 onStopTapped = { tapped += it },
                 onCameraIdle = { _, _, _ -> },
-                onCloseSheet = {},
-                onSelectCouple = {},
-                onToggleExpanded = {},
-                onStar = {},
+                
+                
+                
+                
                 onConfirmRemove = {},
                 onDismissRemove = {},
-                onRefresh = {},
-                onChoose = {},
+                
+                
                 onRetryLoad = {},
-                onSetDetent = {},
-                onDetentUp = {},
-                onDetentDown = {},
-                onToggleDetent = {},
+                
+                
+                
+                
                 onCloseCourse = {},
-                fullActions = FullSheetActions({}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}),
+                pageActions = StopPageActions({}, {}, {}, { calls += "add-trip" }, {}, {}, {}, {}, {}, {}, {}, {}),
                 locateActions = actions,
                 onAddToTrip = { calls += "add-trip" },
             )
@@ -237,17 +237,6 @@ class MapPositionScreenUiTest {
         assertEquals("+ Trajet : ajouter cet arrêt à un nouveau trajet, ligne 1, direction Beaudésert", description)
         // Voice Access : le nom accessible contient le libellé visible.
         assertTrue(description.contains(visibleLabel(MAP_ADD_TRIP_TAG)))
-    }
-
-    @Test
-    fun `+ Trajet - sans couple (aucun sens choisi), desactive avec une explication accessible`() {
-        show(base.copy(sheet = StopSheet(manege, couplesReady = true)))
-        compose.onNode(hasTestTag(MAP_ADD_TRIP_TAG)).assertIsNotEnabled()
-        compose.onNodeWithText("Choisissez d'abord un sens", substring = true).assertExists()
-        val description = compose.onNode(hasTestTag(MAP_ADD_TRIP_TAG)).fetchSemanticsNode().config.getOrNull(SemanticsProperties.ContentDescription)!!.first()
-        assertEquals("+ Trajet : ajouter cet arrêt à un nouveau trajet", description)
-        assertTrue(description.contains(visibleLabel(MAP_ADD_TRIP_TAG)))
-        assertTrue(calls.isEmpty())
     }
 
     private fun courseState() = base.copy(

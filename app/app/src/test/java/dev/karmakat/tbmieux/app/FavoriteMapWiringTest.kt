@@ -5,7 +5,6 @@ import android.content.Intent
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
-import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.junit4.createEmptyComposeRule
 import androidx.compose.ui.test.onNodeWithText
@@ -109,7 +108,7 @@ class FavoriteMapWiringTest {
         waitForTag(MAP_SCREEN_TAG)
         waitForTag(MAP_SHEET_TAG)
         assertEquals("selected=C", textOf("fake_map_selected"))
-        waitFor("couple du favori sélectionné") { compose.onNode(hasTestTag(coupleTag(CoupleKey("L2", "0")))).assertIsSelected() }
+        waitFor("couple du favori sélectionné") { compose.onNode(hasTestTag(coupleTag(CoupleKey("L2", "0")))).assertExists() }
         assertTrue(textOf("fake_map_camera").endsWith("@17.0"))
     }
 

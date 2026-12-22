@@ -44,10 +44,8 @@ import dev.karmakat.tbmieux.ui.map.COURSE_PANEL_TAG
 import dev.karmakat.tbmieux.ui.map.FULL_BACK_TAG
 import dev.karmakat.tbmieux.R
 import dev.karmakat.tbmieux.ui.map.FULL_DIRECTION_TAG
-import dev.karmakat.tbmieux.ui.map.FULL_MAP_BUTTON_TAG
 import dev.karmakat.tbmieux.ui.map.MAP_CHOOSE_TAG
-import dev.karmakat.tbmieux.ui.map.MAP_FULL_TAG
-import dev.karmakat.tbmieux.ui.map.MAP_SHEET_CLOSE_TAG
+import dev.karmakat.tbmieux.ui.map.FULL_BACK_TAG
 import dev.karmakat.tbmieux.ui.map.TIMETABLE_PARTIAL_TAG
 import dev.karmakat.tbmieux.ui.map.TIMETABLE_RETRY_TAG
 import dev.karmakat.tbmieux.widget.WidgetIntents
@@ -55,9 +53,6 @@ import androidx.compose.ui.test.assertCountEquals
 import dev.karmakat.tbmieux.ui.map.MAP_SCREEN_TAG
 import dev.karmakat.tbmieux.ui.map.MAP_SHEET_TAG
 import dev.karmakat.tbmieux.ui.map.PRACTICAL_TAG
-import dev.karmakat.tbmieux.ui.map.SHEET_ALL_TIMETABLES_TAG
-import dev.karmakat.tbmieux.ui.map.SHEET_BANNER_TAG
-import dev.karmakat.tbmieux.ui.map.SHEET_HANDLE_TAG
 import dev.karmakat.tbmieux.ui.map.TIMETABLE_DATE_TAG
 import dev.karmakat.tbmieux.ui.map.TIMETABLE_NEXT_TAG
 import dev.karmakat.tbmieux.ui.map.TIMETABLE_PREV_TAG
@@ -65,7 +60,6 @@ import dev.karmakat.tbmieux.ui.map.TIMETABLE_UPDATED_TAG
 import dev.karmakat.tbmieux.ui.map.TRAFFIC_TAG
 import dev.karmakat.tbmieux.ui.map.courseStopTag
 import dev.karmakat.tbmieux.ui.map.coupleTag
-import dev.karmakat.tbmieux.ui.map.fullCoupleTag
 import dev.karmakat.tbmieux.ui.map.starTag
 import dev.karmakat.tbmieux.ui.map.timetableDateChoiceTag
 import dev.karmakat.tbmieux.ui.map.timetableHourTag
@@ -179,20 +173,6 @@ class MapSheetWiringTest {
     private fun textOf(tag: String): String =
         compose.onNode(hasTestTag(tag)).fetchSemanticsNode().config.getOrNull(SemanticsProperties.Text)?.joinToString("") { it.text }.orEmpty()
 
-    /** Actions d'accessibilité de la poignée (le geste tactile lui-même est couvert par DetentDragTest). */
-    private fun handleAction(label: String) {
-        val actions = compose.onNode(hasTestTag(SHEET_HANDLE_TAG)).fetchSemanticsNode()
-            .config[SemanticsActions.CustomActions]
-        val action = actions.first { it.label == label }
-        compose.runOnUiThread { action.action() }
-        compose.waitForIdle()
-    }
-
-    private fun swipeVertically(tag: String, up: Boolean) {
-        check(tag == SHEET_HANDLE_TAG)
-        handleAction(if (up) context.getString(R.string.sheet_handle_up) else context.getString(R.string.sheet_handle_down))
-    }
-
     private fun assertSelected(tag: String, expected: Boolean) =
         compose.onNode(hasTestTag(tag)).assert(SemanticsMatcher("sélectionné = $expected") { it.config.getOrNull(SemanticsProperties.Selected) == expected })
 
@@ -212,25 +192,26 @@ class MapSheetWiringTest {
         waitForTag(coupleTag(CoupleKey(l1.lineRef, "0")))
     }
 
+    /** Touche la ligne 1 sens 0 dans la liste de l'arrêt : sa page, horaires compris. */
     private fun openFull() {
         openSheet()
-        click(SHEET_ALL_TIMETABLES_TAG)
-        waitForTag(MAP_FULL_TAG)
+        click(coupleTag(CoupleKey(l1.lineRef, "0")))
+        waitForTag(FULL_DIRECTION_TAG)
         waitForTag(timetableRowTag(3))
     }
 
-    // --- Crans ----------------------------------------------------------------------------------------------------
-
     @Test
-    fun `toucher la poignee - la fiche passe en plein ecran puis revient a mi-hauteur`() {
+    fun `toucher un arret a plusieurs lignes ouvre la liste, une ligne ouvre sa page, retour a la liste puis a la carte`() {
         openSheet()
-        compose.onNode(hasTestTag(MAP_FULL_TAG)).assertDoesNotExist()
-        click(SHEET_HANDLE_TAG)
-        waitForTag(MAP_FULL_TAG)
+        compose.onNode(hasTestTag(FULL_DIRECTION_TAG)).assertDoesNotExist()
+        compose.onNode(hasTestTag(timetableRowTag(3))).assertDoesNotExist()
+        click(coupleTag(CoupleKey(l1.lineRef, "0")))
+        waitForTag(timetableRowTag(3))
+        click(FULL_BACK_TAG)
+        waitForTag(coupleTag(CoupleKey(l34.lineRef, "1")))
+        gone(FULL_DIRECTION_TAG)
+        click(FULL_BACK_TAG)
         gone(MAP_SHEET_TAG)
-        click(FULL_MAP_BUTTON_TAG)
-        waitForTag(MAP_SHEET_TAG)
-        gone(MAP_FULL_TAG)
     }
 
     @Test
@@ -242,41 +223,11 @@ class MapSheetWiringTest {
     }
 
     @Test
-    fun `tirer la poignee vers le haut ouvre le plein ecran, tirer vers le bas la reduit en bandeau, toucher le bandeau la rouvre`() {
-        openSheet()
-        swipeVertically(SHEET_HANDLE_TAG, up = true)
-        waitForTag(MAP_FULL_TAG)
-        click(FULL_MAP_BUTTON_TAG)
-        waitForTag(SHEET_HANDLE_TAG)
-        swipeVertically(SHEET_HANDLE_TAG, up = false)
-        waitForTag(SHEET_BANNER_TAG)
-        gone(SHEET_HANDLE_TAG)
-        // Le bandeau garde le badge, l'arrêt et l'étoile (même couple).
-        waitForDescribed("Manège")
-        compose.onNode(hasTestTag(starTag(CoupleKey(l1.lineRef, "0")))).assertExists()
-        click(SHEET_BANNER_TAG)
-        waitForTag(MAP_SHEET_TAG)
-        gone(SHEET_BANNER_TAG)
-    }
-
-    @Test
-    fun `l'etoile du bandeau cree le favori du couple affiche`() {
-        openSheet()
-        swipeVertically(SHEET_HANDLE_TAG, up = false)
-        waitForTag(SHEET_BANNER_TAG)
-        click(starTag(CoupleKey(l1.lineRef, "0")))
-        waitFor("favori créé") {
-            val favorites = runBlocking { container.favoriteRepository.favorites.first() }
-            assertEquals(listOf(l1.lineRef to "0"), favorites.map { it.lineRef to it.directionRef })
-        }
-    }
-
-    @Test
-    fun `retour systeme - le plein ecran redescend a mi-hauteur, puis la fiche se ferme, puis la carte se quitte`() {
+    fun `retour systeme - la page de ligne revient a la liste, la liste se ferme, puis la carte se quitte`() {
         openFull()
         backDispatcher.onBackPressed()
-        waitForTag(MAP_SHEET_TAG)
-        gone(MAP_FULL_TAG)
+        gone(FULL_DIRECTION_TAG)
+        compose.onNode(hasTestTag(MAP_SHEET_TAG)).assertExists()
         backDispatcher.onBackPressed()
         gone(MAP_SHEET_TAG)
         compose.onNode(hasTestTag(MAP_SCREEN_TAG)).assertExists()
@@ -381,7 +332,8 @@ class MapSheetWiringTest {
     fun `horaires indisponibles - message d'attente sans plantage`() {
         schedule.available = false
         openSheet()
-        click(SHEET_ALL_TIMETABLES_TAG)
+            click(coupleTag(CoupleKey(l1.lineRef, "0")))
+            waitForTag(FULL_DIRECTION_TAG)
         waitForText("Les horaires ne sont pas encore disponibles : ils doivent être téléchargés.")
     }
 
@@ -396,7 +348,8 @@ class MapSheetWiringTest {
         }
         try {
             openSheet()
-            click(SHEET_ALL_TIMETABLES_TAG)
+            click(coupleTag(CoupleKey(l1.lineRef, "0")))
+            waitForTag(FULL_DIRECTION_TAG)
             waitForTag(TIMETABLE_RETRY_TAG)
             click(TIMETABLE_RETRY_TAG)
             waitForTag(timetableRowTag(3))
@@ -439,28 +392,13 @@ class MapSheetWiringTest {
         compose.onAllNodes(group and hasAnyDescendant(hasTestTag(timetableHourTag(13)))).assertCountEquals(1)
     }
 
-    @Test
-    fun `la poignee a une zone tactile d'au moins 48 dp`() {
-        openSheet()
-        val density = context.resources.displayMetrics.density
-        val height = compose.onNode(hasTestTag(SHEET_HANDLE_TAG)).fetchSemanticsNode().size.height
-        assertTrue("hauteur $height px", height >= 48 * density - 0.5f)
-    }
 
-    @Test
-    fun `cran bas - le bandeau a un bouton fermer qui ferme la fiche`() {
-        openSheet()
-        swipeVertically(SHEET_HANDLE_TAG, up = false)
-        waitForTag(SHEET_BANNER_TAG)
-        click(MAP_SHEET_CLOSE_TAG)
-        gone(SHEET_BANNER_TAG)
-        gone(MAP_SHEET_TAG)
-    }
 
     // --- Mode « choisir sur la carte » aux trois crans -------------------------------------------------------------------
 
+
     @Test
-    fun `mode choisir - Choisir cet arret existe aux trois crans, Tous les horaires est masque, le choix est renvoye`() {
+    fun `mode choisir - Choisir cet arret est sur la page, sans horaires, le choix est renvoye`() {
         seed()
         launch(WidgetIntents.addFavorite(context))
         waitForText("Par ligne")
@@ -468,48 +406,25 @@ class MapSheetWiringTest {
         waitForTag("fake_map_stop_${manege.stopPointRef}")
         click("fake_map_stop_${manege.stopPointRef}")
         waitForTag(coupleTag(CoupleKey(l1.lineRef, "0")))
-        // Mi-hauteur.
-        waitForTag(MAP_CHOOSE_TAG)
-        compose.onNode(hasTestTag(SHEET_ALL_TIMETABLES_TAG)).assertDoesNotExist()
-        // Bandeau.
-        swipeVertically(SHEET_HANDLE_TAG, up = false)
-        waitForTag(SHEET_BANNER_TAG)
         waitForTag(MAP_CHOOSE_TAG)
         assertTrue(descriptionOf(MAP_CHOOSE_TAG).startsWith("Choisir cet arrêt"))
-        click(SHEET_BANNER_TAG)
-        waitForTag(MAP_SHEET_TAG)
-        // Plein écran.
-        swipeVertically(SHEET_HANDLE_TAG, up = true)
-        waitForTag(MAP_FULL_TAG)
-        waitForTag(MAP_CHOOSE_TAG)
-        assertTrue(descriptionOf(MAP_CHOOSE_TAG).startsWith("Choisir cet arrêt"))
+        click(coupleTag(CoupleKey(l1.lineRef, "0")))
+        waitForTag(FULL_DIRECTION_TAG)
+        compose.onNode(hasTestTag(TIMETABLE_DATE_TAG)).assertDoesNotExist()
         click(MAP_CHOOSE_TAG)
         waitForText("Choisissez la ligne")
     }
 
-    @Test
-    fun `mode choisir - le bouton du bandeau renvoie aussi l'arret`() {
-        seed()
-        launch(WidgetIntents.addFavorite(context))
-        waitForText("Par ligne")
-        click("add_choose_on_map")
-        waitForTag("fake_map_stop_${manege.stopPointRef}")
-        click("fake_map_stop_${manege.stopPointRef}")
-        waitForTag(coupleTag(CoupleKey(l1.lineRef, "0")))
-        swipeVertically(SHEET_HANDLE_TAG, up = false)
-        waitForTag(SHEET_BANNER_TAG)
-        click(MAP_CHOOSE_TAG)
-        waitForText("Choisissez la ligne")
-    }
 
     // --- Détail d'une course --------------------------------------------------------------------------------------
+
 
     @Test
     fun `heure touchee - le detail de la course s'ouvre avec l'arret de montee, le trace reste sur la carte`() {
         openFull()
         click(timetableRowTag(3))
         waitForTag(COURSE_PANEL_TAG)
-        gone(MAP_FULL_TAG)
+        gone(FULL_DIRECTION_TAG)
         waitForText("Course de 13:04")
         waitForText("→ Beaudésert · horaire théorique")
         assertTrue(descriptionOf(courseStopTag(1)).startsWith("Arrêt de montée, Manège"))
@@ -532,7 +447,7 @@ class MapSheetWiringTest {
         waitForTag(COURSE_PANEL_TAG)
         waitForText("Cette course n'existe plus dans les horaires.")
         click(COURSE_BACK_TAG)
-        waitForTag(MAP_FULL_TAG)
+        waitForTag(MAP_SHEET_TAG)
         gone(COURSE_PANEL_TAG)
         assertSelected(timetableHourTag(6), true)
         assertTrue(descriptionOf(TIMETABLE_DATE_TAG).contains("mercredi 16 décembre"))
@@ -544,7 +459,7 @@ class MapSheetWiringTest {
         click(timetableRowTag(3))
         waitForTag(COURSE_PANEL_TAG)
         backDispatcher.onBackPressed()
-        waitForTag(MAP_FULL_TAG)
+        waitForTag(MAP_SHEET_TAG)
         gone(COURSE_PANEL_TAG)
         backDispatcher.onBackPressed()
         waitForTag(MAP_SHEET_TAG)
@@ -567,25 +482,28 @@ class MapSheetWiringTest {
         openFull()
         waitForDescribed("Tram bloqué à Quinconces")
         assertFalse(hasDescribed("Déviation ligne 34"))
-        // Changer de sens garde la ligne : même message ; la ligne 34 (autre couple) montre le sien.
-        click(FULL_DIRECTION_TAG)
-        waitForTag(fullCoupleTag(couple(l34.lineRef, "1")))
-        click(fullCoupleTag(couple(l34.lineRef, "1")))
+        // La page de la ligne 34 montre le sien.
+        click(FULL_BACK_TAG)
+        waitForTag(coupleTag(CoupleKey(l34.lineRef, "1")))
+        click(coupleTag(CoupleKey(l34.lineRef, "1")))
         waitForDescribed("Déviation ligne 34")
         assertFalse(hasDescribed("Tram bloqué à Quinconces"))
     }
 
-    private fun couple(line: String, dir: String) = dev.karmakat.tbmieux.domain.Couple(
-        CoupleKey(line, dir), dev.karmakat.tbmieux.domain.LineSummary(line, ""), "",
-    )
-
     @Test
-    fun `info trafic - aucun message connu sur la ligne`() {
+    fun `info trafic - aucun encadre sans message sur la ligne`() {
         val now = MapScenario.now
         runBlocking { container.alertCache.replaceAll(now, now, emptyList()) }
         openFull()
-        waitForTag(TRAFFIC_TAG)
-        waitForText("Aucune perturbation connue sur cette ligne.")
+        gone(TRAFFIC_TAG)
+    }
+
+    @Test
+    fun `horaires passes - annonces comme tels`() {
+        openFull()
+        click(timetableHourTag(12))
+        val passed = SemanticsMatcher("passé") { description(it).startsWith("Passé. ") }
+        waitFor("passages de 12 h passés") { assertTrue(compose.onAllNodes(passed).fetchSemanticsNodes().isNotEmpty()) }
     }
 
     @Test
@@ -602,10 +520,11 @@ class MapSheetWiringTest {
     fun `sans horaires fournis par le GTFS - la fiche reste utilisable`() {
         container.mapScheduleOverride = NoSchedule
         openSheet()
-        click(SHEET_ALL_TIMETABLES_TAG)
-        waitForTag(MAP_FULL_TAG)
-        waitForText("Les horaires ne sont pas encore disponibles : ils doivent être téléchargés.")
-        click(FULL_MAP_BUTTON_TAG)
+            click(coupleTag(CoupleKey(l1.lineRef, "0")))
+            waitForTag(FULL_DIRECTION_TAG)
         waitForTag(MAP_SHEET_TAG)
+        waitForText("Les horaires ne sont pas encore disponibles : ils doivent être téléchargés.")
+        click(FULL_BACK_TAG)
+        gone(FULL_DIRECTION_TAG)
     }
 }

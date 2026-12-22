@@ -123,23 +123,13 @@ class MapBusLoopViewModelTest {
     }
 
     @Test
-    fun `plein ecran - arret, retour a mi-hauteur - reprise immediate`() = loopTest {
+    fun `retour a la liste d'un arret a plusieurs lignes - arret, reprise sur la page de ligne`() = loopTest {
         val vm = started()
-        vm.setDetent(SheetDetent.Full)
+        vm.leavePage()
         assertStopped(vm)
-        vm.setDetent(SheetDetent.Half)
+        vm.selectCouple(CoupleKey(l1.lineRef, "0"))
         runCurrent()
         assertEquals(listOf("aller"), vm.ids())
-    }
-
-    @Test
-    fun `bandeau reduit - la carte reste visible, la boucle continue`() = loopTest {
-        val vm = started()
-        vm.setDetent(SheetDetent.Collapsed)
-        runCurrent()
-        val calls = buses.calls
-        cycle()
-        assertEquals(calls + 1, buses.calls)
     }
 
     @Test

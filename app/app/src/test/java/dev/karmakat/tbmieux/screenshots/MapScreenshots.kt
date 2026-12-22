@@ -1,5 +1,6 @@
 package dev.karmakat.tbmieux.screenshots
 
+import dev.karmakat.tbmieux.testutil.MapScenario.l34
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onRoot
@@ -18,7 +19,7 @@ import dev.karmakat.tbmieux.domain.UserFix
 import dev.karmakat.tbmieux.testutil.MapScenario
 import dev.karmakat.tbmieux.testutil.MapScenario.l1
 import dev.karmakat.tbmieux.testutil.MapScenario.manege
-import dev.karmakat.tbmieux.ui.map.FullSheetActions
+import dev.karmakat.tbmieux.ui.map.StopPageActions
 import dev.karmakat.tbmieux.ui.map.LocateActions
 import dev.karmakat.tbmieux.ui.map.MapScreen
 import dev.karmakat.tbmieux.ui.theme.TBMieuxTheme
@@ -48,12 +49,12 @@ abstract class MapScreenshotBase(private val theme: String) {
     private val here = UserFix(GeoPoint(44.8401, -0.6402), 25f)
 
     private val couple = Couple(CoupleKey(l1.lineRef, "0"), l1, "Beaudésert")
-    private fun sheet(detent: SheetDetent) = StopSheet(
+    private fun sheet(linePage: Boolean) = StopSheet(
         stop = manege,
         couples = listOf(couple, Couple(CoupleKey(l1.lineRef, "1"), l1, "Artigues Blancherie")),
         selected = couple.key,
         couplesReady = true,
-        detent = detent,
+        linePage = linePage,
         wheelchair = Wheelchair.Accessible,
         timetable = DayTimetable(MapScenario.day, loading = false, passages = MapScenario.dayPassages, hour = 13),
         passages = SheetPassages.Loaded(MapScenario.batch(), MapScenario.now),
@@ -67,10 +68,10 @@ abstract class MapScreenshotBase(private val theme: String) {
                     surface = BlankMapSurface(dark),
                     snackbarHostState = SnackbarHostState(),
                     onBack = {}, onQueryChange = {}, onClearSearch = {}, onSelectGroup = {}, onStopTapped = {},
-                    onCameraIdle = { _, _, _ -> }, onCloseSheet = {}, onSelectCouple = {}, onToggleExpanded = {},
-                    onStar = {}, onConfirmRemove = {}, onDismissRemove = {}, onRefresh = {}, onChoose = {}, onRetryLoad = {},
-                    onSetDetent = {}, onDetentUp = {}, onDetentDown = {}, onToggleDetent = {}, onCloseCourse = {},
-                    fullActions = FullSheetActions({}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}),
+                    onCameraIdle = { _, _, _ -> }, 
+                    onConfirmRemove = {}, onDismissRemove = {}, onRetryLoad = {},
+                    onCloseCourse = {},
+                    pageActions = StopPageActions({}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}),
                     locateActions = LocateActions(),
                     onAddToTrip = {},
                 )
@@ -86,23 +87,25 @@ abstract class MapScreenshotBase(private val theme: String) {
         base.copy(userFix = here, userNearby = listOf(NearbyGroup("Manège", manege.stopPointRef, 12, listOf(l1), 1)), nearbyDetent = SheetDetent.Half),
     )
 
+    /** Arrêt à plusieurs lignes : liste des prochains passages. */
     @Test
-    fun ficheMiHauteur() = capture("2-fiche-mi-hauteur", base.copy(sheet = sheet(SheetDetent.Half)))
+    fun arretPlusieursLignes() = capture(
+        "2-arret-plusieurs-lignes",
+        base.copy(sheet = sheet(false).let { it.copy(couples = it.couples + Couple(CoupleKey(l34.lineRef, "1"), l34, "Mérignac Centre")) }),
+    )
+
+    /** Arrêt à une ligne : page de ligne. */
+    @Test
+    fun pageDeLigne() = capture("3-page-de-ligne", base.copy(sheet = sheet(true)))
 
     @Test
-    fun ficheUnSens() = capture("4-fiche-un-sens", base.copy(sheet = sheet(SheetDetent.Half).copy(expanded = false)))
-
-    @Test
-    fun ficheBus() = capture(
+    fun pageDeLigneAvecBus() = capture(
         "8-fiche-bus",
         base.copy(
-            sheet = sheet(SheetDetent.Half).copy(expanded = false),
+            sheet = sheet(true),
             buses = dev.karmakat.tbmieux.domain.BusLayer(listOf(dev.karmakat.tbmieux.testutil.vehicle("b1", l1.lineRef, "0", MapScenario.now)), false),
         ),
     )
-
-    @Test
-    fun fichePleinEcran() = capture("3-fiche-plein-ecran", base.copy(sheet = sheet(SheetDetent.Full)))
 
     // --- Onglet « Proches » en cartes (C7 T8) ---------------------------------------------------------------------
 

@@ -35,7 +35,7 @@ val LocalLineModes = staticCompositionLocalOf<Map<String, LineMode>> { emptyMap(
  * de `routes.txt` quand le GTFS est stocké.
  */
 @Composable
-fun LineBadge(code: String, modifier: Modifier = Modifier, name: String? = null, official: RouteColors? = null, large: Boolean = false) {
+fun LineBadge(code: String, modifier: Modifier = Modifier, name: String? = null, official: RouteColors? = null, large: Boolean = false, huge: Boolean = false) {
     val colors = remember(code, name, official) { lineBadgeColors(official, code, name) }.forTheme(isSystemInDarkTheme())
     val mode = lineModeOfRouteType(official?.routeType) ?: LocalLineModes.current[code] ?: lineModeOf(null, code)
     val shape = when (mode) {
@@ -45,8 +45,8 @@ fun LineBadge(code: String, modifier: Modifier = Modifier, name: String? = null,
         null -> MaterialTheme.shapes.small
     }
     val square = mode == LineMode.Tram || mode == LineMode.Bus
-    val height = if (large) (if (square) 56.dp else 44.dp) else 32.dp
-    val width = if (square) height else if (large) 56.dp else 44.dp
+    val height = if (huge) 80.dp else if (large) (if (square) 56.dp else 44.dp) else 32.dp
+    val width = if (square || huge) height else if (large) 56.dp else 44.dp
     Surface(
         modifier = modifier.defaultMinSize(minWidth = width, minHeight = height).clearAndSetSemantics { },
         shape = shape,
@@ -57,7 +57,7 @@ fun LineBadge(code: String, modifier: Modifier = Modifier, name: String? = null,
             Text(
                 text = code,
                 modifier = Modifier.padding(horizontal = if (square) 4.dp else 8.dp, vertical = 4.dp),
-                style = if (large) MaterialTheme.typography.titleLarge else MaterialTheme.typography.titleSmall,
+                style = if (huge) MaterialTheme.typography.displaySmall else if (large) MaterialTheme.typography.titleLarge else MaterialTheme.typography.titleSmall,
                 fontWeight = FontWeight.Bold,
                 textAlign = TextAlign.Center,
                 maxLines = 1,

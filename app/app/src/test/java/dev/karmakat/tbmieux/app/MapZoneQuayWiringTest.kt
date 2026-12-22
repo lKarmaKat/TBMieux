@@ -1,5 +1,9 @@
 package dev.karmakat.tbmieux.app
 
+import org.junit.Assert.assertTrue
+import dev.karmakat.tbmieux.ui.map.FULL_DIRECTION_TAG
+import org.robolectric.Shadows.shadowOf
+import android.os.Looper
 import android.content.Context
 import android.content.Intent
 import androidx.compose.ui.semantics.SemanticsActions
@@ -8,13 +12,11 @@ import dev.karmakat.tbmieux.domain.NewFavorite
 import dev.karmakat.tbmieux.ui.map.MAP_ADD_TRIP_TAG
 import dev.karmakat.tbmieux.ui.map.MAP_CHOOSE_TAG
 import dev.karmakat.tbmieux.ui.map.MAP_CONFIRM_REMOVE_TAG
-import dev.karmakat.tbmieux.ui.map.MAP_REFRESH_TAG
 import dev.karmakat.tbmieux.widget.WidgetIntents
 import java.time.Duration
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.state.ToggleableState
 import androidx.compose.ui.semantics.getOrNull
-import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.junit4.createEmptyComposeRule
@@ -41,7 +43,6 @@ import dev.karmakat.tbmieux.testutil.FakeSchedule
 import dev.karmakat.tbmieux.testutil.MapScenario.passage
 import dev.karmakat.tbmieux.testutil.TestClock
 import dev.karmakat.tbmieux.testutil.awaitUntil
-import dev.karmakat.tbmieux.ui.map.SHEET_ALL_TIMETABLES_TAG
 import dev.karmakat.tbmieux.ui.map.coupleTag
 import dev.karmakat.tbmieux.ui.map.starTag
 import dev.karmakat.tbmieux.ui.map.timetableHourTag
@@ -142,10 +143,12 @@ class MapZoneQuayWiringTest {
         compose.waitForIdle()
     }
 
-    private fun description(tag: String) = compose.onNode(hasTestTag(tag)).fetchSemanticsNode()
-        .config.getOrNull(SemanticsProperties.ContentDescription)?.joinToString(" ").orEmpty()
-
-    private fun selected(tag: String) = compose.onNode(hasTestTag(tag)).fetchSemanticsNode().config.getOrNull(SemanticsProperties.Selected)
+    /** Descriptions du nœud et de ses enfants (la carte des passages en porte une par passage). */
+    private fun description(tag: String): String {
+        fun collect(n: androidx.compose.ui.semantics.SemanticsNode): List<String> =
+            n.config.getOrNull(SemanticsProperties.ContentDescription).orEmpty() + n.children.flatMap(::collect)
+        return collect(compose.onNode(hasTestTag(tag)).fetchSemanticsNode()).joinToString(" ")
+    }
 
     private fun waitForStop(stop: String) = waitFor("arrêt $stop sélectionné") { compose.onNodeWithText("selected=$stop").assertExists() }
 
@@ -175,8 +178,15 @@ class MapZoneQuayWiringTest {
         click("map_entry")
         waitForTag("fake_map_stop_$touched")
         click("fake_map_stop_$touched")
-        waitForTag(coupleTag(sens0))
-        waitForTag(coupleTag(sens1))
+        waitForTag(FULL_DIRECTION_TAG)
+    }
+
+    /** Change de sens par le menu « → terminus » de la page de ligne. */
+    private fun choose(key: CoupleKey) {
+        click(FULL_DIRECTION_TAG)
+        val tag = "full_couple_${key.lineRef}_${key.directionRef}"
+        waitForTag(tag)
+        click(tag)
     }
 
     private fun waitForPassages(tag: String) = waitFor("passages de $tag") {
@@ -184,11 +194,12 @@ class MapZoneQuayWiringTest {
     }
 
     @Test
-    fun `quai du sens 1 - sens 1 selectionne, les deux sens ont les passages de leur quai`() {
+    fun `quai du sens 1 - sens 1 selectionne, chaque sens a les passages de son quai`() {
         openSheet(quay1)
-        waitFor("sens 1 sélectionné") { assertEquals(true, selected(coupleTag(sens1))) }
-        assertEquals(false, selected(coupleTag(sens0)))
         waitForPassages(coupleTag(sens1))
+        compose.onNode(hasTestTag(coupleTag(sens0))).assertDoesNotExist()
+        choose(sens0)
+        waitForStop(quay0)
         waitForPassages(coupleTag(sens0))
         assertEquals(setOf(quay0, quay1), fetched.toSet())
     }
@@ -196,23 +207,24 @@ class MapZoneQuayWiringTest {
     @Test
     fun `quai du sens 1 - les horaires sont lus a ce quai et la rangee montre l heure en cours`() {
         openSheet(quay1)
-        click(SHEET_ALL_TIMETABLES_TAG)
         waitForTag(timetableRowTag(119))
         assertEquals(listOf<Any>(quay1, line, "1", day), schedule.requests.last())
-        waitFor("pastille 19 h visible") { compose.onNode(hasTestTag(timetableHourTag(19))).assertIsDisplayed() }
+        waitFor("pastille 19 h visible") { // La rangée est sous la carte (hors écran en hauteur) : seul son défilement horizontal est vérifié.
+            val bounds = compose.onNode(hasTestTag(timetableHourTag(19))).fetchSemanticsNode()
+            val x = bounds.positionInRoot.x
+            assertTrue("x=$x", x >= 0f && x + bounds.size.width <= context.resources.displayMetrics.widthPixels) }
     }
 
     @Test
     fun `choisir l autre sens - la fiche passe sur son quai, horaires et favori suivent`() {
         openSheet(quay1)
-        waitForPassages(coupleTag(sens0))
-        click(coupleTag(sens0))
+        waitForPassages(coupleTag(sens1))
+        choose(sens0)
         waitForStop(quay0)
         click(starTag(sens0))
         waitFor("favori au quai 3755") {
             assertEquals(listOf(quay0), runBlocking { container.favoriteRepository.favorites.first() }.map { it.stopPointRef })
         }
-        click(SHEET_ALL_TIMETABLES_TAG)
         waitForTag(timetableRowTag(1))
         assertEquals(listOf<Any>(quay0, line, "0", day), schedule.requests.last())
     }
@@ -222,8 +234,10 @@ class MapZoneQuayWiringTest {
         failingQuay = quay0
         openSheet(quay1)
         waitForPassages(coupleTag(sens1))
-        waitFor("échec dit") { assertEquals(true, description(coupleTag(sens0)).contains("indisponibles", ignoreCase = true)) }
-        assertFalse(description(coupleTag(sens0)).contains("Pas de passage"))
+        choose(sens0)
+        waitForStop(quay0)
+        waitFor("échec dit") { compose.onNodeWithText("Passages indisponibles pour le moment.").assertExists() }
+        compose.onNodeWithText("Pas de passage prochainement").assertDoesNotExist()
     }
 
     private fun formValue(label: String, value: String) = waitFor("« $label » = « $value »") {
@@ -235,7 +249,7 @@ class MapZoneQuayWiringTest {
     @Test
     fun `apres changement de quai - + Trajet part du quai affiche`() {
         openSheet(quay1)
-        click(coupleTag(sens0))
+        choose(sens0)
         waitForStop(quay0)
         click(MAP_ADD_TRIP_TAG)
         waitForTag("step_form")
@@ -250,8 +264,8 @@ class MapZoneQuayWiringTest {
         click("add_choose_on_map")
         waitForTag("fake_map_stop_$quay1")
         click("fake_map_stop_$quay1")
-        waitForTag(coupleTag(sens0))
-        click(coupleTag(sens0))
+        waitForTag(FULL_DIRECTION_TAG)
+        choose(sens0)
         waitForStop(quay0)
         click(MAP_CHOOSE_TAG)
         waitFor("lignes du quai choisi") {
@@ -261,20 +275,18 @@ class MapZoneQuayWiringTest {
     }
 
     @Test
-    fun `deux quais - un appel par quai, actualiser apres 15 s relit les deux`() {
-        openSheet(quay1)
-        waitForPassages(coupleTag(sens0))
-        waitForPassages(coupleTag(sens1))
-        click(coupleTag(sens0))
-        waitForStop(quay0)
-        click("fake_map_stop_$quay1")
-        waitForStop(quay1)
-        waitForPassages(coupleTag(sens0))
-        click(MAP_REFRESH_TAG)
-        assertEquals(mapOf(quay0 to 1, quay1 to 1), fetched.toList().groupingBy { it }.eachCount())
-        clock.advance(Duration.ofSeconds(20))
-        click(MAP_REFRESH_TAG)
-        waitFor("deux quais relus") { assertEquals(mapOf(quay0 to 2, quay1 to 2), fetched.toList().groupingBy { it }.eachCount()) }
+    fun `deux quais - un appel par quai, la page s'actualise seule au delai des reglages sans depasser 15 s par quai`() {
+        runBlocking { container.liveRefreshPreferences.setSeconds(15) }
+        try {
+            openSheet(quay1)
+            waitForPassages(coupleTag(sens1))
+                        assertEquals(mapOf(quay0 to 1, quay1 to 1), fetched.toList().groupingBy { it }.eachCount())
+            clock.advance(Duration.ofSeconds(20))
+            shadowOf(Looper.getMainLooper()).idleFor(Duration.ofSeconds(16))
+            waitFor("deux quais relus") { assertEquals(mapOf(quay0 to 2, quay1 to 2), fetched.toList().groupingBy { it }.eachCount()) }
+        } finally {
+            runBlocking { container.liveRefreshPreferences.setSeconds(30) }
+        }
     }
 
     private fun addFavoriteAt(quay: String, key: CoupleKey) = runBlocking {
@@ -292,6 +304,8 @@ class MapZoneQuayWiringTest {
         click("map_entry")
         waitForTag("fake_map_stop_$quay1")
         click("fake_map_stop_$quay1")
+        waitForTag(FULL_DIRECTION_TAG)
+        choose(sens0)
         waitForTag(starTag(sens0))
         waitFor("étoile pleine") {
             assertEquals(ToggleableState.On, compose.onNode(hasTestTag(starTag(sens0))).fetchSemanticsNode().config.getOrNull(SemanticsProperties.ToggleableState))

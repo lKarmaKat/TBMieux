@@ -162,19 +162,17 @@ data class StopSheet(
     val wheelchair: Wheelchair = Wheelchair.Unknown,
     val couples: List<Couple> = emptyList(),
     val selected: CoupleKey? = null,
-    /** Liste complète des couples (vrai à l'ouverture) ou seulement le couple sélectionné. */
-    val expanded: Boolean = true,
+    /** Arrêt à plusieurs lignes : la page de la ligne du couple [selected] est ouverte par-dessus la liste des passages (C11). */
+    val linePage: Boolean = false,
     val passages: SheetPassages = SheetPassages.Loading,
     /** Couple dont le retrait du favori attend une confirmation. */
     val confirmRemove: CoupleKey? = null,
     val routeUnavailable: Boolean = false,
     /** Actualisation des passages en cours (les anciens restent affichés). */
     val refreshing: Boolean = false,
-    /** Cran : mi-hauteur à l'ouverture. */
-    val detent: SheetDetent = SheetDetent.Half,
-    /** Horaires du jour choisi pour le couple sélectionné ; `null` tant que le cran plein écran n'a pas été ouvert. */
+    /** Horaires du jour choisi pour le couple sélectionné ; `null` tant que les couples ne sont pas connus. */
     val timetable: DayTimetable? = null,
-    /** Course ouverte (détail) ; la fiche et son cran sont conservés dessous. */
+    /** Course ouverte (détail) ; la page est conservée dessous. */
     val course: CourseView? = null,
     /** Faux tant que les couples ne sont pas construits : « aucun couple » n'est pas encore une réponse. */
     val couplesReady: Boolean = false,
@@ -190,6 +188,12 @@ data class StopSheet(
     val otherPassages: Map<String, SheetPassages> = emptyMap(),
 ) {
     val selectedCouple: Couple? get() = couples.firstOrNull { it.key == selected }
+
+    /** Vrai si les couples connus portent plusieurs lignes. */
+    val severalLines: Boolean get() = couples.distinctBy { it.line.lineRef }.size > 1
+
+    /** La page montre une ligne (arrêt à une ligne, ou ligne choisie dans la liste) : tracé, anneaux, bus et horaires. */
+    val showsLine: Boolean get() = couplesReady && (linePage || !severalLines)
 
     /** Quai qui porte le couple [key]. */
     fun quayOf(key: CoupleKey): String = quays[key] ?: stop.stopPointRef

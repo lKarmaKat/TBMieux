@@ -600,6 +600,7 @@ private fun MapDestination(
                     nearbyRefreshInterval = MapViewModel.NEARBY_REFRESH_INTERVAL,
                     vehiclePositions = container.vehiclePositions,
                     busRefreshInterval = BusLoop.REFRESH_INTERVAL,
+                    liveRefresh = container.liveRefreshPreferences,
                     nearbyRadiusMeters = container.nearbyRadiusOverride ?: NearbyDefaults.RADIUS_METERS,
                 )
             }

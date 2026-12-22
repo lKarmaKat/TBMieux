@@ -15,9 +15,8 @@ MOCK = os.path.join(ROOT, "specs/captures/maquettes")
 
 MAPPING = {
     "carte-1-arrets-proches": "specs/carte/maquette-{t}-1-arret.png",
-    "carte-2-fiche-mi-hauteur": "specs/carte/fiche-{t}-1-fiche-mi-hauteur.png",
-    "carte-3-fiche-plein-ecran": "specs/carte/fiche-{t}-2-fiche-plein-ecran.png",
-    "carte-4-fiche-un-sens": "specs/carte/fiche-{t}-1-fiche-mi-hauteur.png",
+    "carte-2-arret-plusieurs-lignes": "specs/carte/tbm-officielle/keolis-fiche-arret.webp",
+    "carte-3-page-de-ligne": "specs/carte/tbm-officielle/emu-fiche-tram-b.png",
     "carte-5-proches-mi-hauteur": "specs/captures/maquettes/maquette-volet-arrets-proches-{t}.png",
     "carte-6-proches-plein-ecran": "specs/captures/maquettes/maquette-volet-arrets-proches-{t}.png",
     "widget-1-compact": None,

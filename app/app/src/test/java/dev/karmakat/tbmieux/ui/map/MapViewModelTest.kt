@@ -237,6 +237,8 @@ class MapViewModelTest {
         val vm = viewModel()
         runCurrent()
         open(vm)
+        vm.selectCouple(vm.sheet().selected!!)
+        runCurrent()
         val before = vm.uiState.value
         vm.selectCouple(CoupleKey("bordeaux:Line:99:LOC", "0"))
         vm.selectCouple(before.sheet!!.selected!!)
@@ -378,14 +380,17 @@ class MapViewModelTest {
     }
 
     @Test
-    fun `liste ou liste reduite - bascule sans changer le couple selectionne`() = runTest(main.dispatcher) {
+    fun `plusieurs lignes - la liste d'abord, puis la page de ligne, retour a la liste puis fermeture`() = runTest(main.dispatcher) {
         val vm = viewModel()
         runCurrent()
         open(vm)
-        assertTrue(vm.sheet().expanded)
-        vm.toggleExpanded()
-        assertFalse(vm.sheet().expanded)
-        assertEquals(CoupleKey(l1.lineRef, "0"), vm.sheet().selected)
+        assertFalse(vm.sheet().showsLine)
+        vm.selectCouple(CoupleKey(l1.lineRef, "0"))
+        assertTrue(vm.sheet().showsLine)
+        vm.leavePage()
+        assertFalse(vm.sheet().showsLine)
+        vm.leavePage()
+        assertNull(vm.uiState.value.sheet)
     }
 
     @Test

@@ -77,24 +77,24 @@ class MapNearbyPanelUiTest {
                 onSelectGroup = {},
                 onStopTapped = { tapped += it },
                 onCameraIdle = { _, _, _ -> },
-                onCloseSheet = {},
-                onSelectCouple = {},
-                onToggleExpanded = {},
-                onStar = {},
+                
+                
+                
+                
                 onConfirmRemove = {},
                 onDismissRemove = {},
-                onRefresh = {},
-                onChoose = {},
+                
+                
                 onRetryLoad = {},
-                onSetDetent = {},
-                onDetentUp = {},
-                onDetentDown = {},
-                onToggleDetent = {},
+                
+                
+                
+                
                 onCloseCourse = {},
-                fullActions = FullSheetActions({}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}),
+                pageActions = StopPageActions({}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}),
                 locateActions = LocateActions(onLocate = { locates += "locate" }, onOpenAppSettings = { locates += "settings" }),
                 nearbyActions = NearbyActions(
-                    onSetDetent = { state = state.copy(nearbyDetent = it) },
+                    
                     onToggle = { state = state.copy(nearbyDetent = state.nearbyDetent.cycle()) },
                     onCoverChanged = { covers += it },
                     onClearLocation = { clears += "clear" },

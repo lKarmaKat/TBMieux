@@ -34,9 +34,8 @@ object ScreenshotSupport {
         "carte-6-proches-plein-ecran" to "specs/carte/maquette-volet-arrets.html (Proches, rendu à part)",
         "carte-1-arrets-proches" to "specs/carte/maquette-*-1-arret.png",
         "carte-7-proches-sans-position" to "aucune maquette (invite d'activation de la géolocalisation, décision C8)",
-        "carte-2-fiche-mi-hauteur" to "specs/carte/fiche-*-1-fiche-mi-hauteur.png",
-        "carte-4-fiche-un-sens" to "specs/carte/fiche-*-1-fiche-mi-hauteur.png",
+        "carte-2-arret-plusieurs-lignes" to "specs/carte/tbm-officielle/keolis-fiche-arret.webp",
         "carte-8-fiche-bus" to "aucune maquette (texte des bus, C5)",
-        "carte-3-fiche-plein-ecran" to "specs/carte/fiche-*-2-fiche-plein-ecran.png",
+        "carte-3-page-de-ligne" to "specs/carte/tbm-officielle/emu-fiche-tram-b.png",
     )
 }

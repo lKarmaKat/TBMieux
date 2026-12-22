@@ -68,6 +68,8 @@ import dev.karmakat.tbmieux.domain.normalizeForSearch
 import dev.karmakat.tbmieux.domain.stopsAfter
 import dev.karmakat.tbmieux.domain.stopsOfSequences
 import dev.karmakat.tbmieux.domain.zoneGroups
+import dev.karmakat.tbmieux.ui.settings.LiveRefreshPreferences
+import dev.karmakat.tbmieux.ui.settings.NoLiveRefreshPreferences
 import java.time.Clock
 import java.time.Duration
 import java.time.LocalDate
@@ -149,6 +151,8 @@ class MapViewModel(
     vehiclePositions: VehiclePositionSource? = null,
     /** Délai de la boucle des bus ; `null` (défaut) ou 0 : pas de boucle, l'application passe [BusLoop.REFRESH_INTERVAL]. */
     busRefreshInterval: Duration? = null,
+    /** Délai « Actualisation automatique à l'écran » des Réglages (page d'arrêt) ; 0 : aucune boucle. */
+    private val liveRefresh: LiveRefreshPreferences = NoLiveRefreshPreferences,
 ) : ViewModel() {
 
     private val _state = MutableStateFlow(MapUiState(pickMode = pickMode, now = clock.instant(), pickConstraint = pickConstraint))
@@ -212,12 +216,39 @@ class MapViewModel(
                 .distinctUntilChanged()
                 .collect { busLoop.watch(it) }
         }
+        viewModelScope.launch {
+            combine(_state.map { it.sheet?.openedRef }.distinctUntilChanged(), foreground) { ref, visible -> ref.takeIf { visible } }
+                .distinctUntilChanged()
+                .collectLatest { if (it != null) livePage() }
+        }
     }
 
-    /** Couple dont les bus sont visibles : fiche ouverte, carte visible (ni plein écran ni détail d'une course), hors mode choisir. */
+    /**
+     * La page d'arrêt s'actualise seule tant qu'elle est visible et l'application au premier plan (plafond de 15 s par quai dans
+     * [refresh]). Le premier chargement est fait par l'ouverture ; au retour au premier plan, un tour part tout de suite.
+     */
+    private suspend fun livePage() {
+        val seconds = try {
+            liveRefresh.seconds.first()
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            0
+        }
+        if (seconds <= 0) return
+        while (true) {
+            if (_state.value.sheet?.couplesReady == true) {
+                refresh()
+                alertRefresh?.launch(viewModelScope, force = false)
+            }
+            delay(seconds * 1000L)
+        }
+    }
+
+    /** Couple dont les bus sont visibles : page d'une ligne ouverte (la carte y est visible), hors détail d'une course et mode choisir. */
     private fun busTargets(state: MapUiState): Set<CoupleKey> {
         val sheet = state.sheet ?: return emptySet()
-        if (pickMode || sheet.detent == SheetDetent.Full || sheet.course != null) return emptySet()
+        if (pickMode || !sheet.showsLine || sheet.course != null) return emptySet()
         return setOfNotNull(sheet.selected)
     }
 
@@ -756,6 +787,7 @@ class MapViewModel(
         _state.update { it.copy(sheet = StopSheet(stop), route = null, lineStops = null, severalQuays = false, now = clock.instant(), following = false) }
         startNearbyRows()
         startTicker()
+        alertRefresh?.launch(viewModelScope, force = false)
         sheetJob = viewModelScope.launch {
             try {
                 lastStop.set(stopPointRef)
@@ -784,11 +816,11 @@ class MapViewModel(
                 ?: zone.couples.firstOrNull { it.key in zone.departing }?.key
                 ?: zone.couples.firstOrNull { zone.quays[it.key].let { q -> q == null || q == stopPointRef } }?.key
                 ?: zone.couples.firstOrNull()?.key
-            updateSheet(stopPointRef) { it.copy(couples = zone.couples, quays = zone.quays, confirmed = zone.confirmed, zoneRefs = zoneRefs, selected = selected, wheelchair = wheelchair, couplesReady = true) }
+            updateSheet(stopPointRef) { it.copy(couples = zone.couples, quays = zone.quays, confirmed = zone.confirmed, zoneRefs = zoneRefs, selected = selected, linePage = wanted != null, wheelchair = wheelchair, couplesReady = true) }
             // Le couple demandé est porté par un autre quai : la fiche y passe.
             selected?.let { key -> _state.value.sheet?.let { moveToQuay(it, key) } }
-            // Plein écran demandé avant l'arrivée des couples : les horaires attendaient le couple sélectionné.
-            _state.value.sheet?.timetable?.let { loadTimetable(it.date) }
+            // « Tous les horaires » est dans la page : chargés dès que le couple est connu.
+            if (!pickMode) loadTimetable(_state.value.sheet?.timetable?.date ?: today())
             updateRoute()
             _state.value.sheet?.let(::fetchPassages)
         }
@@ -979,19 +1011,33 @@ class MapViewModel(
 
     fun selectCouple(key: CoupleKey) {
         val sheet = _state.value.sheet ?: return
-        if (sheet.couples.none { it.key == key } || sheet.selected == key) return
+        if (sheet.couples.none { it.key == key }) return
+        if (sheet.selected == key) {
+            if (!sheet.linePage) updateSheet(sheet.stop.stopPointRef) { it.copy(linePage = true) }
+            return
+        }
         passageJob?.cancel()
         courseJob?.cancel()
-        updateSheet(sheet.stop.stopPointRef) { it.copy(selected = key, course = null) }
+        updateSheet(sheet.stop.stopPointRef) { it.copy(selected = key, linePage = true, course = null) }
         _state.value.sheet?.let { moveToQuay(it, key) }
         viewModelScope.launch { updateRoute() }
         // Les horaires affichés sont ceux du couple : on les recharge pour le nouveau sens, au même jour.
         sheet.timetable?.let { loadTimetable(it.date) }
     }
 
-    fun toggleExpanded() {
+    /** Retour : de la page d'une ligne à la liste de l'arrêt s'il a plusieurs lignes, sinon la page se ferme. */
+    fun leavePage() {
         val sheet = _state.value.sheet ?: return
-        updateSheet(sheet.stop.stopPointRef) { it.copy(expanded = !it.expanded) }
+        if (sheet.linePage && sheet.severalLines) updateSheet(sheet.stop.stopPointRef) { it.copy(linePage = false) } else closeSheet()
+    }
+
+    /** La page recouvre le bas de la carte : l'arrêt est recentré dans la partie visible. */
+    fun framePage(cover: CameraPadding) {
+        val state = _state.value
+        val stop = state.sheet?.stop ?: return
+        _state.update { it.copy(cover = cover) }
+        val zoom = if (state.camera.target == stop.position) state.camera.zoom else maxOf(state.zoom, MapDefaults.MIN_STOP_ZOOM)
+        moveCamera(stop.position, zoom, cover)
     }
 
     /** Actualise les passages (au plus une fois toutes les 15 s). */
@@ -1076,31 +1122,6 @@ class MapViewModel(
         val today = today()
         if (table.date < today) loadTimetable(today)
     }
-
-    // --- Crans de la fiche (C2) ----------------------------------------------------------------------------------
-
-    /** Tire ou touche : passe au cran voulu. Le plein écran charge « Tous les horaires » et rafraîchit l'info trafic. */
-    fun setDetent(detent: SheetDetent) {
-        val sheet = _state.value.sheet ?: return
-        if (sheet.detent == detent) return
-        updateSheet(sheet.stop.stopPointRef) { it.copy(detent = detent) }
-        if (detent == SheetDetent.Full) {
-            if (sheet.timetable == null) loadTimetable(today())
-            alertRefresh?.launch(viewModelScope, force = false)
-        }
-    }
-
-    /** Toucher la poignée : mi-hauteur <-> plein écran ; depuis le bandeau, rouvre à mi-hauteur. */
-    fun toggleDetent() {
-        val sheet = _state.value.sheet ?: return
-        setDetent(if (sheet.detent == SheetDetent.Half) SheetDetent.Full else SheetDetent.Half)
-    }
-
-    /** Tirer vers le haut. */
-    fun detentUp() = _state.value.sheet?.let { setDetent(it.detent.up()) }
-
-    /** Tirer vers le bas. */
-    fun detentDown() = _state.value.sheet?.let { setDetent(it.detent.down()) }
 
     // --- Tous les horaires (C2) ------------------------------------------------------------------------------------
 
@@ -1202,7 +1223,7 @@ class MapViewModel(
 
     // --- Détail d'une course (C2) ----------------------------------------------------------------------------------
 
-    /** Heure touchée dans la liste : arrêts et heures de la course. La fiche et son cran sont conservés dessous. */
+    /** Heure touchée dans la liste : arrêts et heures de la course. La page est conservée dessous. */
     fun openCourse(passage: ScheduledPassage) {
         val sheet = _state.value.sheet ?: return
         val stopRef = sheet.stop.stopPointRef
@@ -1285,7 +1306,7 @@ class MapViewModel(
         }
     }
 
-    /** Retour du détail : la fiche revient telle qu'elle était (cran, date, heure). */
+    /** Retour du détail : la page revient telle qu'elle était (ligne, date, heure). */
     fun closeCourse() {
         val sheet = _state.value.sheet ?: return
         if (sheet.course == null) return

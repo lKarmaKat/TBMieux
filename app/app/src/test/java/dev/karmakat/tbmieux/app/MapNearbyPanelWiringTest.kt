@@ -42,7 +42,7 @@ import dev.karmakat.tbmieux.ui.map.MAP_PANEL_PILL_TAG
 import dev.karmakat.tbmieux.ui.map.MAP_PANEL_TAG
 import dev.karmakat.tbmieux.ui.map.MAP_PANEL_TOGGLE_TAG
 import dev.karmakat.tbmieux.ui.map.MAP_SCREEN_TAG
-import dev.karmakat.tbmieux.ui.map.MAP_SHEET_CLOSE_TAG
+import dev.karmakat.tbmieux.ui.map.FULL_BACK_TAG
 import dev.karmakat.tbmieux.ui.map.NEARBY_TOP_COVER
 import dev.karmakat.tbmieux.ui.map.PanelHeights
 import dev.karmakat.tbmieux.ui.map.mapNearbyTag
@@ -243,9 +243,9 @@ class MapNearbyPanelWiringTest {
         showZone()
         waitForTag(mapNearbyTag(manege2.stopPointRef))
         click(mapNearbyTag(manege2.stopPointRef))
-        waitForTag(MAP_SHEET_CLOSE_TAG)
+        waitForTag(FULL_BACK_TAG)
         compose.onNode(hasTestTag(MAP_PANEL_TAG)).assertDoesNotExist()
-        click(MAP_SHEET_CLOSE_TAG)
+        click(FULL_BACK_TAG)
         waitForTag(MAP_PANEL_TAG)
         settle(heights.half)
         waitForTag(MAP_NEARBY_TAG)
@@ -306,9 +306,9 @@ class MapNearbyPanelWiringTest {
         waitForTag(mapUserNearbyTag(manege2.stopPointRef))
         waitFor("marge à mi-hauteur") { assertEquals(heights.half, padding().second, 0.5f) }
         click(mapUserNearbyTag(manege2.stopPointRef))
-        waitForTag(MAP_SHEET_CLOSE_TAG)
+        waitForTag(FULL_BACK_TAG)
         val opened = cameraId()
-        click(MAP_SHEET_CLOSE_TAG)
+        click(FULL_BACK_TAG)
         waitForTag(MAP_PANEL_TAG)
         click(MAP_PANEL_TOGGLE_TAG)
         settle(heights.full)
