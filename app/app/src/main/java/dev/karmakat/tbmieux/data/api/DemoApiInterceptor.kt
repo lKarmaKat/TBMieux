@@ -27,7 +27,7 @@ class DemoMode(context: Context) {
 /**
  * Mode démo hors ligne (build debug) : tant qu'il est actif, les appels à l'API SIRI Lite sont servis par les réponses
  * d'exemple de `specs/exemples` (assets `demo/`), sans aucun accès réseau ; le téléchargement du GTFS statique est refusé
- * (l'extrait embarqué sert alors de repli). Les horodatages des exemples sont décalés pour que « maintenant » corresponde
+ * (l'extrait embarqué sert alors de repli), de même que les positions des bus (aucun exemple : elles sont indisponibles). Les horodatages des exemples sont décalés pour que « maintenant » corresponde
  * à l'instant de la requête (sinon les passages seraient échus et les données jugées trop anciennes).
  */
 class DemoApiInterceptor(

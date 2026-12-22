@@ -14,6 +14,8 @@ import dev.karmakat.tbmieux.data.db.TbmDatabase
 import dev.karmakat.tbmieux.data.repository.AlertRepository
 import dev.karmakat.tbmieux.data.repository.DepartureRepository
 import dev.karmakat.tbmieux.data.repository.EstimatedTimetableRepository
+import dev.karmakat.tbmieux.data.repository.VehiclePositionRepository
+import dev.karmakat.tbmieux.domain.VehiclePositionSource
 import dev.karmakat.tbmieux.domain.ComputeTripResults
 import dev.karmakat.tbmieux.domain.TimetableSource
 import dev.karmakat.tbmieux.domain.SwitchableClock
@@ -273,6 +275,16 @@ class AppContainer(
 
     /** Horaires de course (S9b) : cache mémoire de 60 s, requête mutualisée, chargé à la demande seulement. */
     val estimatedTimetableRepository: EstimatedTimetableRepository by lazy { EstimatedTimetableRepository(tbmApi, clock) }
+
+    /** Positions des bus remplaçables (tests seulement) ; `null` en production : le flux GTFS-Realtime. */
+    @Volatile
+    var vehiclePositionSourceOverride: VehiclePositionSource? = null
+
+    /** Positions des bus (C5) : un seul dépôt, donc un seul téléchargement et un cache de 15 s pour tous les écrans. */
+    val vehiclePositions: VehiclePositionSource by lazy {
+        val real = VehiclePositionRepository(TbmApiFactory.createVehiclePositionsApi(okHttpClient), clock)
+        VehiclePositionSource { (vehiclePositionSourceOverride ?: real).current() }
+    }
 
     /**
      * Sources des trajets remplaçables (tests de câblage seulement) : `null` en production, qui passe alors par le réseau.

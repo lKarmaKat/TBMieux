@@ -20,19 +20,22 @@ const val TBM_BASE_URL = "https://bdx.mecatran.com/utw/ws/siri/2.0/bordeaux/"
 /** Clé d'accès open data publique (documentation TBM) : aucun secret. */
 const val TBM_ACCOUNT_KEY = "opendata-bordeaux-metropole-flux-gtfs-rt"
 
-/** Ajoute `AccountKey`, `Accept` et `User-Agent` à chaque requête. */
+/**
+ * Ajoute `AccountKey`, `Accept` et `User-Agent` à chaque requête SIRI. Les flux `gtfsfeed` (protobuf, clé dans leur URL)
+ * ne reçoivent que le `User-Agent`.
+ */
 class TbmRequestInterceptor(
     private val userAgent: String,
     private val accountKey: String = TBM_ACCOUNT_KEY,
 ) : Interceptor {
     override fun intercept(chain: Interceptor.Chain): Response {
         val original = chain.request()
-        val url = original.url.newBuilder().addQueryParameter("AccountKey", accountKey).build()
-        val request = original.newBuilder()
-            .url(url)
-            .header("Accept", "application/json")
-            .header("User-Agent", userAgent)
-            .build()
+        val builder = original.newBuilder().header("User-Agent", userAgent)
+        if ("gtfsfeed" !in original.url.pathSegments) {
+            builder.url(original.url.newBuilder().addQueryParameter("AccountKey", accountKey).build())
+                .header("Accept", "application/json")
+        }
+        val request = builder.build()
         return chain.proceed(request)
     }
 }
@@ -95,6 +98,16 @@ object TbmApiFactory {
         .addConverterFactory(TbmJson.asConverterFactory("application/json".toMediaType()))
         .build()
         .create(TbmApi::class.java)
+
+    /** Positions des bus : même client (délais, nouvelle tentative, mode démo), réponse protobuf brute. */
+    fun createVehiclePositionsApi(
+        client: OkHttpClient,
+        baseUrl: HttpUrl = TBM_BASE_URL.toHttpUrl(),
+    ): VehiclePositionsApi = Retrofit.Builder()
+        .baseUrl(baseUrl)
+        .client(client)
+        .build()
+        .create(VehiclePositionsApi::class.java)
 }
 
 /** Décode en flux le corps de `stoppoints-discovery` et le referme. */

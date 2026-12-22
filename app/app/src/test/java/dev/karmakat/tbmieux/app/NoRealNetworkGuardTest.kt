@@ -47,11 +47,11 @@ class NoRealNetworkGuardTest {
     @Test
     fun `toute API de test est creee sur un serveur local`() {
         assertTrue("l'analyse doit voir les sources de test", testSources.size > 20)
-        val total = testSources.sumOf { Regex("""createApi\(""").findAll(it.readText()).count() }
+        val total = testSources.sumOf { Regex("""create(VehiclePositions)?Api\(""").findAll(it.readText()).count() }
         assertTrue("l'analyse doit voir les appels createApi existants", total >= 3)
         val withoutLocalServer = testSources.filter { it.name != "NoRealNetworkGuardTest.kt" }.flatMap { file ->
             // `createApi(client, server.url(...))` : le second argument est obligatoire (sinon l'URL de production par défaut).
-            Regex("""createApi\(([^)]*(\([^)]*\))?[^)]*)\)""").findAll(file.readText())
+            Regex("""create(?:VehiclePositions)?Api\(([^)]*(\([^)]*\))?[^)]*)\)""").findAll(file.readText())
                 .filter { "server.url(" !in it.value }
                 .map { "${file.name}: ${it.value}" }
                 .toList()
@@ -98,5 +98,9 @@ class NoRealNetworkGuardTest {
             }
         }
         assertTrue(HermeticApplication.blockedRequests.get() >= before + calls.size)
+        // Les positions des bus signalent leur échec au lieu de le lever.
+        val beforeVehicles = HermeticApplication.blockedRequests.get()
+        assertTrue(runBlocking { container.vehiclePositions.current() }.lastFailed)
+        assertTrue(HermeticApplication.blockedRequests.get() > beforeVehicles)
     }
 }
