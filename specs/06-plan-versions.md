@@ -6,12 +6,12 @@ Ce fichier ne contient plus que l'état des tranches. Le périmètre, le critèr
 
 | Tranche | Contenu | État (d'après ce plan) | Fiche |
 |---|---|---|---|
-| S0 | Socle : projet Gradle, CI, APK debug | non renseigné | [S0](tranches/S0.md) |
-| S1 | Données : API, Room, référentiels | non renseigné | [S1](tranches/S1.md) |
-| S2 | Favoris sans passages | non renseigné | [S2](tranches/S2.md) |
-| S3 | Prochains passages dans l'application | non renseigné | [S3](tranches/S3.md) |
-| S4 | Perturbations | non renseigné | [S4](tranches/S4.md) |
-| S5 | Premier widget compact et rafraîchissement | non renseigné | [S5](tranches/S5.md) |
+| S0 | Socle : projet Gradle, CI, APK debug | faite | [S0](tranches/S0.md) |
+| S1 | Données : API, Room, référentiels | faite | [S1](tranches/S1.md) |
+| S2 | Favoris sans passages | faite | [S2](tranches/S2.md) |
+| S3 | Prochains passages dans l'application | faite | [S3](tranches/S3.md) |
+| S4 | Perturbations | faite | [S4](tranches/S4.md) |
+| S5 | Premier widget compact et rafraîchissement | faite | [S5](tranches/S5.md) |
 | S6 | Widgets moyen et grand, règles d'ancienneté | révisée en 0.19.x | [S6](tranches/S6.md) |
 | S7 | Compléments | faite, v0.7.0 | [S7](tranches/S7.md) |
 | S8 | Durcissement | faite en grande partie | [S8](tranches/S8.md) |
@@ -26,7 +26,7 @@ Ce fichier ne contient plus que l'état des tranches. Le périmètre, le critèr
 | C5 | Carte : localisation des bus | fait, v0.21.0 ; à valider sur appareil (voir fiche) | [C5](tranches/C5.md) |
 | C6 | Carte : volet à trois crans | fait, v0.17.0 | [C6](tranches/C6.md) |
 | C7 | Carte : volet « Proches » par arrêt, avec passages | fait, v0.20.0 (T1 à T8, corrections, rayon 300 m) ; à valider sur appareil (voir fiche) | [C7](tranches/C7.md) |
-| C8 | Carte : onglet « Dans la zone » | fait, en attente de fusion ; à valider sur appareil (voir fiche) | [C8](tranches/C8.md) |
+| C8 | Carte : onglet « Dans la zone » | fait, v0.20.0 ; à valider sur appareil (voir fiche) | [C8](tranches/C8.md) |
 | C9 | Carte : corrections de la fiche (sens et quai, heures, toucher) | fait, v0.21.0 ; essayé sur émulateur, à valider sur appareil (voir fiche) | [C9](tranches/C9.md) |
 | C10 | Carte, pastilles et couleurs façon TBM | fait, v0.21.0 ; essayé sur émulateur (sauf le retrait des bulles), à valider sur appareil | [C10](tranches/C10.md) |
 | C11 | Page d'arrêt façon TBM | fait, v0.21.0 ; essayé sur émulateur, à valider sur appareil | [C11](tranches/C11.md) |
