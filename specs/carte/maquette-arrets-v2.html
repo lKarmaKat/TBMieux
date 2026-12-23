@@ -1,0 +1,318 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Arrêts v2 : carte, proches et dans la zone</title>
+<meta name="claude:search" content="Maquette v2 de la carte et du volet des arrêts d'une appli Android de transports à Bordeaux : fond de carte avec arrêts, deux onglets « Proches » et « Dans la zone », une carte par arrêt, une ligne par direction, états vides, perturbation et zoom trop faible, en thème clair et sombre.">
+<style>
+:root{--wall:#cfd8e6;--ink:#14202e;--muted:#5a6878;--line:#d5dce6;--err:#c62828;--display:"Bricolage Grotesque","Segoe UI",system-ui,sans-serif;--body:"Source Sans 3","Segoe UI",system-ui,sans-serif}
+*{box-sizing:border-box}html,body{margin:0}
+body{background:var(--wall);color:var(--ink);font:16px/1.3 var(--body);padding:16px;display:flex;flex-direction:column;align-items:center;gap:14px}
+h1{font:600 20px var(--display);margin:10px 0 0;align-self:flex-start;max-width:920px;width:100%}
+h2{font:600 15px var(--display);margin:14px 0 0;align-self:flex-start;max-width:920px;width:100%;text-transform:uppercase;letter-spacing:.04em;color:var(--muted)}
+.note{font-size:14px;color:var(--muted);max-width:920px;width:100%;margin:0}
+.set{display:flex;flex-wrap:wrap;gap:24px;align-items:flex-start;justify-content:center;max-width:920px;width:100%}
+.col{display:flex;flex-direction:column;gap:8px;align-items:center}
+.cap{font:600 12px var(--display);text-transform:uppercase;letter-spacing:.04em;color:var(--muted);align-self:flex-start}
+
+/* Téléphone : fond de carte plein écran, volet en bas, recherche en haut */
+.ph{--map:#e9e6dd;--water:#b9d6ee;--park:#cfe5c4;--road:#ffffff;--roadl:#d9d4c6;--sheet:#ffffff;--card:#f4f6fb;--ink:#14202e;--muted:#5a6878;--line:#d5dce6;--err:#c62828;--accent:#0b5cad;--on-accent:#ffffff;--accent-soft:#dce9f8;--warn:#b26a00;--shadow:rgba(0,0,0,.16);
+  position:relative;width:360px;height:580px;border-radius:36px;overflow:hidden;background:var(--map);border:1px solid var(--line);color:var(--ink)}
+.ph.dk{--map:#222a33;--water:#1d3347;--park:#27382c;--road:#38424e;--roadl:#2c353f;--sheet:#18212c;--card:#202b38;--ink:#e8eef6;--muted:#9aa8b8;--line:#2f3c4c;--err:#ff8a80;--accent:#7db4ee;--on-accent:#0a1b2e;--accent-soft:#1f3550;--warn:#ffcc80;--shadow:rgba(0,0,0,.6);color-scheme:dark}
+.map{position:absolute;inset:0;width:100%;height:100%}
+.search{position:absolute;top:14px;left:14px;right:14px;height:46px;border-radius:23px;background:var(--sheet);color:var(--muted);display:flex;align-items:center;padding:0 18px;font:400 16px var(--body);box-shadow:0 2px 8px var(--shadow)}
+.zoomnote{position:absolute;top:70px;left:14px;right:14px;border-radius:14px;background:var(--sheet);color:var(--ink);padding:10px 14px;font:500 14px var(--body);box-shadow:0 2px 8px var(--shadow);display:flex;gap:10px;align-items:center}
+.zoomnote svg{width:22px;height:22px;flex:none;color:var(--accent)}
+.sheet{position:absolute;left:0;right:0;bottom:0;height:430px;overflow:hidden;background:var(--sheet);border-radius:24px 24px 0 0;padding:0 12px 14px;box-shadow:0 -2px 12px var(--shadow)}
+.grip{width:44px;height:5px;border-radius:3px;background:var(--line);margin:8px auto 0}
+
+/* Bascule : deux onglets à côté du bouton ▲/▼ (D11) */
+.sh{display:flex;align-items:center;gap:8px;margin:10px 0 12px}
+.seg{flex:1;display:flex;background:var(--card);border-radius:999px;padding:3px}
+.seg span{flex:1;text-align:center;padding:8px 6px;border-radius:999px;font:600 14px var(--body);color:var(--muted);white-space:nowrap}
+.seg span[aria-selected="true"]{background:var(--accent);color:var(--on-accent);box-shadow:0 1px 3px var(--shadow)}
+.up{flex:none;width:44px;height:44px;border-radius:50%;border:0;background:var(--card);color:var(--ink);font:400 16px var(--body);padding:0}
+
+/* Un arrêt : une carte, nom et distance une seule fois */
+.stop{background:var(--card);border-radius:20px;padding:6px 10px 8px}
+.stop+.stop{margin-top:8px}
+.stop.old{opacity:.5}
+.top{display:flex;align-items:center;gap:6px;height:32px}
+.top b{flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font:600 15px var(--body)}
+.dist{font:400 13px var(--body);color:var(--muted);white-space:nowrap}
+.sep{height:1px;background:var(--line);opacity:.6;margin:2px 0}
+
+/* Une direction : libellé, pastille, trois passages */
+.dst{padding:4px 0 6px}
+.dir{font:500 13px var(--body);color:var(--muted);height:20px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.row2{display:flex;align-items:center;gap:10px}
+.badge{position:relative;flex:none;min-width:34px;height:30px;padding:0 6px;border-radius:7px;background:#6fb82e;color:#10300a;font:700 18px/30px var(--display);text-align:center}
+.badge.tram{background:#8e3b9e;color:#ffffff}
+.badge i{position:absolute;top:-3px;right:-3px;width:10px;height:10px;border-radius:50%;background:var(--err);box-shadow:0 0 0 2px var(--card)}
+.t1{font:700 20px/1.15 var(--display);display:inline-flex;align-items:center;gap:4px;white-space:nowrap}
+.t1 small{font:500 12px var(--body);color:var(--muted)}
+.t2{font:500 15px var(--body);color:var(--muted);white-space:nowrap}
+.maj2{margin-left:auto;font:400 11px var(--body);color:var(--muted);white-space:nowrap}
+.clk{width:18px;height:18px;color:var(--err);flex:none}
+.warnline{font:500 13px/1.25 var(--body);color:var(--err);margin:0 0 4px;display:flex;gap:6px;align-items:flex-start}
+.warnline svg{width:16px;height:16px;flex:none;margin-top:1px}
+.nodep{font:500 15px var(--body);color:var(--muted)}
+.unavail{font:500 15px var(--body);color:var(--muted);font-style:italic}
+
+.zone-note{font:400 12px var(--body);color:var(--muted);margin:8px 4px 0}
+.empty{background:var(--card);border-radius:20px;padding:14px;margin-top:8px;text-align:center;font:500 15px var(--body);color:var(--muted)}
+.empty b{display:block;color:var(--ink);font:600 15px var(--body);margin-bottom:2px}
+
+.tb{max-width:920px;width:100%;background:#f4f6fb;border:1px dashed var(--line);border-radius:14px;padding:10px 14px;font-size:14px;color:var(--muted)}
+.tb b{color:var(--ink)}
+.tb ul{margin:6px 0 0;padding-left:18px}
+</style>
+</head>
+<body>
+
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+ <!-- Fond de carte commun : aplats et routes abstraits, aucun tracé réel -->
+ <symbol id="m-base" viewBox="0 0 360 580">
+  <rect width="360" height="580" fill="var(--map)"/>
+  <path d="M-10 250 C70 215 130 275 215 240 S320 190 380 205 L380 255 C320 248 250 300 165 282 S60 312 -10 300Z" fill="var(--water)"/>
+  <rect x="262" y="318" width="88" height="66" rx="10" fill="var(--park)"/>
+  <rect x="34" y="40" width="70" height="46" rx="8" fill="var(--park)" opacity=".8"/>
+  <g stroke="var(--road)" stroke-width="7" fill="none" stroke-linecap="round">
+   <path d="M-10 118 L380 150"/><path d="M186 -10 L160 600"/><path d="M-10 404 L380 362"/>
+  </g>
+  <g stroke="var(--roadl)" stroke-width="2.5" fill="none">
+   <path d="M40 -10 L96 600"/><path d="M300 -10 L282 600"/><path d="M-10 52 L380 74"/><path d="M-10 330 L380 312"/><path d="M-10 500 L380 470"/>
+  </g>
+ </symbol>
+ <symbol id="i-warn" viewBox="0 0 24 24"><path fill="currentColor" d="M12 2 1 21h22L12 2zm1 15h-2v-2h2v2zm0-4h-2V9h2v4z"/></symbol>
+ <symbol id="i-zoom" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" d="M10.5 4a6.5 6.5 0 1 0 0 13 6.5 6.5 0 0 0 0-13zM16 16l4.5 4.5M10.5 8v5M8 10.5h5"/></symbol>
+</svg>
+
+<h1>Carte et volet des arrêts : version 2</h1>
+<p class="note">Maquette de travail, à côté de <code>maquette-volet-arrets.html</code> (qui reste la v1). Même volet que la v1 : deux onglets « Proches » et « Dans la zone », une carte par arrêt, une ligne par direction, trois passages au plus. Ce qui change : le fond de carte porte les arrêts (points à la couleur de la ligne), la zone visible est tracée pour « Dans la zone », et les états vides, perturbation et zoom trop faible sont montrés. Fond de carte, tracés et couleurs de ligne sont fictifs ; pastilles 34 et B placeholders à remplacer par les couleurs GTFS (<code>route_color</code>).</p>
+
+<h2>1. Onglets « Proches » et « Dans la zone »</h2>
+<div class="set">
+
+ <!-- 1. Clair · Proches -->
+ <div class="col"><div class="cap">Clair · Proches</div>
+  <div class="ph">
+   <svg class="map" viewBox="0 0 360 580" aria-hidden="true"><use href="#m-base"/>
+    <path d="M60 262 L120 196 L190 128 L250 70" stroke="#6fb82e" stroke-width="5" fill="none" stroke-linecap="round"/>
+    <circle cx="96" cy="222" r="5" fill="var(--sheet)" stroke="#6fb82e" stroke-width="3"/>
+    <circle cx="190" cy="128" r="8" fill="var(--sheet)" stroke="#6fb82e" stroke-width="4"/>
+    <circle cx="250" cy="70" r="5" fill="var(--sheet)" stroke="#6fb82e" stroke-width="3"/>
+    <circle cx="300" cy="200" r="5" fill="var(--sheet)" stroke="#8e3b9e" stroke-width="3"/>
+   </svg>
+   <div class="search">Rechercher un arrêt</div>
+   <div class="sheet">
+    <div class="grip"></div>
+    <div class="sh"><div class="seg" role="tablist"><span role="tab" aria-selected="true">Proches</span><span role="tab" aria-selected="false">Dans la zone</span></div><button class="up" aria-label="Replier la liste">▲</button></div>
+    <div class="stop">
+     <div class="top"><b>Avenue du Chut</b><span class="dist">120 m</span></div>
+     <div class="dst"><div class="dir">→ Mérignac Les Pins</div>
+      <div class="row2"><div class="badge">34<i></i></div><span class="t1">4 <small>min</small></span><span class="t2">11 min</span><span class="t2">23:20</span></div></div>
+     <div class="sep"></div>
+     <div class="dst"><div class="dir">→ Talence Peixotto</div>
+      <div class="row2"><div class="badge">34</div><span class="t1"><svg class="clk"><use href="#i-clk"/></svg>2 <small>min</small></span><span class="t2">8 min</span><span class="t2">23:30</span></div></div>
+    </div>
+    <div class="stop">
+     <div class="top"><b>Pablo Casals</b><span class="dist">210 m</span></div>
+     <div class="dst"><div class="dir">→ Mérignac Les Pins</div>
+      <div class="row2"><div class="badge">34</div><span class="t1">23:08</span><span class="t2">23:15</span><span class="t2">23:30</span></div></div>
+    </div>
+   </div>
+  </div>
+ </div>
+
+ <!-- 2. Clair · Dans la zone -->
+ <div class="col"><div class="cap">Clair · Dans la zone</div>
+  <div class="ph">
+   <svg class="map" viewBox="0 0 360 580" aria-hidden="true"><use href="#m-base"/>
+    <rect x="28" y="30" width="304" height="236" rx="6" fill="var(--accent)" fill-opacity=".08" stroke="var(--accent)" stroke-width="1.6" stroke-dasharray="6 5"/>
+    <path d="M60 262 L120 196 L190 128 L250 70" stroke="#6fb82e" stroke-width="5" fill="none" stroke-linecap="round"/>
+    <circle cx="96" cy="222" r="5" fill="var(--sheet)" stroke="#6fb82e" stroke-width="3"/>
+    <circle cx="190" cy="128" r="8" fill="var(--sheet)" stroke="#6fb82e" stroke-width="4"/>
+    <circle cx="250" cy="70" r="5" fill="var(--sheet)" stroke="#6fb82e" stroke-width="3"/>
+    <circle cx="300" cy="200" r="5" fill="var(--sheet)" stroke="#8e3b9e" stroke-width="3"/>
+   </svg>
+   <div class="search">Rechercher un arrêt</div>
+   <div class="sheet">
+    <div class="grip"></div>
+    <div class="sh"><div class="seg" role="tablist"><span role="tab" aria-selected="false">Proches</span><span role="tab" aria-selected="true">Dans la zone</span></div><button class="up" aria-label="Replier la liste">▲</button></div>
+    <div class="stop">
+     <div class="top"><b>Avenue du Chut</b><span class="dist">120 m</span></div>
+     <div class="dst"><div class="dir">→ Mérignac Les Pins</div>
+      <div class="row2"><div class="badge">34<i></i></div><span class="t1">4 <small>min</small></span><span class="t2">11 min</span><span class="t2">23:20</span></div></div>
+     <div class="sep"></div>
+     <div class="dst"><div class="dir">→ Talence Peixotto</div>
+      <div class="row2"><div class="badge">34</div><span class="t1"><svg class="clk"><use href="#i-clk"/></svg>2 <small>min</small></span><span class="t2">8 min</span><span class="t2">23:30</span></div></div>
+    </div>
+    <div class="stop">
+     <div class="top"><b>Pablo Casals</b><span class="dist">210 m</span></div>
+     <div class="dst"><div class="dir">→ Mérignac Les Pins</div>
+      <div class="row2"><div class="badge">34</div><span class="t1">23:08</span><span class="t2">23:15</span><span class="t2">23:30</span></div></div>
+    </div>
+    <div class="stop">
+     <div class="top"><b>Quai Louis Gaston Hoa</b><span class="dist">480 m</span></div>
+     <div class="dst"><div class="dir">→ Bègles Terminus</div>
+      <div class="row2"><div class="badge tram">B</div><span class="t1">7 <small>min</small></span><span class="t2">19 min</span><span class="t2">23:41</span></div></div>
+    </div>
+    <p class="zone-note">3 arrêts dans la zone affichée, triés par distance au centre de la carte.</p>
+   </div>
+  </div>
+ </div>
+
+ <!-- 3. Sombre · Proches -->
+ <div class="col"><div class="cap">Sombre · Proches</div>
+  <div class="ph dk">
+   <svg class="map" viewBox="0 0 360 580" aria-hidden="true"><use href="#m-base"/>
+    <path d="M60 262 L120 196 L190 128 L250 70" stroke="#6fb82e" stroke-width="5" fill="none" stroke-linecap="round"/>
+    <circle cx="96" cy="222" r="5" fill="var(--sheet)" stroke="#6fb82e" stroke-width="3"/>
+    <circle cx="190" cy="128" r="8" fill="var(--sheet)" stroke="#6fb82e" stroke-width="4"/>
+    <circle cx="250" cy="70" r="5" fill="var(--sheet)" stroke="#6fb82e" stroke-width="3"/>
+    <circle cx="300" cy="200" r="5" fill="var(--sheet)" stroke="#8e3b9e" stroke-width="3"/>
+   </svg>
+   <div class="search">Rechercher un arrêt</div>
+   <div class="sheet">
+    <div class="grip"></div>
+    <div class="sh"><div class="seg" role="tablist"><span role="tab" aria-selected="true">Proches</span><span role="tab" aria-selected="false">Dans la zone</span></div><button class="up" aria-label="Replier la liste">▲</button></div>
+    <div class="stop">
+     <div class="top"><b>Avenue du Chut</b><span class="dist">120 m</span></div>
+     <div class="dst"><div class="dir">→ Mérignac Les Pins</div>
+      <div class="row2"><div class="badge">34<i></i></div><span class="t1">4 <small>min</small></span><span class="t2">11 min</span><span class="t2">23:20</span></div></div>
+     <div class="sep"></div>
+     <div class="dst"><div class="dir">→ Talence Peixotto</div>
+      <div class="row2"><div class="badge">34</div><span class="t1"><svg class="clk"><use href="#i-clk"/></svg>2 <small>min</small></span><span class="t2">8 min</span><span class="t2">23:30</span></div></div>
+    </div>
+    <div class="stop">
+     <div class="top"><b>Pablo Casals</b><span class="dist">210 m</span></div>
+     <div class="dst"><div class="dir">→ Mérignac Les Pins</div>
+      <div class="row2"><div class="badge">34</div><span class="t1">23:08</span><span class="t2">23:15</span><span class="t2">23:30</span></div></div>
+    </div>
+   </div>
+  </div>
+ </div>
+
+ <!-- 4. Sombre · Dans la zone -->
+ <div class="col"><div class="cap">Sombre · Dans la zone</div>
+  <div class="ph dk">
+   <svg class="map" viewBox="0 0 360 580" aria-hidden="true"><use href="#m-base"/>
+    <rect x="28" y="30" width="304" height="236" rx="6" fill="var(--accent)" fill-opacity=".1" stroke="var(--accent)" stroke-width="1.6" stroke-dasharray="6 5"/>
+    <path d="M60 262 L120 196 L190 128 L250 70" stroke="#6fb82e" stroke-width="5" fill="none" stroke-linecap="round"/>
+    <circle cx="96" cy="222" r="5" fill="var(--sheet)" stroke="#6fb82e" stroke-width="3"/>
+    <circle cx="190" cy="128" r="8" fill="var(--sheet)" stroke="#6fb82e" stroke-width="4"/>
+    <circle cx="250" cy="70" r="5" fill="var(--sheet)" stroke="#6fb82e" stroke-width="3"/>
+    <circle cx="300" cy="200" r="5" fill="var(--sheet)" stroke="#8e3b9e" stroke-width="3"/>
+   </svg>
+   <div class="search">Rechercher un arrêt</div>
+   <div class="sheet">
+    <div class="grip"></div>
+    <div class="sh"><div class="seg" role="tablist"><span role="tab" aria-selected="false">Proches</span><span role="tab" aria-selected="true">Dans la zone</span></div><button class="up" aria-label="Replier la liste">▲</button></div>
+    <div class="stop">
+     <div class="top"><b>Avenue du Chut</b><span class="dist">120 m</span></div>
+     <div class="dst"><div class="dir">→ Mérignac Les Pins</div>
+      <div class="row2"><div class="badge">34<i></i></div><span class="t1">4 <small>min</small></span><span class="t2">11 min</span><span class="t2">23:20</span></div></div>
+     <div class="sep"></div>
+     <div class="dst"><div class="dir">→ Talence Peixotto</div>
+      <div class="row2"><div class="badge">34</div><span class="t1"><svg class="clk"><use href="#i-clk"/></svg>2 <small>min</small></span><span class="t2">8 min</span><span class="t2">23:30</span></div></div>
+    </div>
+    <div class="stop">
+     <div class="top"><b>Pablo Casals</b><span class="dist">210 m</span></div>
+     <div class="dst"><div class="dir">→ Mérignac Les Pins</div>
+      <div class="row2"><div class="badge">34</div><span class="t1">23:08</span><span class="t2">23:15</span><span class="t2">23:30</span></div></div>
+    </div>
+    <div class="stop">
+     <div class="top"><b>Quai Louis Gaston Hoa</b><span class="dist">480 m</span></div>
+     <div class="dst"><div class="dir">→ Bègles Terminus</div>
+      <div class="row2"><div class="badge tram">B</div><span class="t1">7 <small>min</small></span><span class="t2">19 min</span><span class="t2">23:41</span></div></div>
+    </div>
+    <p class="zone-note">3 arrêts dans la zone affichée, triés par distance au centre de la carte.</p>
+   </div>
+  </div>
+ </div>
+</div>
+
+<h2>2. États : perturbation, vide, zoom trop faible</h2>
+<div class="set">
+
+ <!-- 5. Clair · Perturbation -->
+ <div class="col"><div class="cap">Clair · Perturbation (point rouge)</div>
+  <div class="ph">
+   <svg class="map" viewBox="0 0 360 580" aria-hidden="true"><use href="#m-base"/>
+    <path d="M60 262 L120 196 L190 128 L250 70" stroke="#6fb82e" stroke-width="5" fill="none" stroke-linecap="round"/>
+    <circle cx="190" cy="128" r="8" fill="var(--sheet)" stroke="#6fb82e" stroke-width="4"/>
+   </svg>
+   <div class="search">Rechercher un arrêt</div>
+   <div class="sheet">
+    <div class="grip"></div>
+    <div class="sh"><div class="seg" role="tablist"><span role="tab" aria-selected="true">Proches</span><span role="tab" aria-selected="false">Dans la zone</span></div><button class="up" aria-label="Replier la liste">▲</button></div>
+    <div class="stop">
+     <div class="top"><b>Avenue du Chut</b><span class="dist">120 m</span></div>
+     <div class="dst"><div class="dir">→ Mérignac Les Pins</div>
+      <div class="row2"><div class="badge">34<i></i></div><span class="t1">4 <small>min</small></span><span class="t2">11 min</span><span class="t2">23:20</span></div></div>
+     <div class="sep"></div>
+     <div class="dst"><div class="dir">→ Talence Peixotto</div>
+      <p class="warnline"><svg><use href="#i-warn"/></svg>Perturbation sur la ligne 34 : passages susceptibles de changer.</p>
+      <div class="row2"><div class="badge">34<i></i></div><span class="t1"><svg class="clk"><use href="#i-clk"/></svg>2 <small>min</small></span><span class="t2">8 min</span><span class="t2">23:30</span></div></div>
+    </div>
+   </div>
+  </div>
+ </div>
+
+ <!-- 6. Sombre · Vides -->
+ <div class="col"><div class="cap">Sombre · Vide et indisponible</div>
+  <div class="ph dk">
+   <svg class="map" viewBox="0 0 360 580" aria-hidden="true"><use href="#m-base"/>
+    <circle cx="190" cy="128" r="8" fill="var(--sheet)" stroke="#8a95a3" stroke-width="4"/>
+    <circle cx="96" cy="222" r="5" fill="var(--sheet)" stroke="#8a95a3" stroke-width="3"/>
+   </svg>
+   <div class="search">Rechercher un arrêt</div>
+   <div class="sheet">
+    <div class="grip"></div>
+    <div class="sh"><div class="seg" role="tablist"><span role="tab" aria-selected="true">Proches</span><span role="tab" aria-selected="false">Dans la zone</span></div><button class="up" aria-label="Replier la liste">▲</button></div>
+    <div class="stop">
+     <div class="top"><b>Avenue du Chut</b><span class="dist">120 m</span></div>
+     <div class="dst"><div class="dir">→ Mérignac Les Pins</div>
+      <div class="row2"><span class="nodep">Aucun passage prévu</span></div></div>
+    </div>
+    <div class="stop old">
+     <div class="top"><b>Pablo Casals</b><span class="dist">210 m</span></div>
+     <div class="dst"><div class="dir">→ Mérignac Les Pins</div>
+      <div class="row2"><span class="t1">23:08</span><span class="t2">23:15</span></div></div>
+    </div>
+    <div class="stop">
+     <div class="top"><b>Quai Louis Gaston Hoa</b><span class="dist">480 m</span></div>
+     <div class="dst"><div class="dir">→ Bègles Terminus</div>
+      <div class="row2"><span class="unavail">Données indisponibles</span></div></div>
+    </div>
+   </div>
+  </div>
+ </div>
+
+ <!-- 7. Clair · Zoom trop faible -->
+ <div class="col"><div class="cap">Clair · Dans la zone, zoom trop faible</div>
+  <div class="ph">
+   <svg class="map" viewBox="0 0 360 580" aria-hidden="true"><use href="#m-base"/></svg>
+   <div class="search">Rechercher un arrêt</div>
+   <div class="sheet">
+    <div class="grip"></div>
+    <div class="sh"><div class="seg" role="tablist"><span role="tab" aria-selected="false">Proches</span><span role="tab" aria-selected="true">Dans la zone</span></div><button class="up" aria-label="Replier la liste">▲</button></div>
+    <div class="empty"><b>Zoomez pour voir les arrêts de la zone</b>Le zoom est trop large : aucun arrêt n'est dessiné sur la carte.</div>
+   </div>
+  </div>
+ </div>
+</div>
+
+<div class="tb"><b>Règles reprises de la spec 11</b> (D1 à D11 inchangées) :
+<ul>
+ <li>Un arrêt = une carte ; nom et distance écrits une fois (distance du quai le plus proche) ; une ligne par direction, trois passages au plus.</li>
+ <li>Points de carte à la couleur de la ligne (couleur GTFS) ; la zone pointillée est la zone visible, « Dans la zone » ne liste que ce qui s'y trouve.</li>
+ <li>Sous le zoom 14, aucun arrêt n'est dessiné et le message de zoom remplace la liste.</li>
+ <li>Point rouge sur la pastille en cas de perturbation ; horloge rouge pour un retard ; pas de « màj » ni de bouton ↻ sur le volet (rafraîchissement automatique toutes les 30 s, réservé au widget).</li>
+ <li>Points à trancher avant implémentation : voir <code>specs/carte/rapport-arrets-v2.md</code> (texte de perturbation, libellés alignés sur le widget (spec 11, D13), couleur du texte sur pastille).</li>
+</ul></div>
+
+</body>
+</html>
